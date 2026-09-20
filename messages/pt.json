@@ -1018,5 +1018,36 @@
     "source": "fonte",
     "sort": "ordenar",
     "updated": "actualizado"
+  },
+  "sala": {
+    "btc": "Bitcoin",
+    "mapa": "Mapa do mercado",
+    "regime": "Regime",
+    "caudal": "Caudal",
+    "alav": "Alavancagem",
+    "obs": "O que observar",
+    "status": {
+      "live": "ao vivo",
+      "methodology": "Metodologia"
+    },
+    "mapaBreadth": "{pct}% dos activos em alta nas últimas 24h",
+    "mapaDominance": "Bitcoin: {pct}% do mercado",
+    "regimeDays": "Há {n} dias neste regime",
+    "caudalReading": "ETF: {etf} USD no último dia útil; stables: {stables} em 7 dias",
+    "caudalStale": "último dia útil {date}",
+    "oi": "OI",
+    "funding": "Funding",
+    "ls": "L/S",
+    "noLiq": "Sem liquidações na última hora",
+    "defiReading": "TVL {tvl}; {n} stablecoins fora de 0,5 %",
+    "sourceLink": "Abrir a fonte da leitura",
+    "clockSuffix": "Lisboa",
+    "clockTz": "Hora de Lisboa",
+    "regimeDial": {
+      "aria": "Regime {score} em 100"
+    }
+  },
+  "mesaExtras": {
+    "radar": "Radar do regime"
   }
 }

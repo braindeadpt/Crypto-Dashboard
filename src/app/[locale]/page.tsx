@@ -1,8 +1,13 @@
-import { OperatorBoard } from "@/components/board/OperatorBoard";
+import { Sala } from "@/components/board/Sala";
 import { OnboardingHint } from "@/components/layout/OnboardingHint";
 import { getFrontPageData } from "@/lib/data/bundle";
-import { getCorrentes } from "@/lib/history/correntes";
+import { fetchBtcEur } from "@/lib/data/coingecko";
+import { fetchDerivativesSnapshot } from "@/lib/data/derivatives";
+import { fetchEtfSnapshot } from "@/lib/data/etf";
+import { readHealth } from "@/lib/data/health";
+import { fetchLiquiditySnapshot } from "@/lib/data/liquidity";
 import { getConcordancia } from "@/lib/history/concordancia";
+import { getHistoryPoints } from "@/lib/history/points";
 import { setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 import BoardLoading from "./loading";
@@ -25,17 +30,45 @@ export default async function HomePage({
   );
 }
 
-async function HomeBoard({ locale }: { locale: string }) {
-  let data;
-  let correntes;
-  let concordancia;
+/** Fim-de-semana é normal — a janela honesta são 36h sobre o último ponto
+ *  publicado (F2). Fora do componente para não contar como impuro em render. */
+async function fetchEtfWithFreshness() {
   try {
-    [data, correntes, concordancia] = await Promise.all([
-      getFrontPageData(),
-      getCorrentes().catch(() => null),
-      getConcordancia().catch(() => null),
-    ]);
+    const snap = await fetchEtfSnapshot();
+    if (snap == null) return null;
+    return {
+      snap,
+      stale36h: Date.now() - Date.parse(snap.updatedAt) > 36 * 60 * 60_000,
+    };
   } catch {
+    return null;
+  }
+}
+
+async function HomeBoard({ locale }: { locale: string }) {
+  /* Cada fonte falha em isolamento — o instrumento respectivo mostra
+   * state "down" em vez de derrubar a Sala inteira (F2/F0). */
+  const [
+    data,
+    concordancia,
+    etf,
+    liquidity,
+    derivs,
+    tvlSeries,
+    btcEur,
+    healthSeed,
+  ] = await Promise.all([
+    getFrontPageData(),
+    getConcordancia().catch(() => null),
+    fetchEtfWithFreshness(),
+    fetchLiquiditySnapshot().catch(() => null),
+    fetchDerivativesSnapshot().catch(() => null),
+    getHistoryPoints("tvl").catch(() => ({ points: [], updatedAt: null })),
+    fetchBtcEur().catch(() => null),
+    readHealth().catch(() => null),
+  ]).catch(() => [null, null, null, null, null, null, null, null] as const);
+
+  if (!data) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-20 text-center">
         <h1 className="text-display">
@@ -52,31 +85,26 @@ async function HomeBoard({ locale }: { locale: string }) {
 
   return (
     <>
-      <div className="section-pad pt-4">
-        <OnboardingHint />
-      </div>
-      <OperatorBoard
+      <OnboardingHint />
+      <Sala
         market={data.market}
         regime={data.regime}
-        ritual={data.ritual}
         readings={data.readings}
         asOf={data.asOf}
         regimeHistory={data.regimeHistory}
         mapLayers={data.mapLayers}
-        correntes={correntes}
         concordancia={concordancia}
+        defi={data.defi}
+        etf={etf?.snap ?? null}
+        etfStale={etf?.stale36h ?? false}
+        liquidity={liquidity}
+        derivs={derivs}
+        tvlPoints={tvlSeries.points}
+        tvlAt={tvlSeries.updatedAt}
+        btcEur={btcEur}
+        healthSeed={healthSeed}
+        seededAt={new Date().toISOString()}
         volRealizedPct={data.volRealizedPct}
-        visitVitals={{
-          seenAt: new Date().toISOString(),
-          posture: data.regime.posture,
-          score: data.regime.score,
-          btcChange24h: data.market.btc.change24h,
-          breadthPct: data.caseContext.breadthPct,
-          fearGreed: data.sentiment.fearGreed.value,
-          fundingBps: data.sentiment.funding.rate * 10000,
-          dominance: data.market.global.btcDominance,
-          etfUsdM: data.caseContext.etfCombinedUsdM,
-        }}
       />
     </>
   );

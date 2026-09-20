@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Glyph } from "@/components/brand/Glyph";
 import { SOURCES, type SourceId } from "@/lib/data/sources";
 
@@ -16,22 +16,32 @@ import { SOURCES, type SourceId } from "@/lib/data/sources";
 export type InstrumentoState = "live" | "ok" | "stale" | "down" | "short";
 
 export function Instrumento({
+  id,
   title,
   asOf,
   source,
   state = "ok",
   reading,
+  actions,
+  readingFirst = false,
   tier,
   className,
+  style,
   children,
 }: {
+  id?: string;
   title: string;
   asOf?: string | Date | null;
   source?: SourceId;
   state?: InstrumentoState;
   reading?: ReactNode;
+  /** Controlos junto ao canto direito do cabeçalho (F2 — ex.: camadas do mapa). */
+  actions?: ReactNode;
+  /** Dial Essencial: a leitura sobe para antes do corpo, a 18px (F2). */
+  readingFirst?: boolean;
   tier?: "free" | "pro";
   className?: string;
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const t = useTranslations("instrumento");
@@ -55,14 +65,17 @@ export function Instrumento({
 
   return (
     <section
-      className={`flex min-h-0 min-w-0 flex-col${className ? ` ${className}` : ""}`}
+      id={id}
+      className={`instrumento flex min-h-0 min-w-0 flex-col${className ? ` ${className}` : ""}`}
       data-state={state}
+      style={style}
     >
-      <header className="flex items-baseline justify-between gap-3">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h3 className="font-display text-[0.8125rem] font-medium tracking-tight text-ink">
           {title}
         </h3>
-        <span className="flex items-center gap-1.5 font-mono text-[0.6875rem] tabular-nums text-faint">
+        <span className="flex flex-wrap items-center gap-1.5 font-mono text-[0.6875rem] tabular-nums text-faint">
+          {actions}
           {state === "live" && (
             <Glyph name="live" size={12} className="text-[var(--phosphor)]" />
           )}
@@ -85,6 +98,12 @@ export function Instrumento({
         </span>
       </header>
 
+      {readingFirst && reading != null && (
+        <p className="mb-1 text-[1.125rem] leading-snug text-ink [text-wrap:balance]">
+          {reading}
+        </p>
+      )}
+
       <div
         className="min-h-0 flex-1"
         {...(tier === "pro" ? { "data-tier": "pro" } : {})}
@@ -101,9 +120,11 @@ export function Instrumento({
         )}
       </div>
 
-      {(reading != null || state === "short" || tier === "pro") && (
+      {((!readingFirst && reading != null) ||
+        state === "short" ||
+        tier === "pro") && (
         <footer className="mt-1 text-[0.9375rem] leading-snug text-muted [text-wrap:balance]">
-          {reading}
+          {!readingFirst && reading}
           {state === "short" && (
             <span className="text-faint"> · {t("stateShort")}</span>
           )}

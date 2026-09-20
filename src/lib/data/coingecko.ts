@@ -159,6 +159,29 @@ async function fetchMarketSnapshotLive(): Promise<MarketSnapshot> {
   };
 }
 
+/**
+ * EUR do BTC via CoinGecko simple/price (F2 — a célula btc mostra EUR
+ * primeiro; falha → null, nunca um valor inventado).
+ */
+export async function fetchBtcEur(): Promise<{
+  eur: number;
+  updatedAt: string;
+} | null> {
+  try {
+    const data = await cachedFetch("coingecko:btc-eur", 60_000, () =>
+      cg<{ bitcoin?: { eur?: number } }>(
+        "/simple/price?ids=bitcoin&vs_currencies=eur",
+      ),
+    );
+    const eur = data?.bitcoin?.eur;
+    return typeof eur === "number" && Number.isFinite(eur)
+      ? { eur, updatedAt: new Date().toISOString() }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchMarketSnapshot(): Promise<MarketSnapshot> {
   return cachedFetch("market:snapshot", 90_000, async () => {
     try {

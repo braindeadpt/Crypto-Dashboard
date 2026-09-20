@@ -1480,6 +1480,103 @@ body::before {
   min-height: 0;
 }
 
+/* ─── F2 — A Sala (homepage) ──────────────────────────────────────────
+ * Painel de instrumentos que cabe num ecrã: oito células, as juntas de 1px
+ * são a moldura. O header mede-se em runtime (--header-h). */
+:root {
+  --header-h: 96px;
+}
+
+@media (min-width: 1280px) {
+  .sala--home {
+    height: calc(100dvh - var(--header-h));
+    grid-template-columns: repeat(12, 1fr);
+    grid-template-rows: repeat(7, 1fr) auto;
+    grid-template-areas:
+      "btc btc btc btc btc mapa mapa mapa mapa mapa mapa mapa"
+      "btc btc btc btc btc mapa mapa mapa mapa mapa mapa mapa"
+      "btc btc btc btc btc mapa mapa mapa mapa mapa mapa mapa"
+      "btc btc btc btc btc mapa mapa mapa mapa mapa mapa mapa"
+      "btc btc btc btc btc mapa mapa mapa mapa mapa mapa mapa"
+      "regime regime caudal caudal alav alav alav defi defi obs obs obs"
+      "regime regime caudal caudal alav alav alav defi defi obs obs obs"
+      "status status status status status status status status status status status status";
+  }
+  /* A Sala cabe no ecrã — o conteúdo de cada célula corta na junta,
+     nunca empurra a página para lá do viewport. */
+  .sala--home > * {
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 899px) {
+  .sala--home {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "btc"
+      "mapa"
+      "regime"
+      "caudal"
+      "alav"
+      "defi"
+      "obs"
+      "status";
+  }
+  .sala--home > * {
+    min-height: 180px;
+  }
+  .sala--home .instrumento#mapa {
+    min-height: 56vw;
+  }
+}
+
+/* Entre 900 e 1279px: grelha intermédia de 2 colunas, sem altura fixa. */
+@media (min-width: 900px) and (max-width: 1279px) {
+  .sala--home {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "btc btc"
+      "mapa mapa"
+      "regime caudal"
+      "alav defi"
+      "obs obs"
+      "status status";
+  }
+  .sala--home > * {
+    min-height: 200px;
+  }
+}
+
+/* Coreografia de arranque — uma vez por sessão (data-entry marcado pelo
+ * Sala quando o bootstrap sinaliza enter-pending). Só opacity + clip-path. */
+.sala--home[data-entry="1"] .instrumento {
+  animation: sala-in 320ms both;
+  animation-delay: calc(var(--i, 0) * 40ms + 150ms);
+}
+.sala--home[data-entry="1"] {
+  animation: seams-in 150ms both;
+}
+@keyframes sala-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes seams-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sala--home[data-entry="1"],
+  .sala--home[data-entry="1"] .instrumento {
+    animation: none;
+  }
+  .regime-needle {
+    transition: none;
+  }
+}
+
 /* Glifo "ao vivo" — ponto phosphor a pulsar na cadência do Maestro. */
 @keyframes glyph-pulse {
   from {
@@ -1491,6 +1588,10 @@ body::before {
 }
 .glyph-live {
   animation: glyph-pulse var(--cadence, 6s) ease-in-out infinite alternate;
+}
+/* StatusLine: o glifo pulsa 3× só na fonte cujo lastOk mudou no poll. */
+.status-changed {
+  animation: glyph-pulse 1.2s ease-in-out 3;
 }
 @media (prefers-reduced-motion: reduce) {
   .glyph-live {

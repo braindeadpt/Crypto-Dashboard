@@ -1,5 +1,6 @@
 /**
  * E8 — structural audit: measure, don't claim.
+ * F2: a Sala é a entrada — oito instrumentos que cabem num ecrã.
  * Writes data/audit/e8-latest.json with real counts.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -10,8 +11,7 @@ type PageMetrics = {
   path: string;
   chars: number;
   percentSigns: number;
-  sections: number;
-  sectionTags: number;
+  instruments: number;
   svgs: number;
   tables: number;
   btcPriceHits: number;
@@ -28,10 +28,12 @@ async function gotoExpertise(
 ) {
   await page.addInitScript((lv) => {
     localStorage.setItem("clareza-expertise", lv);
+    // A faixa de boas-vindas é de primeira visita — não faz parte da Sala.
+    localStorage.setItem("clareza-onboarded", "1");
   }, level);
   await page.goto(route, { waitUntil: "domcontentloaded" });
   await page.locator("#main").waitFor({ state: "visible", timeout: 45_000 });
-  await page.locator("#main h1, #main h2").first().waitFor({
+  await page.locator("#main h1, #main h2, #main h3").first().waitFor({
     state: "visible",
     timeout: 30_000,
   });
@@ -42,33 +44,22 @@ async function measureVisible(page: Page): Promise<PageMetrics> {
     const main = document.querySelector("#main") ?? document.body;
     const text = (main.textContent ?? "").replace(/\s+/g, " ").trim();
     const percentSigns = (text.match(/%/g) ?? []).length;
-    const root =
-      document.querySelector("#main .enter, #main .enter-sequence") ??
-      document.querySelector("#main") ??
-      document.body;
-    const sections = Array.from(root.children).filter((el) => {
-      if (!(el instanceof HTMLElement)) return false;
-      if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
-      const style = getComputedStyle(el);
-      return style.display !== "none" && style.visibility !== "hidden";
-    }).length;
-    const sectionTags = main.querySelectorAll("section, article").length;
+    const instruments = main.querySelectorAll(".instrumento").length;
     const svgs = main.querySelectorAll("svg").length;
     const tables = main.querySelectorAll("table").length;
-    // O preço do BTC no formato canónico ($ + grupo de milhares). Regex
-    // apertado: "BTC: +455M" (delta de fluxo ETF) não é preço e não conta.
+    // O preço do BTC em EUR no formato canónico. Regex apertado:
+    // "BTC: +455M" (delta de fluxo ETF) não é preço e não conta.
     const btcLoose = (
-      text.match(/BTC[\s\u00a0]{0,8}\$\s?\d{1,3}(,\d{3})+/g) ?? []
+      text.match(/BTC[\s ]{0,8}[€$]\s?\d{1,3}([., ]\d{3})*/g) ?? []
     ).length;
     const stressHits = (
       text.match(/Stress\s*\d+|Stress\s*\{?score\}?/gi) ?? []
     ).length;
-    // Also count plain "Stress" label near a number in pulso/ritual
     const stressLoose =
       stressHits || (text.match(/\bStress\b/gi) ?? []).length;
     const h1 = document.querySelector("#main h1")?.textContent?.trim() ?? "";
     const postureEl = Array.from(
-      document.querySelectorAll("#main p, #main span, #main h2"),
+      document.querySelectorAll("#main p, #main span, #main h2, #main h3"),
     ).find((el) =>
       /Calmo|Instável|Tempestade|Misto|Calm|Unsettled|Storm|Weird/i.test(
         el.textContent ?? "",
@@ -76,7 +67,7 @@ async function measureVisible(page: Page): Promise<PageMetrics> {
     );
     const posture = (postureEl?.textContent ?? "").trim().slice(0, 80);
     const watch =
-      Array.from(document.querySelectorAll("#main p"))
+      Array.from(document.querySelectorAll("#main p, #main footer"))
         .map((el) => el.textContent ?? "")
         .find((t) => /A vigiar|Watching|vigiar/i.test(t))
         ?.trim()
@@ -86,8 +77,7 @@ async function measureVisible(page: Page): Promise<PageMetrics> {
       path: location.pathname,
       chars: text.length,
       percentSigns,
-      sections,
-      sectionTags,
+      instruments,
       svgs,
       tables,
       btcPriceHits: btcLoose,
@@ -168,7 +158,7 @@ test.describe("E8 · structural audit", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
     const motion = await page.evaluate(() => {
-      const el = document.querySelector(".enter");
+      const el = document.querySelector(".instrumento");
       if (!el) return { animationName: "none" };
       return { animationName: getComputedStyle(el).animationName };
     });
@@ -223,7 +213,6 @@ test.describe("E8 · structural audit", () => {
 
     const before = {
       homePercentSigns: 105,
-      homeSections: 15,
       homeChars: 6820,
       homeSvgs: 21,
       casosChars: 1445,
@@ -243,24 +232,22 @@ test.describe("E8 · structural audit", () => {
         dial: {
           homeCitizen: {
             chars: homeCitizen.chars,
-            sections: homeCitizen.sections,
+            instruments: homeCitizen.instruments,
           },
           homeOperator: {
             chars: homeOperator.chars,
-            sections: homeOperator.sections,
+            instruments: homeOperator.instruments,
           },
           homeAnalyst: {
             chars: homeAnalyst.chars,
-            sections: homeAnalyst.sections,
+            instruments: homeAnalyst.instruments,
             path: homeAnalyst.path,
           },
           casosCitizen: {
             chars: casosCitizen.chars,
-            sections: casosCitizen.sections,
           },
           casosAnalyst: {
             chars: casosAnalyst.chars,
-            sections: casosAnalyst.sections,
           },
         },
         perf: { coldMs, warmMs },
@@ -278,14 +265,14 @@ test.describe("E8 · structural audit", () => {
         },
         targets: {
           homePercentSigns: {
-            target: "< 45 (treemap entra na entrada desde R4)",
+            target: "< 45",
             value: home.percentSigns,
             pass: home.percentSigns < 45,
           },
-          homeSections: {
-            target: "≤ 8",
-            value: home.sections,
-            pass: home.sections <= 8,
+          homeInstruments: {
+            target: "= 8 (a Sala)",
+            value: home.instruments,
+            pass: home.instruments === 8,
           },
           casosCharsGrew: {
             target: `> ${before.casosChars} ×1.5`,
@@ -333,10 +320,6 @@ test.describe("E8 · structural audit", () => {
       JSON.stringify(report, null, 2),
     );
 
-    // Pós-R4/F5: a entrada inclui o treemap de assinatura (cada tile visível
-    // carrega um %) + gémeos de percentil — o baseline "<30" era de uma página
-    // sem mapa. O bound <45 mantém "não é um muro de números" (baseline real:
-    // 105) com folga para oscilação de dados vivos.
     expect(home.percentSigns, "home % count").toBeLessThan(45);
     expect(aprender.svgs, "aprender SVGs").toBeGreaterThan(0);
     expect(ferramentas.chars, "ferramentas renders content").toBeGreaterThan(200);
@@ -349,19 +332,96 @@ test.describe("E8 · structural audit", () => {
     expect(
       motion.animationName === "none" || motion.animationName === "",
     ).toBeTruthy();
-    expect(
-      homeCitizen.sections !== homeOperator.sections ||
-        homeCitizen.chars !== homeOperator.chars,
-      "dial changes home density",
-    ).toBeTruthy();
-    expect(
-      casosCitizen.chars !== casosAnalyst.chars ||
-        casosCitizen.sections !== casosAnalyst.sections,
-      "dial changes casos density",
-    ).toBeTruthy();
+    // F2 — os 8 instrumentos estão sempre presentes em todos os níveis.
+    expect(home.instruments, "home instruments = 8").toBe(8);
+    expect(homeCitizen.instruments, "citizen instruments = 8").toBe(8);
+    expect(homeAnalyst.instruments, "analyst instruments = 8").toBe(8);
     expect(home.btcPriceHits, "BTC price not tripled").toBeLessThanOrEqual(1);
-    expect(home.stressHits, "Stress once on entrance (Pulso only)").toBeLessThanOrEqual(1);
-    expect(home.sections, "home major blocks ≤ 8").toBeLessThanOrEqual(8);
+    expect(home.stressHits, "Stress once on entrance").toBeLessThanOrEqual(1);
     expect(readingOk, report.after.readingTest.note).toBeTruthy();
+  });
+
+  /* F2 — a Sala cabe num ecrã: sem scroll vertical em desktop. */
+  for (const vp of [
+    { width: 1280, height: 720 },
+    { width: 1440, height: 900 },
+  ]) {
+    test(`home fits ${vp.width}×${vp.height} without vertical scroll`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(vp);
+      await page.addInitScript(() => {
+        localStorage.setItem("clareza-expertise", "operator");
+        localStorage.setItem("clareza-onboarded", "1");
+      });
+      await page.goto("/pt", { waitUntil: "domcontentloaded" });
+      await page.locator("#main .instrumento").first().waitFor({
+        state: "visible",
+        timeout: 45_000,
+      });
+      await page.waitForTimeout(900); // coreografia de entrada + medida do header
+      const fits = await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight <= window.innerHeight + 1,
+      );
+      expect(
+        fits,
+        `scrollHeight must fit ${vp.width}×${vp.height}`,
+      ).toBeTruthy();
+
+      const instruments = await page.locator(".instrumento").count();
+      expect(instruments, "exactly 8 instruments").toBe(8);
+
+      const eurHits = await page.evaluate(
+        () =>
+          // PT formata "113 452,30 €"; EN "€113,452.30" — aceita ambas.
+          (document.body.innerText.match(/€\s?\d|\d\s?€/g) ?? []).length,
+      );
+      expect(eurHits, "BTC EUR price exactly once").toBe(1);
+    });
+  }
+
+  test("mobile 375: no horizontal scroll, no element bleeds past 376px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(() => {
+      localStorage.setItem("clareza-expertise", "operator");
+      localStorage.setItem("clareza-onboarded", "1");
+    });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#main .instrumento").first().waitFor({
+      state: "visible",
+      timeout: 45_000,
+    });
+    const res = await page.evaluate(() => {
+      const offenders: string[] = [];
+      for (const el of Array.from(document.querySelectorAll("*"))) {
+        if (!(el instanceof HTMLElement)) continue;
+        // Ignora o que vive dentro de scrollers horizontais declarados.
+        if (el.closest(".scroll-x, [data-scroll-x]")) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        if (r.right > 376) {
+          offenders.push(
+            `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${String(el.className).slice(0, 40)} → ${Math.round(r.right)}`,
+          );
+        }
+      }
+      return { scrollX: window.scrollX, offenders: offenders.slice(0, 10) };
+    });
+    expect(res.scrollX, "window.scrollX === 0").toBe(0);
+    expect(res.offenders, "no element past 376px").toEqual([]);
+  });
+
+  test("ritual lives in /brief; watchlist lives in /mesa", async ({ page }) => {
+    await page.goto("/pt/brief", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#ritual")).toBeVisible({ timeout: 45_000 });
+
+    await page.goto("/pt/mesa", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByPlaceholder(/ARB, TIA|e\.g\.|Search asset|Pesquisar/i).first(),
+      "watchlist search input on /mesa",
+    ).toBeVisible({ timeout: 45_000 });
   });
 });

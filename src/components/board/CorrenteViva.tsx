@@ -30,9 +30,12 @@ const MAX_SAMPLES = 900;
 export function CorrenteViva({
   live,
   className = "",
+  fill = false,
 }: {
   live: LiveTickerState;
   className?: string;
+  /** F2 — fundo absoluto da célula btc: sem poço/moldura, canvas a 100%. */
+  fill?: boolean;
 }) {
   const t = useTranslations("corrente");
   const locale = useLocale();
@@ -255,16 +258,16 @@ export function CorrenteViva({
 
   return (
     <figure
-      className={`corrente-well relative ${className}`}
+      className={`relative ${fill ? "h-full w-full overflow-hidden" : "corrente-well"} ${className}`}
       aria-label={t("aria")}
     >
       <canvas
         ref={canvasRef}
-        className="block h-[clamp(200px,38vh,420px)] w-full"
+        className={`block w-full ${fill ? "h-full" : "h-[clamp(200px,38vh,420px)]"}`}
         aria-hidden
       />
       <figcaption className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
-        <span className="text-tag text-faint">{t("label")}</span>
+        {!fill && <span className="text-tag text-faint">{t("label")}</span>}
         <span
           className={`text-tag ${connected ? "text-accent-2" : "text-warn"}`}
         >

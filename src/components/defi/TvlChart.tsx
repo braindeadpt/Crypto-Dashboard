@@ -19,9 +19,12 @@ const PAD = { l: 4, r: 4, t: 10, b: 18 };
 export function TvlChart({
   points,
   updatedAt,
+  compact = false,
 }: {
   points: SeriesPoint[];
   updatedAt: string | null;
+  /** F2 — fundo da célula DeFi: sem eixo nem legenda, preenche a altura. */
+  compact?: boolean;
 }) {
   const t = useTranslations("defi");
   const locale = useLocale();
@@ -67,10 +70,11 @@ export function TvlChart({
   const deltaPct = first.v > 0 ? ((last.v - first.v) / first.v) * 100 : null;
 
   return (
-    <figure className="m-0" ref={root}>
+    <figure className={`m-0 ${compact ? "h-full w-full" : ""}`} ref={root}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="h-auto w-full"
+        preserveAspectRatio={compact ? "none" : undefined}
+        className={compact ? "h-full w-full" : "h-auto w-full"}
         role="img"
         aria-label={t("tvlSeriesAria", { days: points.length })}
       >
@@ -81,6 +85,7 @@ export function TvlChart({
           </linearGradient>
         </defs>
         {/* eixo-base */}
+        {!compact && (
         <line
           x1={PAD.l}
           y1={H - PAD.b}
@@ -89,6 +94,7 @@ export function TvlChart({
           stroke="var(--line)"
           strokeWidth={1}
         />
+        )}
         <path data-tvl-area d={area} fill="url(#tvl-fill)" />
         <path
           data-tvl-line
@@ -108,6 +114,7 @@ export function TvlChart({
           fill="var(--accent-2)"
         />
       </svg>
+      {!compact && (
       <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-faint">
         <span>
           {t("tvlSeriesNote", { days: points.length })}
@@ -129,6 +136,7 @@ export function TvlChart({
           </span>
         )}
       </figcaption>
+      )}
     </figure>
   );
 }

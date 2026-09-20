@@ -43,12 +43,15 @@ export function CaudalRiver({
   etfFlows,
   stableSupply,
   updatedAt,
+  compact = false,
 }: {
   /** USD M por dia (ETF spot, todos os activos somados pela fonte). */
   etfFlows: { t: string; v: number }[];
   /** Oferta total de stablecoins por dia (USD) — usamos o delta diário. */
   stableSupply: { t: string; v: number }[];
   updatedAt: string | null;
+  /** F2 — modo Sala: preenche a célula, sem legendas internas. */
+  compact?: boolean;
 }) {
   const t = useTranslations("fluxos");
   const locale = useLocale();
@@ -237,16 +240,17 @@ export function CaudalRiver({
   const nSt = toDailyDelta(stableSupply).length;
 
   return (
-    <figure className="m-0">
+    <figure className={`m-0 ${compact ? "h-full" : ""}`}>
       {/* O rio corre sobre escuro mesmo em Papel — a luz em movimento
           precisa do poço, como a Corrente (V4 §2①). */}
-      <div className="corrente-well px-2 py-3">
+      <div className={`corrente-well px-2 ${compact ? "h-full py-1" : "py-3"}`}>
         <canvas
           ref={canvasRef}
-          className="block h-44 w-full sm:h-52"
+          className={`block w-full ${compact ? "h-full" : "h-44 sm:h-52"}`}
           aria-hidden
         />
       </div>
+      {!compact && (
       <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-faint">
         <span>{t("caudalNote", { days: Math.min(nEtf, nSt || nEtf) })}</span>
         <span className="font-mono text-micro">
@@ -258,6 +262,7 @@ export function CaudalRiver({
           <span className="ml-auto font-mono text-micro">{updatedAt.slice(0, 10)}</span>
         )}
       </figcaption>
+      )}
       {/* Texto alternativo para leitor de ecrã — o canvas é aria-hidden. */}
       <p className="sr-only">{t("caudalAria")}</p>
     </figure>

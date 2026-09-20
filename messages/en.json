@@ -1018,5 +1018,36 @@
     "source": "source",
     "sort": "sort",
     "updated": "updated"
+  },
+  "sala": {
+    "btc": "Bitcoin",
+    "mapa": "Market map",
+    "regime": "Regime",
+    "caudal": "Flow",
+    "alav": "Leverage",
+    "obs": "What to watch",
+    "status": {
+      "live": "live",
+      "methodology": "Methodology"
+    },
+    "mapaBreadth": "{pct}% of assets up over the last 24h",
+    "mapaDominance": "Bitcoin: {pct}% of the market",
+    "regimeDays": "{n} days in this regime",
+    "caudalReading": "ETF: {etf} USD on the last business day; stables: {stables} in 7 days",
+    "caudalStale": "last business day {date}",
+    "oi": "OI",
+    "funding": "Funding",
+    "ls": "L/S",
+    "noLiq": "No liquidations in the last hour",
+    "defiReading": "TVL {tvl}; {n} stablecoins outside 0.5%",
+    "sourceLink": "Open the reading source",
+    "clockSuffix": "Lisbon",
+    "clockTz": "Lisbon time",
+    "regimeDial": {
+      "aria": "Regime {score} out of 100"
+    }
+  },
+  "mesaExtras": {
+    "radar": "Regime radar"
   }
 }

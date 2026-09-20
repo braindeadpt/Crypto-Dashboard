@@ -185,21 +185,23 @@ test.describe("smoke · i18n + nav", () => {
 test.describe("polish · mobile 375", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("no body horizontal scroll; ritual + pulso visible", async ({
+  test("no body horizontal scroll; ritual in /brief, pulso in /mesa", async ({
     page,
   }) => {
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
     await assertShell(page);
 
-    // Board is SSR via live APIs with disk fallback — wait for ritual anchor
-    const ritual = page.locator("#ritual");
+    // F2 — a Sala é a entrada; ritual e radar vivem em /brief e /mesa.
+    const instruments = page.locator(".instrumento");
     const marketError = page.getByText(
       /Não foi possível obter dados|Could not fetch market/i,
     );
-    await expect(ritual.or(marketError)).toBeVisible({ timeout: 45_000 });
+    await expect(instruments.first().or(marketError)).toBeVisible({
+      timeout: 45_000,
+    });
     await expect(
-      ritual,
-      "home must render #ritual (market snapshot fallback if APIs fail)",
+      instruments.first(),
+      "home must render the Sala (market snapshot fallback if APIs fail)",
     ).toBeVisible();
 
     const overflow = await page.evaluate(() => {
@@ -214,9 +216,13 @@ test.describe("polish · mobile 375", () => {
       `horizontal overflow: scrollWidth ${overflow.scrollWidth} > client ${overflow.clientWidth}`,
     ).toBeLessThanOrEqual(overflow.clientWidth + 1);
 
+    await page.goto("/pt/brief", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#ritual")).toBeVisible({ timeout: 45_000 });
+
+    await page.goto("/pt/mesa", { waitUntil: "domcontentloaded" });
     await expect(
       page.getByRole("region", { name: /Pulso|Pulse/i }).or(page.locator(".pulso")),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 45_000 });
   });
 });
 

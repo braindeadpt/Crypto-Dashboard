@@ -79,6 +79,12 @@ export function MarketMap({
   screen = false,
   showTitle = true,
   liveTicks,
+  fill = false,
+  hideControls = false,
+  layer: layerProp,
+  win: winProp,
+  onLayerChange,
+  onWinChange,
 }: {
   assets: AssetQuote[];
   /** Camadas de cor alternativas (R4). Sem layers → só a janela de preço. */
@@ -89,6 +95,14 @@ export function MarketMap({
   screen?: boolean;
   /** false quando o pai já tem cabeçalho de acto — evita título duplicado. */
   showTitle?: boolean;
+  /** F2 — preenche a célula (altura 100%, flex), controlos no cabeçalho do Instrumento. */
+  fill?: boolean;
+  hideControls?: boolean;
+  /** F2 — modo controlado: a Sala segura o estado e passa os selectores. */
+  layer?: ColorLayer;
+  win?: Window;
+  onLayerChange?: (l: ColorLayer) => void;
+  onWinChange?: (w: Window) => void;
   /** Ticks ao vivo por símbolo de perp (BTCUSDT…) — flash na célula. */
   liveTicks?: Partial<
     Record<string, { price: number; lastUpdate: number }>
@@ -99,8 +113,10 @@ export function MarketMap({
   const motion = useMotion();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [active, setActive] = useState<AssetQuote | null>(null);
-  const [win, setWin] = useState<Window>("24h");
-  const [layer, setLayer] = useState<ColorLayer>("price");
+  const [winState, setWin] = useState<Window>("24h");
+  const [layerState, setLayer] = useState<ColorLayer>("price");
+  const win = winProp ?? winState;
+  const layer = layerProp ?? layerState;
   const [onScreen, setOnScreen] = useState(true);
 
   useEffect(() => {
@@ -214,12 +230,14 @@ export function MarketMap({
     if (l === layer) return;
     captureFlip();
     setLayer(l);
+    onLayerChange?.(l);
   }
 
   function switchWin(w: Window) {
     if (w === win) return;
     captureFlip();
     setWin(w);
+    onWinChange?.(w);
   }
 
   useLayoutEffect(() => {
@@ -424,7 +442,11 @@ export function MarketMap({
           : null;
 
   return (
-    <figure className="m-0" style={{ viewTransitionName: "market-map" }}>
+    <figure
+      className={cn("m-0", fill && "flex h-full flex-col")}
+      style={{ viewTransitionName: "market-map" }}
+    >
+      {!hideControls && (
       <p className="mb-2 flex flex-wrap items-baseline justify-between gap-3 text-label text-faint">
         {showTitle ? <span>{t("title")}</span> : <span />}
         <span className="flex flex-wrap items-center gap-2">
@@ -483,15 +505,21 @@ export function MarketMap({
           )}
         </span>
       </p>
+      )}
       <div
         ref={wrapRef}
         className={cn(
-          "relative w-full overflow-hidden border-y border-line bg-bg",
-          screen
-            ? "h-[68vh] min-h-[420px]"
-            : tall
-              ? "h-[380px] sm:h-[560px]"
-              : "h-[320px] sm:h-[420px]",
+          "relative w-full overflow-hidden bg-bg",
+          fill
+            ? "min-h-0 flex-1"
+            : cn(
+                "border-y border-line",
+                screen
+                  ? "h-[68vh] min-h-[420px]"
+                  : tall
+                    ? "h-[380px] sm:h-[560px]"
+                    : "h-[320px] sm:h-[420px]",
+              ),
         )}
         role="img"
         aria-label={t(`aria.${layer}`)}
@@ -550,9 +578,6 @@ export function MarketMap({
                   </span>
                   <span className="mt-1 block font-mono text-sm font-medium tabular-nums opacity-90">
                     {look.text}
-                  </span>
-                  <span className="mt-0.5 block font-mono text-[10px] tabular-nums opacity-70">
-                    {formatUsd(asset.price)}
                   </span>
                 </span>
               )}

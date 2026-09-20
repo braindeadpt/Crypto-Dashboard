@@ -1,10 +1,12 @@
 "use client";
 
 import { ExpertiseDial } from "@/components/expertise/ExpertiseDial";
+import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/format";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
 import { LanguageToggle } from "./LanguageToggle";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -45,13 +47,66 @@ const LINKS: {
   { href: "/mesa", key: "desk" },
 ];
 
+/** Relógio de Lisboa no header (F2) — mono 11, actualiza ao minuto. */
+function LisbonClock() {
+  const t = useTranslations("sala");
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const delay = 60_000 - (Date.now() % 60_000);
+    let iv: ReturnType<typeof setInterval> | null = null;
+    const to = setTimeout(() => {
+      tick();
+      iv = setInterval(tick, 60_000);
+    }, delay);
+    return () => {
+      clearTimeout(to);
+      if (iv) clearInterval(iv);
+    };
+  }, []);
+  return (
+    <span
+      className="hidden font-mono text-[0.6875rem] tabular-nums text-faint sm:inline"
+      suppressHydrationWarning
+      title={t("clockTz")}
+    >
+      {now != null
+        ? `${new Intl.DateTimeFormat("pt-PT", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Europe/Lisbon",
+          }).format(now)} ${t("clockSuffix")}`
+        : ""}
+    </span>
+  );
+}
+
 export function SiteHeader() {
   const t = useTranslations("nav");
   const meta = useTranslations("meta");
   const pathname = usePathname();
+  const { level } = useExpertise();
+
+  /* --header-h medido — a Sala encaixa no ecrã sem scroll (F2). */
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const set = () =>
+      document.documentElement.style.setProperty(
+        "--header-h",
+        `${el.offsetHeight}px`,
+      );
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   return (
     <header
+      ref={headerRef}
       className="sticky top-0 z-40 w-full bg-bg-elevated print:hidden"
       style={{ viewTransitionName: "site-header" }}
     >
@@ -73,6 +128,7 @@ export function SiteHeader() {
           </span>
         </Link>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <LisbonClock />
           <ExpertiseDial compact />
           <ThemeToggle />
           <LanguageToggle />
@@ -96,7 +152,9 @@ export function SiteHeader() {
                 "shrink-0 border-b-2 px-3 py-2.5 text-label transition",
                 active
                   ? "border-accent text-accent"
-                  : "border-transparent text-faint hover:text-muted",
+                  : link.key === "desk" && level === "analyst"
+                    ? "border-transparent text-accent"
+                    : "border-transparent text-faint hover:text-muted",
               )}
             >
               {t(link.key)}
@@ -112,6 +170,9 @@ export function SiteHeader() {
 export function SiteFooter() {
   const meta = useTranslations("meta");
   const t = useTranslations("chrome");
+  const pathname = usePathname();
+  /* F2 — a Sala cabe num ecrã; o rodapé editorial não tem lugar na entrada. */
+  if (pathname === "/") return null;
   return (
     <footer className="w-full bg-bg-elevated print:hidden">
       <div className="rule-double" aria-hidden />

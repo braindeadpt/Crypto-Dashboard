@@ -24,15 +24,26 @@ type Stable = {
   pegDeviation?: number | null;
 };
 
-export function PegWatch({ stables }: { stables: Stable[] }) {
+export function PegWatch({
+  stables,
+  compact = false,
+}: {
+  stables: Stable[];
+  /** F2 — versão da Sala: só pontos + rótulos a 11px, sem nota. */
+  compact?: boolean;
+}) {
   const t = useTranslations("defi");
   const motion = useMotion();
 
-  const items = stables.slice(0, 10);
+  const items = stables.slice(0, compact ? 6 : 10);
 
   return (
     <figure className="m-0">
-      <div className="space-y-2" role="list" aria-label={t("pegAria")}>
+      <div
+        className={compact ? "space-y-1" : "space-y-2"}
+        role="list"
+        aria-label={t("pegAria")}
+      >
         {items.map((s) => {
           const dev = s.pegDeviation ?? null;
           const frac =
@@ -40,10 +51,12 @@ export function PegWatch({ stables }: { stables: Stable[] }) {
           const alert = dev != null && Math.abs(dev) > WARN_PCT;
           return (
             <div key={s.symbol} className="flex items-center gap-3" role="listitem">
-              <span className="w-12 shrink-0 font-mono text-label text-ink">
+              <span
+                className={`w-12 shrink-0 font-mono text-ink ${compact ? "text-[0.6875rem]" : "text-label"}`}
+              >
                 {s.symbol}
               </span>
-              <div className="relative h-5 min-w-0 flex-1">
+              <div className={`relative min-w-0 flex-1 ${compact ? "h-3.5" : "h-5"}`}>
                 {/* a linha do peg — o 1,00 que tudo orbita */}
                 <div
                   className="absolute inset-y-0 left-1/2 w-px bg-line"
@@ -75,7 +88,7 @@ export function PegWatch({ stables }: { stables: Stable[] }) {
                 />
               </div>
               <span
-                className={`w-16 shrink-0 text-right font-mono text-label tabular-nums ${
+                className={`w-16 shrink-0 text-right font-mono tabular-nums ${compact ? "text-[0.6875rem]" : "text-label"} ${
                   dev == null ? "text-faint" : alert ? "text-warn" : "text-muted"
                 }`}
               >
@@ -87,9 +100,11 @@ export function PegWatch({ stables }: { stables: Stable[] }) {
           );
         })}
       </div>
-      <figcaption className="mt-3 text-meta text-faint">
-        {t("pegNote", { warn: WARN_PCT })}
-      </figcaption>
+      {!compact && (
+        <figcaption className="mt-3 text-meta text-faint">
+          {t("pegNote", { warn: WARN_PCT })}
+        </figcaption>
+      )}
     </figure>
   );
 }

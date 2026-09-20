@@ -37,7 +37,7 @@ export function OnboardingHint() {
   if (stored || dismissed) return null;
 
   return (
-    <div className="border border-accent/40 bg-accent-dim px-4 py-3">
+    <div className="mx-4 mt-4 border border-accent/40 bg-accent-dim px-4 py-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-ink">{t("title")}</p>

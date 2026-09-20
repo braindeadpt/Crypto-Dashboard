@@ -1,4 +1,6 @@
 import { InstrumentDesk } from "@/components/board/InstrumentDesk";
+import { MesaExtras } from "@/components/desk/MesaExtras";
+import { getCorrentes } from "@/lib/history/correntes";
 import { getFrontPageData } from "@/lib/data/bundle";
 import { fetchTrendingCoins } from "@/lib/data/coingecko";
 import { fetchDerivativesSnapshot } from "@/lib/data/derivatives";
@@ -46,8 +48,10 @@ export default async function InstrumentoPage({
     fetchEtfSnapshot().catch(() => null),
     fetchDexFrenzy().catch(() => null),
   ]);
+  const correntes = await getCorrentes().catch(() => null);
 
   return (
+    <>
     <InstrumentDesk
       market={data.market}
       sentiment={data.sentiment}
@@ -63,5 +67,12 @@ export default async function InstrumentoPage({
       mempool={mempool}
       asOf={data.asOf}
     />
+    <MesaExtras
+      regime={data.regime}
+      regimeDays={data.regimeHistory.days}
+      regimeUpdatedAt={data.regimeHistory.updatedAt}
+      correntes={correntes}
+    />
+    </>
   );
 }
