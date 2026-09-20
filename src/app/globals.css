@@ -1556,6 +1556,33 @@ body::before {
   }
 }
 
+/* ─── F3 — Salas anexas (/mercado, /fluxos, /defi, /cadeias) ──────────
+ * Mesma gramática da Sala: herói full-bleed + grelha .sala de 12 colunas
+ * com juntas de 1px. Sem cards, sem bordas próprias. */
+.sala-hero {
+  min-height: 60vh;
+}
+.sala--anexa {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 900px) {
+  .sala--anexa {
+    grid-template-columns: repeat(12, 1fr);
+  }
+  .anexa-3 { grid-column: span 3; }
+  .anexa-4 { grid-column: span 4; }
+  .anexa-5 { grid-column: span 5; }
+  .anexa-6 { grid-column: span 6; }
+  .anexa-7 { grid-column: span 7; }
+  .anexa-8 { grid-column: span 8; }
+  .anexa-12 { grid-column: span 12; }
+}
+@media (max-width: 899px) {
+  .sala-hero {
+    min-height: 70vw;
+  }
+}
+
 /* Entre 900 e 1279px: grelha intermédia de 2 colunas, sem altura fixa. */
 @media (min-width: 900px) and (max-width: 1279px) {
   .sala--home {

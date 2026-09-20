@@ -28,6 +28,7 @@ export function Instrumento({
   readingFirst = false,
   tier,
   className,
+  bodyClassName,
   style,
   children,
 }: {
@@ -47,6 +48,8 @@ export function Instrumento({
   readingFirst?: boolean;
   tier?: "free" | "pro";
   className?: string;
+  /** Classes extra no corpo (ex.: "relative" para filhos em absolute inset-0). */
+  bodyClassName?: string;
   style?: CSSProperties;
   children: ReactNode;
 }) {
@@ -120,7 +123,7 @@ export function Instrumento({
       )}
 
       <div
-        className="min-h-0 flex-1"
+        className={`min-h-0 flex-1${bodyClassName ? ` ${bodyClassName}` : ""}`}
         {...(tier === "pro" ? { "data-tier": "pro" } : {})}
       >
         {state === "down" ? (

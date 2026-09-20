@@ -1,7 +1,7 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 /**
@@ -42,16 +42,25 @@ function toDailyDelta(points: { t: string; v: number }[]): DayFlow[] {
 export function CaudalRiver({
   etfFlows,
   stableSupply,
+  oiFlows,
+  laneInfo,
   updatedAt,
   compact = false,
+  fill = false,
 }: {
   /** USD M por dia (ETF spot, todos os activos somados pela fonte). */
   etfFlows: { t: string; v: number }[];
   /** Oferta total de stablecoins por dia (USD) — usamos o delta diário. */
   stableSupply: { t: string; v: number }[];
+  /** F3 — terceira faixa: Δ diário de open interest (USD), sinal incluído. */
+  oiFlows?: { t: string; v: number }[];
+  /** F3 — legendas das faixas fora do canvas (unidade, janela, último dia). */
+  laneInfo?: ReactNode[];
   updatedAt: string | null;
   /** F2 — modo Sala: preenche a célula, sem legendas internas. */
   compact?: boolean;
+  /** F3 — herói de sala anexa: estica para a altura do Instrumento. */
+  fill?: boolean;
 }) {
   const t = useTranslations("fluxos");
   const locale = useLocale();
@@ -63,13 +72,14 @@ export function CaudalRiver({
   }, [motion]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dataRef = useRef<{ etf: DayFlow[]; stables: DayFlow[] } | null>(null);
+  const dataRef = useRef<DayFlow[][]>([]);
   useEffect(() => {
-    dataRef.current = {
-      etf: toDaily(etfFlows),
-      stables: toDailyDelta(stableSupply),
-    };
-  }, [etfFlows, stableSupply]);
+    dataRef.current = [
+      toDaily(etfFlows),
+      toDailyDelta(stableSupply),
+      ...(oiFlows ? [toDaily(oiFlows)] : []),
+    ];
+  }, [etfFlows, stableSupply, oiFlows]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -96,7 +106,7 @@ export function CaudalRiver({
     ro.observe(canvas);
 
     type Particle = {
-      lane: 0 | 1;
+      lane: 0 | 1 | 2;
       x: number; // 0..1
       off: number; // -1..1 dentro da faixa
       sp: number;
@@ -105,7 +115,7 @@ export function CaudalRiver({
     const particles: Particle[] = [];
     for (let i = 0; i < MAX_PARTICLES; i++) {
       particles.push({
-        lane: i % 2 === 0 ? 0 : 1,
+        lane: (i % 3) as 0 | 1 | 2,
         x: Math.random(),
         off: Math.random() * 2 - 1,
         sp: 0.5 + Math.random(),
@@ -140,23 +150,25 @@ export function CaudalRiver({
       const H = r.height;
       ctx.clearRect(0, 0, W, H);
 
-      const data = dataRef.current;
-      const laneY = H / 2 - 6;
-      const lanes: { days: DayFlow[]; cy: number; label: string }[] = [
-        { days: data?.etf ?? [], cy: laneY / 2 + 4, label: "ETF" },
-        { days: data?.stables ?? [], cy: laneY + laneY / 2 + 8, label: "STABLES" },
-      ];
+      const data = dataRef.current ?? [];
+      const nLanes = Math.max(2, data.length);
+      const laneH = H / nLanes;
+      const lanes = data.map((days, i) => ({
+        days,
+        cy: laneH * i + laneH / 2,
+      }));
 
-      // Separador central + etiquetas de faixa.
+      // Separadores entre faixas — as etiquetas vivem fora do canvas.
       ctx.strokeStyle = cLine;
       ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, H / 2);
-      ctx.lineTo(W, H / 2);
-      ctx.stroke();
+      for (let i = 1; i < nLanes; i++) {
+        ctx.beginPath();
+        ctx.moveTo(0, laneH * i);
+        ctx.lineTo(W, laneH * i);
+        ctx.stroke();
+      }
 
       for (const lane of lanes) {
-        const laneH = laneY;
 
         // A banda do rio: largura local = magnitude interpolada.
         if (lane.days.length > 1) {
@@ -178,22 +190,15 @@ export function CaudalRiver({
           ctx.lineWidth = 1;
           ctx.stroke();
         }
-
-        // Etiqueta da faixa — só na página /fluxos; na Sala os nomes
-        // vivem fora do canvas, em HTML sentence case (F2b).
-        if (!compact) {
-          ctx.fillStyle = withAlpha(cLine, 0.9);
-          ctx.font = "9px var(--font-mono), monospace";
-          ctx.fillText(lane.label, 6, lane.cy - laneH / 2 - 2);
-        }
       }
 
       // Partículas — direcção = sinal do dia sob a partícula.
       const m = motionRef.current;
       const speedBase = (0.03 + m.agitation * 0.05) / Math.max(0.4, m.cadence);
       for (const p of particles) {
-        const lane = lanes[p.lane]!;
-        const { h, dir } = laneAt(lane.days, p.x, laneY);
+        const lane = lanes[p.lane % lanes.length];
+        if (!lane) continue;
+        const { h, dir } = laneAt(lane.days, p.x, laneH);
         if (dir === 0 || h === 0) continue;
         const flow = dir * speedBase * p.sp;
         p.x += flow * (dt / 16.7);
@@ -243,20 +248,41 @@ export function CaudalRiver({
   const nSt = toDailyDelta(stableSupply).length;
 
   return (
-    <figure className={`m-0 ${compact ? "h-full" : ""}`}>
+    <figure
+      className={`m-0 ${compact || fill ? "h-full" : ""} ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}
+    >
       {/* O rio corre sobre escuro mesmo em Papel — a luz em movimento
           precisa do poço, como a Corrente (V4 §2①). */}
-      <div className={compact ? "flex h-full" : ""}>
-        {compact && (
+      <div className={compact || fill ? "flex h-full min-h-0 flex-1" : "flex"}>
+        {compact && !laneInfo && (
           <div className="flex w-16 shrink-0 flex-col justify-around py-1 text-[0.6875rem] text-faint">
             <span>{t("caudalLaneEtf")}</span>
             <span>{t("caudalLaneStables")}</span>
           </div>
         )}
-        <div className={`corrente-well min-w-0 flex-1 px-2 ${compact ? "h-full py-1" : "py-3"}`}>
+        {laneInfo && (
+          <div className="flex w-24 shrink-0 flex-col justify-around py-1 text-[0.6875rem] text-faint sm:w-40">
+            {laneInfo.map((info, i) => (
+              <div key={i} className="min-w-0">
+                {info}
+              </div>
+            ))}
+          </div>
+        )}
+        <div
+          className={`corrente-well relative min-w-0 flex-1 px-2 ${
+            compact ? "h-full py-1" : fill ? "min-h-0 py-1" : "py-3"
+          }`}
+        >
           <canvas
             ref={canvasRef}
-            className={`block w-full ${compact ? "h-full" : "h-44 sm:h-52"}`}
+            className={`block w-full ${
+              fill
+                ? "absolute inset-0 h-full"
+                : compact
+                  ? "h-full"
+                  : "h-full min-h-[300px]"
+            }`}
             aria-hidden
           />
         </div>
@@ -264,13 +290,13 @@ export function CaudalRiver({
       {!compact && (
       <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-faint">
         <span>{t("caudalNote", { days: Math.min(nEtf, nSt || nEtf) })}</span>
-        <span className="font-mono text-micro">
+        <span className="font-mono text-meta">
           {isPt
             ? "partículas no sentido do sinal · direita = entrada"
             : "particles follow the sign · right = inflow"}
         </span>
         {updatedAt && (
-          <span className="ml-auto font-mono text-micro">{updatedAt.slice(0, 10)}</span>
+          <span className="ml-auto font-mono text-meta">{updatedAt.slice(0, 10)}</span>
         )}
       </figcaption>
       )}

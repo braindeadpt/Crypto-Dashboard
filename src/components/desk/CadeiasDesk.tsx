@@ -1,20 +1,26 @@
 "use client";
 
 import { ChainComparator } from "@/components/cadeias/ChainComparator";
-import { DataAge } from "@/components/explain/DataAge";
-import { deltaClass, formatPct, formatUsd } from "@/lib/format";
+import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
+import { Instrumento } from "@/components/instrument/Instrumento";
+import { deltaClass, formatNumber, formatPct } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { DefiSnapshot } from "@/lib/types";
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 /**
- * CADEIAS — blockchains comparadas pelo que lá vive: TVL DefiLlama,
- * quota do total e tendência agregada dos protocolos por cadeia.
+ * CADEIAS — sala anexa (F3, DESENHO-V5 §4). Herói = comparador lado a lado
+ * (selectores nos actions); secundários: quotas com GrowBar e Δ1d
+ * ponderado; tabela completa atrás do dial Operador+. Sem cards.
  */
 export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
   const t = useTranslations("cadeias");
+  const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const total = defi.chains.reduce((s, c) => s + c.tvl, 0);
+  const [selA, setSelA] = useState(defi.chains[0]?.name ?? "");
+  const [selB, setSelB] = useState(defi.chains[1]?.name ?? "");
 
   // Δ1d ponderado por cadeia: soma dos protocolos que a incluem.
   const chainDelta = new Map<string, { num: number; den: number }>();
@@ -27,118 +33,230 @@ export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
       chainDelta.set(c, cur);
     }
   }
+  const d1Of = (name: string) => {
+    const d = chainDelta.get(name);
+    return d && d.den > 0 ? d.num / d.den : null;
+  };
 
-  // TVL total "ontem": cada cadeia com Δ1d recua pelo seu próprio delta;
-  // sem Δ a cadeia fica no valor de hoje — não se inventa variação.
+  // TVL total "ontem": cada cadeia recua pelo seu próprio Δ; sem Δ fica
+  // no valor de hoje — não se inventa variação.
   const prevTotal = defi.chains.reduce((s, c) => {
-    const d = chainDelta.get(c.name);
-    const d1 = d && d.den > 0 ? d.num / d.den : null;
+    const d1 = d1Of(c.name);
     return s + (d1 != null ? c.tvl / (1 + d1 / 100) : c.tvl);
   }, 0);
 
+  const usd = (n: number) =>
+    formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1 });
+  const shareOf = (tvl: number) => (total > 0 ? (tvl / total) * 100 : 0);
+  const shareStr = (n: number) =>
+    `${formatNumber(n, fl, { decimals: 1 })}${fl === "pt" ? " %" : "%"}`;
+
+  const chainSelect = (side: "a" | "b") => (
+    <label className="flex items-center gap-1 font-mono text-[10px] text-faint">
+      <span>{side === "a" ? "A" : "B"}</span>
+      <select
+        value={side === "a" ? selA : selB}
+        onChange={(e) =>
+          side === "a" ? setSelA(e.target.value) : setSelB(e.target.value)
+        }
+        aria-label={t("comparePick", { side: side === "a" ? "A" : "B" })}
+        className="border border-line bg-bg px-1.5 py-0.5 text-meta text-ink"
+      >
+        {defi.chains.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const topBars = defi.chains.slice(0, 8);
+
   return (
-    <div className="obs-shell section-pad pb-16 pt-3 enter-sequence">
-      <header className="max-w-2xl pt-2">
-        <h1 className="font-display text-display text-ink">{t("title")}</h1>
-        <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
-        <DataAge
-          at={defi.updatedAt}
-          stale={defi.stale}
-          className="mt-2 block text-meta"
+    <div className="obs-shell pb-16">
+      {/* Herói — o comparador */}
+      <Instrumento
+        id="cadeias"
+        title={t("compHeroTitle")}
+        asOf={defi.updatedAt}
+        source="defillama"
+        state={defi.stale ? "stale" : "ok"}
+        hint={t("compHeroHint")}
+        actions={
+          <span className="flex items-center gap-2">
+            {chainSelect("a")}
+            {chainSelect("b")}
+          </span>
+        }
+        className="sala-hero"
+        bodyClassName="flex flex-col justify-center"
+        style={{ viewTransitionName: "sala-cadeias" } as React.CSSProperties}
+      >
+        <ChainComparator
+          defi={defi}
+          plain
+          selA={selA}
+          selB={selB}
+          onSelA={setSelA}
+          onSelB={setSelB}
         />
-      </header>
+      </Instrumento>
 
-      <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-[2px] border border-line bg-line sm:grid-cols-3">
-        <div className="bg-surface px-4 py-3">
-          <dt className="text-label text-faint">{t("totalTvl")}</dt>
-          <dd className="mt-1 font-mono text-data text-ink">
-            {formatUsd(defi.totalTvl, true)}
-            {defi.change1d != null && (
-              <span className={`ml-2 text-label ${deltaClass(defi.change1d)}`}>
-                {defi.change1d >= 0 ? "▲" : "▼"} {formatPct(defi.change1d)}
-              </span>
-            )}
-          </dd>
-        </div>
-        <div className="bg-surface px-4 py-3">
-          <dt className="text-label text-faint">{t("count")}</dt>
-          <dd className="mt-1 font-mono text-data text-ink">
-            {defi.chains.length}
-          </dd>
-        </div>
-        <div className="bg-surface px-4 py-3">
-          <dt className="text-label text-faint">{t("leader")}</dt>
-          <dd className="mt-1 font-mono text-data text-ink">
-            {defi.chains[0]?.name ?? "—"}
-            <span className="ml-2 text-label text-faint tabular-nums">
-              {formatPct(
-                total > 0 ? (defi.chains[0]?.tvl ?? 0) / total * 100 : 0,
-                1,
-              )}
-            </span>
-          </dd>
-        </div>
-      </dl>
+      {/* Frase de leitura */}
+      <p className="px-4 py-4 text-[1.125rem] leading-snug text-ink">
+        {t("reading", {
+          n: defi.chains.length,
+          tvl: usd(defi.totalTvl),
+          share: shareStr(shareOf(defi.chains[0]?.tvl ?? 0)),
+        })}
+      </p>
 
-      <section className="mt-4 overflow-hidden rounded-[2px] border border-line">
-        <table className="w-full border-collapse bg-surface text-meta">
-          <thead>
-            <tr className="border-b border-line text-left text-label text-faint">
-              <th className="px-3 py-2 font-medium">#</th>
-              <th className="px-3 py-2 font-medium">{t("chain")}</th>
-              <th className="hidden px-3 py-2 font-medium sm:table-cell">
-                {t("share")}
-              </th>
-              <th className="px-3 py-2 text-right font-medium">TVL</th>
-              <th className="px-3 py-2 text-right font-medium">{t("d1")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {defi.chains.map((c, i) => {
-              const share = total > 0 ? (c.tvl / total) * 100 : 0;
-              const d = chainDelta.get(c.name);
-              const d1 = d && d.den > 0 ? d.num / d.den : null;
+      {/* Secundários */}
+      <div className="sala sala--anexa">
+        <Instrumento
+          title={t("shareTitle")}
+          hint={t("shareHint")}
+          source="defillama"
+          state={defi.stale ? "stale" : "ok"}
+          className="anexa-6 p-4"
+        >
+          <ul className="space-y-2.5">
+            {topBars.map((c) => {
+              const share = shareOf(c.tvl);
+              const d1 = d1Of(c.name);
               const prevShare =
                 d1 != null && prevTotal > 0
                   ? ((c.tvl / (1 + d1 / 100)) / prevTotal) * 100
                   : share;
               return (
-                <tr key={c.name} className="border-b border-line last:border-0">
-                  <td className="px-3 py-2 font-mono text-faint tabular-nums">
-                    {i + 1}
-                  </td>
-                  <td className="px-3 py-2 font-medium text-ink">{c.name}</td>
-                  <td className="hidden px-3 py-2 sm:table-cell">
-                    <div className="flex items-center gap-2">
-                      <div className="h-1.5 w-full max-w-40 rounded-sm bg-surface-3">
-                        <GrowBar share={share} prevShare={prevShare} />
-                      </div>
-                      <span className="font-mono text-label text-faint tabular-nums">
-                        {formatPct(share, 1)}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
-                    {formatUsd(c.tvl, true)}
-                  </td>
-                  <td
-                    className={`px-3 py-2 text-right font-mono tabular-nums ${d1 == null ? "text-faint" : deltaClass(d1)}`}
-                  >
-                    {d1 == null ? "—" : formatPct(d1)}
-                  </td>
-                </tr>
+                <li key={c.name}>
+                  <div className="flex items-baseline justify-between gap-2 text-meta">
+                    <span className="min-w-0 truncate text-ink">{c.name}</span>
+                    <span className="font-mono text-meta tabular-nums text-muted">
+                      {shareStr(share)}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full bg-surface-3">
+                    <GrowBar share={share} prevShare={prevShare} />
+                  </div>
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </section>
+          </ul>
+        </Instrumento>
 
-      {/* O comparador — duas cadeias lado a lado, métricas a interpolar
-          na troca. Bump chart fica bloqueado: precisa de série histórica
-          por cadeia que ainda não existe (DESENHO-V4 §6). */}
-      <ChainComparator defi={defi} />
+        <Instrumento
+          title={t("d1Title")}
+          hint={t("d1Hint")}
+          source="defillama"
+          state={defi.stale ? "stale" : "ok"}
+          className="anexa-6 p-4"
+        >
+          <ul className="space-y-1.5">
+            {topBars.map((c) => {
+              const d1 = d1Of(c.name);
+              return (
+                <li
+                  key={c.name}
+                  className="flex items-baseline justify-between gap-2 text-meta"
+                >
+                  <span className="min-w-0 truncate text-ink">{c.name}</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      d1 == null ? "text-faint" : deltaClass(d1)
+                    }`}
+                  >
+                    {d1 == null ? (
+                      "—"
+                    ) : (
+                      <>
+                        {d1 >= 0 ? "▲" : "▼"} {formatPct(d1, 2, fl)}
+                      </>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Instrumento>
+      </div>
 
-      <p className="mt-3 text-label text-faint">{t("source")}</p>
+      {/* Tabela completa — Operador+ */}
+      <ExpertiseGate section="derivsTable">
+        <section className="mt-6 px-4">
+          <h2 className="font-display text-title text-ink">{t("compTable")}</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] border-collapse border-y border-line text-meta">
+              <thead>
+                <tr className="border-b border-line text-left text-meta text-faint">
+                  <th className="px-3 py-2 font-medium">#</th>
+                  <th className="px-3 py-2 font-medium">{t("chain")}</th>
+                  <th
+                    className="hidden px-3 py-2 font-medium sm:table-cell"
+                    title={t("shareHint")}
+                  >
+                    {t("share")}
+                  </th>
+                  <th
+                    className="px-3 py-2 text-right font-medium"
+                    title={t("totalTvl")}
+                  >
+                    TVL
+                  </th>
+                  <th
+                    className="px-3 py-2 text-right font-medium"
+                    title={t("d1Hint")}
+                  >
+                    {t("d1")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {defi.chains.map((c, i) => {
+                  const share = shareOf(c.tvl);
+                  const d1 = d1Of(c.name);
+                  const prevShare =
+                    d1 != null && prevTotal > 0
+                      ? ((c.tvl / (1 + d1 / 100)) / prevTotal) * 100
+                      : share;
+                  return (
+                    <tr
+                      key={c.name}
+                      className="border-b border-line last:border-0 hover:bg-surface-2"
+                    >
+                      <td className="px-3 py-2 font-mono text-faint tabular-nums">
+                        {i + 1}
+                      </td>
+                      <td className="px-3 py-2 font-medium text-ink">
+                        {c.name}
+                      </td>
+                      <td className="hidden px-3 py-2 sm:table-cell">
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 w-full max-w-40 bg-surface-3">
+                            <GrowBar share={share} prevShare={prevShare} />
+                          </div>
+                          <span className="font-mono text-meta text-faint tabular-nums">
+                            {shareStr(share)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                        {usd(c.tvl)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-mono tabular-nums ${d1 == null ? "text-faint" : deltaClass(d1)}`}
+                      >
+                        {d1 == null ? "—" : formatPct(d1, 2, fl)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </ExpertiseGate>
     </div>
   );
 }
@@ -159,7 +277,7 @@ function GrowBar({ share, prevShare }: { share: number; prevShare: number }) {
   }, [share]);
   return (
     <div
-      className="h-full rounded-sm bg-accent"
+      className="h-full bg-accent"
       style={{
         width: `${Math.min(100, Math.max(0, w))}%`,
         transition: motion.subdued

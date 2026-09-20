@@ -3,7 +3,7 @@
 import { useMotion } from "@/lib/motion/useMotion";
 import { useViewportBuild } from "@/lib/motion/useViewportBuild";
 import type { SeriesPoint } from "@/lib/stats";
-import { formatUsd } from "@/lib/format";
+import { formatNumber, formatPct } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 
 /**
@@ -125,13 +125,17 @@ export function TvlChart({
               deltaPct >= 0 ? "delta-up" : "delta-down"
             }`}
           >
-            {deltaPct >= 0 ? "▲" : "▼"} {formatUsd(last.v, true)} (
-            {deltaPct >= 0 ? "+" : ""}
-            {deltaPct.toFixed(1)}%)
+            {deltaPct >= 0 ? "▲" : "▼"}{" "}
+            {formatNumber(last.v, isPt ? "pt" : "en", {
+              compact: true,
+              currency: "USD",
+              decimals: 1,
+            })}{" "}
+            ({formatPct(deltaPct, 1, isPt ? "pt" : "en")})
           </span>
         )}
         {updatedAt && (
-          <span className="ml-auto font-mono text-micro">
+          <span className="ml-auto font-mono text-meta">
             {isPt ? "série diária · snapshot" : "daily series · snapshot"}
           </span>
         )}

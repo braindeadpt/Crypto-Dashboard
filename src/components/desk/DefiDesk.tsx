@@ -4,259 +4,217 @@ import { PegWatch } from "@/components/defi/PegWatch";
 import { ProtocolRing } from "@/components/defi/ProtocolRing";
 import { TvlChart } from "@/components/defi/TvlChart";
 import { YieldBars } from "@/components/defi/YieldBars";
-import { DataAge } from "@/components/explain/DataAge";
-import { ExplainThisNumber } from "@/components/explain/ExplainThisNumber";
+import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
+import { Instrumento } from "@/components/instrument/Instrumento";
 import { Link } from "@/i18n/navigation";
-import { deltaClass, formatPct, formatUsd } from "@/lib/format";
+import { deltaClass, formatNumber, formatPct } from "@/lib/format";
 import type { YieldPool } from "@/lib/data/yields";
-import { useMotion } from "@/lib/motion/useMotion";
 import type { SeriesPoint } from "@/lib/stats";
 import type { DefiSnapshot } from "@/lib/types";
-import gsap from "gsap";
-import { useLayoutEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 
 type ProtoSort = "tvl" | "move";
 
+/**
+ * DeFi — sala anexa (F3, DESENHO-V5 §4). Herói = anel de protocolos sobre
+ * a série de TVL a 90d; secundários: paridade, yields, cadeias top-5;
+ * tabela de protocolos atrás do dial Operador+. Sem cards.
+ */
 export function DefiDesk({
   data,
   yields = [],
-  yieldsAt,
   tvlPoints = [],
   tvlAt = null,
 }: {
   data: DefiSnapshot;
   yields?: YieldPool[];
-  /** Age of the yields snapshot — separate disk blob (F2). */
   yieldsAt?: string | null;
-  /** Série diária de TVL global (90d) — o órgão visto no tempo. */
   tvlPoints?: SeriesPoint[];
   tvlAt?: string | null;
 }) {
   const t = useTranslations("defi");
-  const motion = useMotion();
+  const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const [sort, setSort] = useState<ProtoSort>("tvl");
 
-  // Ordenação real entre duas leituras honestas: quota (TVL, a ordem da
-  // fonte) ou movimento (Δ1d ponderado). Sem Δ o protocolo cai para o fim
-  // — nunca se inventa um 0.
   const protocols = [...data.protocols].sort((a, b) =>
     sort === "move"
       ? (b.change1d ?? -Infinity) - (a.change1d ?? -Infinity)
       : b.tvl - a.tvl,
   );
 
-  /* Flip manual (mesmo padrão do MarketMap): regista a posição anterior de
-     cada linha e desloca-a fisicamente ao reordenar. A duração vem do
-     Maestro; repouso/reduced-motion → reordenação directa, sem deslize. */
-  const rowEls = useRef(new Map<string, HTMLLIElement>());
-  const prevTops = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const prev = prevTops.current;
-    const next = new Map<string, number>();
-    const anims: gsap.core.Tween[] = [];
-    for (const [slug, el] of rowEls.current) {
-      const top = el.offsetTop;
-      next.set(slug, top);
-      const p = prev.get(slug);
-      if (p == null || Math.abs(p - top) < 0.5 || motion.subdued) continue;
-      anims.push(
-        gsap.fromTo(
-          el,
-          { y: p - top },
-          {
-            y: 0,
-            duration: 0.55 * motion.cadence,
-            ease: "power2.out",
-            overwrite: "auto",
-          },
-        ),
-      );
-    }
-    prevTops.current = next;
-    return () => anims.forEach((a) => a.kill());
-  }, [protocols, motion.cadence, motion.subdued]);
+  const usd = (n: number) =>
+    formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1 });
+  const pct = (n: number, d = 2) => formatPct(n, d, fl);
+
+  const sortActions = (
+    <span
+      className="flex overflow-hidden rounded-[2px] border border-line"
+      role="group"
+      aria-label={t("sortLabel")}
+    >
+      {(["tvl", "move"] as const).map((s) => (
+        <button
+          key={s}
+          type="button"
+          aria-pressed={sort === s}
+          onClick={() => setSort(s)}
+          className={`px-1.5 py-0.5 font-mono text-[10px] transition ${
+            sort === s ? "ctl-sel" : "bg-surface text-faint hover:text-ink"
+          }`}
+        >
+          {s === "tvl" ? t("sortTvl") : t("sortMove")}
+        </button>
+      ))}
+    </span>
+  );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-20 pt-6 md:px-6 enter">
-      <header className="max-w-2xl">
-        <h1 className="text-display">
-          {t("title")}
-        </h1>
-        <p className="mt-2 text-muted">{t("subtitle")}</p>
-        <DataAge
-          at={data.updatedAt}
-          stale={data.stale}
-          className="mt-2 block text-meta"
-        />
-      </header>
-
-      {/* O órgão no tempo — a série de TVL que se desenha ao entrar. */}
-      <section className="card mt-6 p-5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-title">{t("tvlSeries")}</h2>
-          {tvlAt && <DataAge at={tvlAt} className="text-meta" />}
-        </div>
-        <div className="mt-3">
-          <TvlChart points={tvlPoints} updatedAt={tvlAt} />
-        </div>
-      </section>
-
-      <div className="card mt-8 p-6">
-        <p className="text-label text-faint">
-          {t("tvl")}
-        </p>
-        <ExplainThisNumber
-          value={
-            <span className="font-mono text-4xl tabular-nums">
-              {formatUsd(data.totalTvl, true)}
-            </span>
-          }
-          meaning={t("tvlMeaning")}
-          method={t("tvlMethod")}
-          source="DefiLlama"
-          updatedAt={data.updatedAt}
-        />
-        {data.change1d != null && (
-          <p className={`mt-1 font-mono text-sm ${deltaClass(data.change1d)}`}>
-            {formatPct(data.change1d)} {t("change1d")}
-          </p>
+    <div className="obs-shell pb-16">
+      {/* Herói — o anel sobre a série de TVL */}
+      <Instrumento
+        id="defi"
+        title={t("ringHeroTitle")}
+        asOf={data.updatedAt}
+        source="defillama"
+        state={data.stale ? "stale" : "ok"}
+        hint={t("ringHeroHint")}
+        actions={sortActions}
+        className="sala-hero relative overflow-hidden"
+        bodyClassName="relative flex flex-col"
+        style={{ viewTransitionName: "sala-defi" } as React.CSSProperties}
+      >
+        {tvlPoints.length > 1 && (
+          <div className="pointer-events-none absolute inset-0 opacity-30">
+            <TvlChart points={tvlPoints} updatedAt={tvlAt} compact />
+          </div>
         )}
+        <div className="relative flex min-h-0 flex-1 items-center">
+          <ProtocolRing protocols={protocols} sort={sort} />
+        </div>
+      </Instrumento>
+
+      {/* Frase de leitura */}
+      <p className="px-4 py-4 text-[1.125rem] leading-snug text-ink">
+        TVL {usd(data.totalTvl)}
         {data.fees24h != null && (
-          <p className="mt-3 font-mono text-sm text-muted">
-            {t("fees24h")}:{" "}
-            <span className="text-ink">{formatUsd(data.fees24h, true)}</span>
-            {data.feesChange1d != null && (
-              <span className={`ml-2 ${deltaClass(data.feesChange1d)}`}>
-                {formatPct(data.feesChange1d)}
-              </span>
-            )}
-          </p>
+          <>
+            {"; "}
+            {t("fees24h")} {usd(data.fees24h)}
+          </>
         )}
-      </div>
+        {" — "}
+        {t("tvlFeesWhy")}
+      </p>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="card p-5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-title">{t("protocols")}</h2>
-            <div
-              className="flex gap-1 font-mono text-[0.62rem] uppercase tracking-wider"
-              role="group"
-              aria-label={t("sortLabel")}
-            >
-              {(["tvl", "move"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={sort === s}
-                  onClick={() => setSort(s)}
-                  className={`border px-2 py-1 ${
-                    sort === s
-                      ? "border-accent/50 text-accent"
-                      : "border-line text-faint hover:text-muted"
-                  }`}
-                >
-                  {s === "tvl" ? t("sortTvl") : t("sortMove")}
-                </button>
-              ))}
-            </div>
-          </div>
-          {/* O anel — quota por protocolo em arcos concêntricos; ao
-              reordenar os anéis trocam de raio fisicamente. */}
-          <div className="mt-4">
-            <ProtocolRing protocols={protocols} sort={sort} />
-          </div>
-          <ul className="mt-4 divide-y divide-line">
-            {protocols.map((p) => (
+      {/* Secundários */}
+      <div className="sala sala--anexa">
+        <Instrumento
+          title={t("pegTitle")}
+          hint={t("pegHint")}
+          source="defillama"
+          state={data.stale ? "stale" : "ok"}
+          className="anexa-4 p-4"
+        >
+          <PegWatch stables={data.stablecoins} />
+        </Instrumento>
+
+        <Instrumento
+          title={t("yieldTitle")}
+          hint={t("yieldHint")}
+          source="defillama"
+          state={yields.length ? "ok" : "short"}
+          className="anexa-4 p-4"
+        >
+          {yields.length ? (
+            <YieldBars pools={yields} />
+          ) : (
+            <p className="text-display leading-none text-faint">—</p>
+          )}
+        </Instrumento>
+
+        <Instrumento
+          title={t("chainsTitle")}
+          hint={t("chainsHint")}
+          source="defillama"
+          state={data.stale ? "stale" : "ok"}
+          className="anexa-4 p-4"
+        >
+          <ul>
+            {data.chains.slice(0, 5).map((c) => (
               <li
-                key={p.slug}
-                ref={(el) => {
-                  if (el) rowEls.current.set(p.slug, el);
-                  else rowEls.current.delete(p.slug);
-                }}
-                className="flex items-baseline justify-between gap-3 py-2.5"
+                key={c.name}
+                className="flex items-baseline justify-between gap-3 border-b border-line/60 py-1.5 last:border-0"
               >
-                <div>
-                  <p className="font-medium">{p.name}</p>
-                  <p className="text-xs text-faint">{p.category}</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-mono text-sm">{formatUsd(p.tvl, true)}</p>
-                  {p.change1d != null && (
-                    <p className={`font-mono text-xs ${deltaClass(p.change1d)}`}>
-                      {formatPct(p.change1d)}
-                    </p>
-                  )}
-                </div>
+                <Link
+                  href="/cadeias"
+                  className="min-w-0 truncate text-meta text-ink transition-colors hover:text-accent"
+                >
+                  {c.name}
+                </Link>
+                <span className="font-mono text-meta tabular-nums text-muted">
+                  {usd(c.tvl)}
+                </span>
               </li>
             ))}
           </ul>
-        </section>
-
-        <div className="space-y-4">
-          <section className="card p-5">
-            <h2 className="text-title">{t("chains")}</h2>
-            <ul className="mt-4 divide-y divide-line">
-              {data.chains.map((c) => (
-                <li key={c.name} className="flex justify-between py-2.5 text-sm">
-                  <span>{c.name}</span>
-                  <span className="font-mono">{formatUsd(c.tvl, true)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card p-5">
-            <h2 className="text-title">{t("stablecoins")}</h2>
-            {/* Vigilância de peg — cada stablecoin orbita o 1,00; o desvio
-                real afasta o ponto e acende acima do limiar declarado. */}
-            <div className="mt-4">
-              <PegWatch stables={data.stablecoins} />
-            </div>
-            <ul className="mt-4 divide-y divide-line border-t border-line pt-2">
-              {data.stablecoins.map((s) => (
-                <li
-                  key={s.symbol}
-                  className="flex justify-between py-2.5 text-sm"
-                >
-                  <span>
-                    {s.symbol}{" "}
-                    <span className="text-faint">{s.name}</span>
-                  </span>
-                  <span className="font-mono">
-                    {formatUsd(s.circulating, true)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/atlas/stablecoins"
-              className="mt-3 inline-block text-sm font-semibold text-accent"
-            >
-              Atlas: stablecoins →
-            </Link>
-          </section>
-        </div>
+        </Instrumento>
       </div>
 
-      {yields.length > 0 && (
-        <section className="card mt-6 p-5">
-          <h2 className="text-title">{t("yields")}</h2>
-          <p className="mt-1 text-xs text-faint">
-            {t("yieldsHint")}
-            {yieldsAt && (
-              <>
-                {" · "}
-                <DataAge at={yieldsAt} />
-              </>
-            )}
-          </p>
-          {/* Barras ordenáveis — a transição entre critérios é física. */}
-          <div className="mt-4">
-            <YieldBars pools={yields} />
+      {/* Tabela de protocolos — Operador+ */}
+      <ExpertiseGate section="derivsTable">
+        <section className="mt-6 px-4">
+          <h2 className="font-display text-title text-ink">
+            {t("protoTable")}
+          </h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[560px] border-collapse border-y border-line text-meta">
+              <thead>
+                <tr className="border-b border-line text-left text-meta text-faint">
+                  <th className="px-3 py-2 font-medium" title={t("colProto")}>
+                    {t("protocols")}
+                  </th>
+                  <th className="px-3 py-2 font-medium" title={t("colProto")}>
+                    {t("colCat")}
+                  </th>
+                  <th
+                    className="px-3 py-2 text-right font-medium"
+                    title={t("colTvl")}
+                  >
+                    TVL
+                  </th>
+                  <th
+                    className="px-3 py-2 text-right font-medium"
+                    title={t("colD1")}
+                  >
+                    {t("change1d")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {protocols.map((p) => (
+                  <tr
+                    key={p.slug}
+                    className="border-b border-line last:border-0 hover:bg-surface-2"
+                  >
+                    <td className="px-3 py-2 font-medium text-ink">{p.name}</td>
+                    <td className="px-3 py-2 text-faint">{p.category}</td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
+                      {usd(p.tvl)}
+                    </td>
+                    <td
+                      className={`px-3 py-2 text-right font-mono tabular-nums ${p.change1d == null ? "text-faint" : deltaClass(p.change1d)}`}
+                    >
+                      {p.change1d == null ? "—" : pct(p.change1d)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
-      )}
+      </ExpertiseGate>
     </div>
   );
 }

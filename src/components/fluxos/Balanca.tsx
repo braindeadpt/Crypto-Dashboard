@@ -1,9 +1,9 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { formatUsd } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { useEffect, useRef } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 /**
  * A BALANÇA — spot institucional contra alavancagem, como prato que inclina.
@@ -25,6 +25,10 @@ export function Balanca({
   oiDeltaUsd: number | null;
 }) {
   const t = useTranslations("fluxos");
+  const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
+  const usd = (n: number) =>
+    formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1 });
   const motion = useMotion();
   const beamRef = useRef<SVGGElement>(null);
 
@@ -128,7 +132,7 @@ export function Balanca({
             fontWeight: 600,
           }}
         >
-          {spotUsdM == null ? "—" : formatUsd(spotUsdM * 1e6, true)}
+          {spotUsdM == null ? "—" : usd(spotUsdM * 1e6)}
         </text>
         <text
           x="256"
@@ -150,7 +154,7 @@ export function Balanca({
             fontWeight: 600,
           }}
         >
-          {oiDeltaUsd == null ? "—" : formatUsd(oiDeltaUsd, true)}
+          {oiDeltaUsd == null ? "—" : usd(oiDeltaUsd)}
         </text>
         {/* sinais do dia por baixo de cada prato */}
         <text
@@ -166,7 +170,11 @@ export function Balanca({
           }
           style={{ fontFamily: "var(--font-mono)", fontSize: 9 }}
         >
-          {spotUsd == null ? "" : spotUsd >= 0 ? "▲ entrada" : "▼ saída"}
+          {spotUsd == null
+            ? ""
+            : spotUsd >= 0
+              ? `▲ ${t("balInflow")}`
+              : `▼ ${t("balOutflow")}`}
         </text>
         <text
           x="256"

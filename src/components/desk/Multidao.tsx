@@ -2,6 +2,7 @@
 
 import type { MultidaoData, MultidaoQuadrant } from "@/lib/history/multidao";
 import { quadrantOf } from "@/lib/history/multidao";
+import { formatPct } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -20,19 +21,23 @@ const PAD = { l: 46, r: 18, t: 22, b: 40 };
 export function Multidao({
   data,
   today,
+  plain = false,
 }: {
   data: MultidaoData | null;
   /** Rácio e variação de hoje, ao vivo — null quando a fonte falha. */
   today: { ratio: number | null; chgPct: number | null } | null;
+  /** F3 — sem moldura nem título próprios: o Instrumento enquadra. */
+  plain?: boolean;
 }) {
   const t = useTranslations("multidao");
   const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const motion = useMotion();
 
   if (!data || data.days.length === 0) {
     return (
-      <div className="border border-line bg-surface p-4">
-        <p className="text-label text-faint">{t("title")}</p>
+      <div className={plain ? "" : "border border-line bg-surface p-4"}>
+        {!plain && <p className="text-label text-faint">{t("title")}</p>}
         <p className="mt-2 text-meta text-muted">{t("empty")}</p>
       </div>
     );
@@ -71,9 +76,9 @@ export function Multidao({
   const breath = `${(2.4 * motion.cadence).toFixed(2)}s`;
 
   return (
-    <div className="border border-line bg-surface p-4">
+    <div className={plain ? "" : "border border-line bg-surface p-4"}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-label text-faint">{t("title")}</p>
+        {!plain && <p className="text-label text-faint">{t("title")}</p>}
         <p className="font-mono text-[0.68rem] tabular-nums text-muted">
           {t("todayLabel", { n: data.samples })}
         </p>
@@ -106,10 +111,10 @@ export function Multidao({
           {t("equilibrium")}
         </text>
         <text x={PAD.l - 6} y={PAD.t + 4} textAnchor="end" className="fill-faint font-mono" fontSize="8.5">
-          +{yMax.toFixed(0)}%
+          {formatPct(yMax, 0, fl)}
         </text>
         <text x={PAD.l - 6} y={H - PAD.b - 2} textAnchor="end" className="fill-faint font-mono" fontSize="8.5">
-          −{yMax.toFixed(0)}%
+          {formatPct(-yMax, 0, fl)}
         </text>
         <text x={PAD.l} y={H - 8} className="fill-faint font-mono" fontSize="8.5">
           {t("crowdShort")}
@@ -135,7 +140,7 @@ export function Multidao({
             fill="var(--accent)"
             opacity={0.25 + (i / data.days.length) * 0.55}
           >
-            <title>{`${d.t} · ${t("ratio")} ${d.ratio.toFixed(2)} · ${d.chgPct >= 0 ? "+" : ""}${d.chgPct.toFixed(1)}% · ${t(`q.${d.quadrant}`)}`}</title>
+            <title>{`${d.t} — ${t("ratio")} ${d.ratio.toFixed(2)} — ${formatPct(d.chgPct, 1, fl)} — ${t(`q.${d.quadrant}`)}`}</title>
           </circle>
         ))}
 
@@ -162,7 +167,7 @@ export function Multidao({
               stroke="var(--bg)"
               strokeWidth="1.5"
             >
-              <title>{`${t("today")} · ${t("ratio")} ${today.ratio.toFixed(2)} · ${today.chgPct >= 0 ? "+" : ""}${today.chgPct.toFixed(1)}%`}</title>
+              <title>{`${t("today")} — ${t("ratio")} ${today.ratio.toFixed(2)} — ${formatPct(today.chgPct!, 1, fl)}`}</title>
             </circle>
           </g>
         )}
@@ -173,13 +178,13 @@ export function Multidao({
         {todayQuad
           ? t("todayReading", {
               ratio: today!.ratio!.toFixed(2),
-              chg: `${today!.chgPct! >= 0 ? "+" : ""}${today!.chgPct!.toFixed(1)}`,
+              chg: formatPct(today!.chgPct!, 1, fl),
               quadrant: t(`q.${todayQuad}`),
             })
           : t("noToday")}
       </p>
       <p className="mt-1 font-mono text-[0.62rem] text-faint">
-        {t("legend")} · {data.source}
+        {t("legend")} — {data.source}
       </p>
     </div>
   );

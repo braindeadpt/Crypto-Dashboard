@@ -2,6 +2,7 @@ import { MercadoDesk } from "@/components/desk/MercadoDesk";
 import { fetchMarketSnapshot } from "@/lib/data/coingecko";
 import { fetchMapLayers } from "@/lib/data/mapLayersServer";
 import { getRegimeBundle } from "@/lib/data/bundle";
+import { getHistoryPoints } from "@/lib/history/points";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 export const dynamic = "force-dynamic";
@@ -16,10 +17,14 @@ export default async function MercadoPage({
   setRequestLocale(locale);
   const t = await getTranslations("market");
 
-  const [market, layers, regimeBundle] = await Promise.all([
+  const [market, layers, regimeBundle, domSeries] = await Promise.all([
     fetchMarketSnapshot().catch(() => null),
     fetchMapLayers().catch(() => null),
     getRegimeBundle().catch(() => null),
+    getHistoryPoints("btc_dominance").catch(() => ({
+      points: [] as { t: string; v: number }[],
+      updatedAt: null,
+    })),
   ]);
 
   if (!market) {
@@ -37,6 +42,7 @@ export default async function MercadoPage({
       layers={layers}
       readings={regimeBundle?.readings ?? null}
       volRealizedPct={regimeBundle?.volRealizedPct ?? null}
+      domPoints={domSeries.points}
     />
   );
 }

@@ -13,8 +13,8 @@ import { formatPct } from "@/lib/format";
  * assinalado, nunca inventado.
  */
 
-/** Limiar de alerta — declarado no rodapé, não escondido. */
-const WARN_PCT = 0.3;
+/** Limiar de alerta — declarado no rodapé e no hint, não escondido. */
+const WARN_PCT = 0.5;
 /** Escala: ±2% de desvio ocupam metade da faixa. */
 const SPAN_PCT = 2;
 
@@ -55,7 +55,7 @@ export function PegWatch({
           return (
             <div key={s.symbol} className="flex items-center gap-3" role="listitem">
               <span
-                className={`w-12 shrink-0 font-mono text-ink ${compact ? "text-[0.6875rem]" : "text-label"}`}
+                className={`w-12 shrink-0 font-mono text-ink ${compact ? "text-[0.6875rem]" : "text-meta"}`}
               >
                 {s.symbol}
               </span>
@@ -91,7 +91,7 @@ export function PegWatch({
                 />
               </div>
               <span
-                className={`w-16 shrink-0 text-right font-mono tabular-nums ${compact ? "text-[0.6875rem]" : "text-label"} ${
+                className={`w-16 shrink-0 text-right font-mono tabular-nums ${compact ? "text-[0.6875rem]" : "text-meta"} ${
                   dev == null ? "text-faint" : alert ? "text-warn" : "text-muted"
                 }`}
               >
@@ -105,7 +105,7 @@ export function PegWatch({
       </div>
       {!compact && (
         <figcaption className="mt-3 text-meta text-faint">
-          {t("pegNote", { warn: WARN_PCT })}
+          {t("pegNote", { warn: formatPct(WARN_PCT, 1, fl) })}
         </figcaption>
       )}
     </figure>

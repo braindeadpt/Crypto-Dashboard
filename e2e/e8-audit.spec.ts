@@ -692,4 +692,155 @@ test.describe("E8 · structural audit", () => {
       "watchlist search input on /mesa",
     ).toBeVisible({ timeout: 45_000 });
   });
+
+  /* ── F3 — salas anexas: /mercado, /fluxos, /defi, /cadeias ─────────
+   * Padrão comum: herói em .instrumento (min 60vh, view-transition-name
+   * da Sala), frase de leitura 18px, .sala--anexa de secundários e
+   * tabela atrás do dial Operador+. Sem cards nem uppercase. */
+  const F3_ROUTES = [
+    { path: "/pt/mercado", hero: "mapa", vt: "sala-mapa" },
+    { path: "/pt/fluxos", hero: "caudal", vt: "sala-caudal" },
+    { path: "/pt/defi", hero: "defi", vt: "sala-defi" },
+    { path: "/pt/cadeias", hero: "cadeias", vt: "sala-cadeias" },
+  ] as const;
+
+  for (const r of F3_ROUTES) {
+    test(`F3 ${r.path}: herói em Instrumento + ordem + formatos PT`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.addInitScript(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem("clareza-expertise", "operator");
+      });
+      await page.goto(r.path, { waitUntil: "domcontentloaded" });
+      await page
+        .locator(`#${r.hero}`)
+        .first()
+        .waitFor({ state: "visible", timeout: 45_000 });
+      await page.waitForTimeout(600);
+
+      const m = await page.evaluate((heroId) => {
+        const hero = document.querySelector(`#${heroId}`) as HTMLElement;
+        const main = document.querySelector("#main") ?? document.body;
+        const heroRect = hero.getBoundingClientRect();
+        const heroInstrumento = hero.classList.contains("instrumento");
+        // Ordem vertical: herói → frase de leitura → .sala → tabela.
+        const sala = main.querySelector(".sala--anexa");
+        const table = main.querySelector("table");
+        const order = [
+          hero,
+          sala as Element | null,
+          table as Element | null,
+        ].map((el) => el?.getBoundingClientRect().top ?? -1);
+        const uppercase: string[] = [];
+        for (const el of main.querySelectorAll("*")) {
+          if (
+            el instanceof HTMLElement &&
+            getComputedStyle(el).textTransform === "uppercase"
+          ) {
+            uppercase.push(
+              `${el.tagName}.${String(el.className).slice(0, 40)}`,
+            );
+          }
+        }
+        return {
+          heroInstrumento,
+          vtName: getComputedStyle(hero).viewTransitionName,
+          heroH: heroRect.height,
+          vh: window.innerHeight,
+          order,
+          hasSala: !!sala,
+          hasTable: !!table,
+          uppercase: uppercase.slice(0, 8),
+        };
+      }, r.hero);
+
+      expect(m.heroInstrumento, "herói é um .instrumento").toBeTruthy();
+      expect(m.vtName, `view-transition-name = ${r.vt}`).toBe(r.vt);
+      expect(m.heroH, "herói ≥ 60vh").toBeGreaterThanOrEqual(m.vh * 0.6 - 1);
+      expect(m.hasSala, "grelha .sala--anexa presente").toBeTruthy();
+      expect(m.hasTable, "tabela visível para Operador").toBeTruthy();
+      expect(m.order[1], ".sala depois do herói").toBeGreaterThan(m.order[0]);
+      expect(m.order[2], "tabela depois da .sala").toBeGreaterThan(m.order[1]);
+      expect(m.uppercase, "sem text-transform: uppercase na página").toEqual([]);
+
+      const text = await page.evaluate(() => document.body.innerText);
+      expect(text.match(/\$\d/), "sem '$' antes de dígito em PT").toBeNull();
+      expect(
+        text.match(/\d\.\d+[BMk]\b/),
+        "sem compactos EN (1.2B) em PT",
+      ).toBeNull();
+      expect(text.match(/\d%/), "sem '%' colado ao número em PT").toBeNull();
+    });
+
+    test(`F3 ${r.path}: Essencial esconde a tabela`, async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem("clareza-expertise", "citizen");
+      });
+      await page.goto(r.path, { waitUntil: "domcontentloaded" });
+      await page
+        .locator(`#${r.hero}`)
+        .first()
+        .waitFor({ state: "visible", timeout: 45_000 });
+      /* A hidratação citizen vs SSR-operator passa por uma ViewTransition
+         que mantém a árvore antiga ~300ms — mede o estado assentado. */
+      await page.waitForFunction(
+        (heroId) => document.querySelectorAll(`#${heroId}`).length === 1,
+        r.hero,
+        { timeout: 10_000 },
+      );
+      const tables = await page.locator("main table").count();
+      expect(tables, "tabela densa só para Operador+").toBe(0);
+    });
+
+    test(`F3 ${r.path}: mobile 375 — herói ≥70vw, sem overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.addInitScript(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem("clareza-expertise", "operator");
+      });
+      await page.goto(r.path, { waitUntil: "domcontentloaded" });
+      await page
+        .locator(`#${r.hero}`)
+        .first()
+        .waitFor({ state: "visible", timeout: 45_000 });
+      const res = await page.evaluate((heroId) => {
+        const hero = document.querySelector(`#${heroId}`)!;
+        const offenders: string[] = [];
+        for (const el of Array.from(document.querySelectorAll("*"))) {
+          if (!(el instanceof HTMLElement)) continue;
+          /* Conteúdo truncado pelo pai (rect do filho estica sob o clip)
+             não é bleed visível. */
+          if (
+            el.closest(
+              ".scroll-x, [data-scroll-x], .overflow-x-auto, .truncate, .overflow-hidden",
+            )
+          )
+            continue;
+          const r2 = el.getBoundingClientRect();
+          if (r2.width === 0 || r2.height === 0) continue;
+          if (r2.right > 376) {
+            offenders.push(
+              `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${String(el.className).slice(0, 40)}`,
+            );
+          }
+        }
+        return {
+          heroH: hero.getBoundingClientRect().height,
+          scrollX: window.scrollX,
+          offenders: offenders.slice(0, 10),
+        };
+      }, r.hero);
+      expect(res.scrollX, "window.scrollX === 0").toBe(0);
+      expect(res.offenders, "nenhum elemento além de 376px").toEqual([]);
+      expect(res.heroH, "herói ≥ 70vw").toBeGreaterThanOrEqual(375 * 0.7 - 1);
+    });
+  }
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { deltaClass, formatNumber, formatPct, formatUsd } from "@/lib/format";
+import { deltaClass, formatNumber, formatPct } from "@/lib/format";
 import gsap from "gsap";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -110,8 +110,10 @@ export function ProtocolRing({
     return () => anims.forEach((a) => a.kill());
   }, [geo, motion.subdued, motion.cadence]);
 
-  const fmt = (n: number) =>
-    formatNumber(n, isPt ? "pt" : "en", { decimals: 0 });
+  const fl = isPt ? ("pt" as const) : ("en" as const);
+  const pctMark = isPt ? " %" : "%";
+  const fmtShare = (n: number) =>
+    `${formatNumber(n, fl, { decimals: 0 })}${pctMark}`;
 
   return (
     <figure className="m-0">
@@ -171,7 +173,11 @@ export function ProtocolRing({
               fontWeight: 600,
             }}
           >
-            {formatUsd(sum, true)}
+            {formatNumber(sum, fl, {
+              compact: true,
+              currency: "USD",
+              decimals: 1,
+            })}
           </text>
           <text
             x={CX}
@@ -194,7 +200,7 @@ export function ProtocolRing({
                 key={p.slug}
                 className="flex items-baseline gap-2 text-meta"
               >
-                <span className="w-4 shrink-0 font-mono text-micro text-faint tabular-nums">
+                <span className="w-4 shrink-0 font-mono text-meta text-faint tabular-nums">
                   {i + 1}
                 </span>
                 <span
@@ -210,15 +216,15 @@ export function ProtocolRing({
                   aria-hidden
                 />
                 <span className="min-w-0 truncate text-ink">{p.name}</span>
-                <span className="ml-auto shrink-0 font-mono text-label tabular-nums text-muted">
-                  {fmt(share)}%
+                <span className="ml-auto shrink-0 font-mono text-meta tabular-nums text-muted">
+                  {fmtShare(share)}
                 </span>
                 <span
-                  className={`w-14 shrink-0 text-right font-mono text-label tabular-nums ${
+                  className={`w-14 shrink-0 text-right font-mono text-meta tabular-nums ${
                     p.change1d == null ? "text-faint" : deltaClass(p.change1d)
                   }`}
                 >
-                  {p.change1d == null ? "—" : formatPct(p.change1d)}
+                  {p.change1d == null ? "—" : formatPct(p.change1d, 2, fl)}
                 </span>
               </li>
             );

@@ -41,10 +41,13 @@ function connLabel(
 export function OndeDoeu({
   data,
   compact = false,
+  plain = false,
 }: {
   data: ForceLiqWindow;
   /** F2b — versão da Sala: sem moldura nem cabeçalho, só ticks × tempo. */
   compact?: boolean;
+  /** F3 — versão completa sem moldura própria (o Instrumento enquadra). */
+  plain?: boolean;
 }) {
   const t = useTranslations("ondeDoeu");
   const locale = useLocale();
@@ -194,7 +197,7 @@ export function OndeDoeu({
   return (
     <section
       className={cn(
-        compact
+        compact || plain
           ? "h-full"
           : cn(
               "border bg-surface p-5",
@@ -203,7 +206,7 @@ export function OndeDoeu({
       )}
       aria-label={t("title")}
     >
-      {!compact && (
+      {!compact && !plain && (
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-title text-ink">{t("title")}</h2>

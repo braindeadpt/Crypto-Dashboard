@@ -3,6 +3,8 @@ import { fetchEtfSnapshot } from "@/lib/data/etf";
 import { fetchLiquiditySnapshot } from "@/lib/data/liquidity";
 import { getFrontPageData } from "@/lib/data/bundle";
 import { getMultidao } from "@/lib/history/multidao.server";
+import { getHistoryPoints } from "@/lib/history/points";
+import type { SeriesPoint } from "@/lib/stats";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +19,16 @@ export default async function FluxosPage({
   setRequestLocale(locale);
   const t = await getTranslations("fluxos");
 
-  const [liquidity, etf, front, multidao] = await Promise.all([
-    fetchLiquiditySnapshot(),
-    fetchEtfSnapshot().catch(() => null),
-    getFrontPageData().catch(() => null),
-    getMultidao().catch(() => null),
-  ]);
+  const emptySeries = { points: [] as SeriesPoint[], updatedAt: null };
+  const [liquidity, etf, front, multidao, oiSeries, fngSeries] =
+    await Promise.all([
+      fetchLiquiditySnapshot(),
+      fetchEtfSnapshot().catch(() => null),
+      getFrontPageData().catch(() => null),
+      getMultidao().catch(() => null),
+      getHistoryPoints("oi_btc").catch(() => emptySeries),
+      getHistoryPoints("fear_greed").catch(() => emptySeries),
+    ]);
 
   if (!liquidity) {
     return (
@@ -50,6 +56,8 @@ export default async function FluxosPage({
       }
       readings={front?.readings ?? null}
       volRealizedPct={front?.volRealizedPct ?? null}
+      oiPoints={oiSeries.points}
+      fngPoints={fngSeries.points}
     />
   );
 }

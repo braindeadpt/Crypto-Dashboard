@@ -1,12 +1,12 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { formatPct, formatUsd } from "@/lib/format";
+import { formatNumber, formatPct } from "@/lib/format";
 import type { YieldPool } from "@/lib/data/yields";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 gsap.registerPlugin(Flip);
 
@@ -21,6 +21,8 @@ const MAX_ROWS = 12;
 
 export function YieldBars({ pools }: { pools: YieldPool[] }) {
   const t = useTranslations("defi");
+  const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const motion = useMotion();
   const [sort, setSort] = useState<Sort>("apy");
 
@@ -72,7 +74,7 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
   return (
     <div>
       <div
-        className="flex gap-1 font-mono text-[0.62rem] uppercase tracking-wider"
+        className="flex gap-1 font-mono text-[0.62rem] tracking-wider"
         role="group"
         aria-label={t("yieldSortLabel")}
       >
@@ -111,7 +113,7 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
                   {p.apyReward != null && p.apyReward > 0 && (
                     <span className="ml-1 text-[10px] text-faint">⚡</span>
                   )}
-                  <span className="ml-2 text-micro text-faint">{p.chain}</span>
+                  <span className="ml-2 text-meta text-faint">{p.chain}</span>
                 </span>
                 <span className="shrink-0 font-mono tabular-nums">
                   <span
@@ -119,14 +121,18 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
                       sort === "apy" ? "delta-up" : "text-faint"
                     }
                   >
-                    {formatPct(p.apy)}
+                    {formatPct(p.apy, 2, fl)}
                   </span>
                   <span
                     className={`ml-3 ${
                       sort === "tvl" ? "text-ink" : "text-faint"
                     }`}
                   >
-                    {formatUsd(p.tvlUsd, true)}
+                    {formatNumber(p.tvlUsd, fl, {
+                      compact: true,
+                      currency: "USD",
+                      decimals: 1,
+                    })}
                   </span>
                 </span>
               </div>

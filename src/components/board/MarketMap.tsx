@@ -45,8 +45,10 @@ const SECTOR_CLAMP = 2;
 /** Quantas células vibram em simultâneo (as maiores com série). */
 const MAX_VIBRANT = 18;
 
-type Window = "1h" | "24h" | "7d";
-type ColorLayer = "price" | "funding" | "volume" | "sector";
+export type MapWindow = "1h" | "24h" | "7d";
+export type MapColorLayer = "price" | "funding" | "volume" | "sector";
+type Window = MapWindow;
+type ColorLayer = MapColorLayer;
 
 function windowChange(a: AssetQuote, w: Window): number {
   if (w === "1h") return a.change1h ?? 0;
@@ -450,7 +452,7 @@ export function MarketMap({
 
   return (
     <figure
-      className={cn("m-0", fill && "flex h-full flex-col")}
+      className={cn("m-0", fill && "flex h-full min-h-0 flex-1 flex-col")}
       style={{ viewTransitionName: "market-map" }}
     >
       {!hideControls && (
