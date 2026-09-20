@@ -746,7 +746,8 @@
       "connecting": "Connecting…",
       "reconnecting": "Reconnecting…",
       "offline": "Offline"
-    }
+    },
+    "quiet": "No liquidations in the last hour"
   },
   "correntes": {
     "aria": "The currents — nine 90-day series normalized to deviation from their own median",

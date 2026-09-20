@@ -1,7 +1,8 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { formatPct } from "@/lib/format";
 
 /**
  * VIGILÂNCIA DE PEG — cada stablecoin como um ponto em torno de 1,00.
@@ -33,6 +34,8 @@ export function PegWatch({
   compact?: boolean;
 }) {
   const t = useTranslations("defi");
+  const locale = useLocale();
+  const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const motion = useMotion();
 
   const items = stables.slice(0, compact ? 6 : 10);
@@ -83,7 +86,7 @@ export function PegWatch({
                   title={
                     dev == null
                       ? t("pegUnknown")
-                      : `${s.name} — ${dev >= 0 ? "+" : ""}${dev.toFixed(3)}%`
+                      : `${s.name} — ${formatPct(dev, 3, fl)}`
                   }
                 />
               </div>
@@ -94,7 +97,7 @@ export function PegWatch({
               >
                 {dev == null
                   ? "—"
-                  : `${dev >= 0 ? "+" : ""}${dev.toFixed(2)}%`}
+                  : formatPct(dev, 2, fl)}
               </span>
             </div>
           );

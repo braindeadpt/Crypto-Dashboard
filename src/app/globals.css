@@ -428,6 +428,13 @@ button {
   scrollbar-width: thin;
 }
 
+/* Controlo seleccionado (camada/janela do mapa e afins): a utility
+   bg-accent-dim não chega a todas as builds — classe explícita (F2d). */
+.ctl-sel {
+  background-color: var(--accent-dim);
+  color: var(--ink);
+}
+
 /* Scroller sem barra visível — a régua de status da Sala (F2b). */
 .no-scrollbar {
   scrollbar-width: none;
@@ -817,20 +824,22 @@ body::before {
   }
 }
 
+/* Flash de tick — brilho neutro, nunca repinta a cor da camada
+   (F2d: um tick descendente pintava um tile positivo de vermelho). */
 @keyframes tape-flash-up {
   from {
-    background: color-mix(in srgb, var(--up) 18%, transparent);
+    box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--ink) 22%, transparent);
   }
   to {
-    background: transparent;
+    box-shadow: inset 0 0 0 999px transparent;
   }
 }
 @keyframes tape-flash-down {
   from {
-    background: color-mix(in srgb, var(--down) 18%, transparent);
+    box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--ink) 22%, transparent);
   }
   to {
-    background: transparent;
+    box-shadow: inset 0 0 0 999px transparent;
   }
 }
 .tape-flash-up {
@@ -1541,6 +1550,9 @@ body::before {
   .sala--home .instrumento#caudal,
   .sala--home .instrumento#defi {
     min-height: 240px;
+  }
+  .sala--home #status {
+    min-height: 28px;
   }
 }
 

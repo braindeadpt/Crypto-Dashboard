@@ -45,7 +45,7 @@ export function HeadlineClaims({
                   aria-label={`${t("claimAria")}: ${isPt ? c.textPt : c.textEn}`}
                   onClick={() => setOpenClaim(openClaim === i ? null : i)}
                   className={cn(
-                    "claim-mark cursor-pointer transition-colors hover:text-accent-2",
+                    "claim-mark cursor-pointer text-left transition-colors hover:text-accent-2",
                     openClaim === i && "text-accent-2",
                   )}
                   style={{ font: "inherit", letterSpacing: "inherit" }}

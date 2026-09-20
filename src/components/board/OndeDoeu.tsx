@@ -122,6 +122,75 @@ export function OndeDoeu({
 
   const total = data.longNotional + data.shortNotional;
 
+  /* F2d — compacto da Sala: linha de base a toda a largura + ticks de
+     tempo (−60…−15 min). Sem ligação → "—" ao centro; ligado sem eventos
+     → frase honesta em vez de um traço de 40px. */
+  if (compact) {
+    /* Sem eventos o eixo é só referência — ancora em 0, puro e estável. */
+    const tEnd = data.lastEventAt ?? 0;
+    const tStart = tEnd - WINDOW_MIN * 60_000;
+    const xC = (time: number) =>
+      ((time - tStart) / (tEnd - tStart)) * 100;
+    const marks = [-60, -45, -30, -15];
+    const liveNow = data.connection === "live";
+    return (
+      <section className="flex h-full flex-col" aria-label={t("title")}>
+        <div className="relative min-h-0 flex-1">
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="absolute inset-0 h-full w-full"
+            aria-hidden
+          >
+            <line
+              x1={0}
+              x2={100}
+              y1={50}
+              y2={50}
+              className="stroke-current text-line"
+              strokeWidth="0.5"
+              vectorEffect="non-scaling-stroke"
+            />
+            {liveNow &&
+              data.events
+                .filter((e) => e.time >= tStart)
+                .map((e) => (
+                  <line
+                    key={e.id}
+                    x1={xC(e.time)}
+                    x2={xC(e.time)}
+                    y1={e.side === "long" ? 50 : 28}
+                    y2={e.side === "long" ? 72 : 50}
+                    className={e.side === "long" ? "stroke-[var(--down)]" : "stroke-[var(--up)]"}
+                    strokeWidth="1.5"
+                    vectorEffect="non-scaling-stroke"
+                  >
+                    <title>
+                      {`${e.symbol.replace("USDT", "")} ${e.side === "long" ? t("longs") : t("shorts")} — ${usd(e.notional)} @ ${usdFull(e.price)}`}
+                    </title>
+                  </line>
+                ))}
+          </svg>
+          {!liveNow ? (
+            <p className="absolute inset-0 flex items-center justify-center text-display leading-none text-faint">
+              —
+            </p>
+          ) : total === 0 ? (
+            <p className="absolute inset-0 flex items-center justify-center text-[0.8125rem] text-muted">
+              {t("quiet")}
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-1 flex justify-between font-mono text-[0.6875rem] tabular-nums text-faint">
+          {marks.map((m) => (
+            <span key={m}>{m} min</span>
+          ))}
+          <span>{t("now")}</span>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       className={cn(

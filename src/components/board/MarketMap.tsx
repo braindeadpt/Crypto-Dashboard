@@ -472,7 +472,7 @@ export function MarketMap({
                   className={cn(
                     "px-2 py-0.5 font-mono text-[10px] transition",
                     layer === l
-                      ? "bg-accent text-bg"
+                      ? "ctl-sel"
                       : "bg-surface text-faint hover:text-ink",
                   )}
                 >
@@ -501,7 +501,7 @@ export function MarketMap({
                   className={cn(
                     "px-2 py-0.5 font-mono text-[10px] transition",
                     win === w
-                      ? "bg-accent text-bg"
+                      ? "ctl-sel"
                       : "bg-surface text-faint hover:text-ink",
                   )}
                 >
@@ -557,6 +557,15 @@ export function MarketMap({
                 else tileEls.current.delete(asset.id);
               }}
               type="button"
+              data-dir={
+                look.dir == null
+                  ? "flat"
+                  : look.dir > 0
+                    ? "up"
+                    : look.dir < 0
+                      ? "down"
+                      : "flat"
+              }
               onMouseEnter={() => setActive(asset)}
               onFocus={() => setActive(asset)}
               onClick={() => setActive(asset)}

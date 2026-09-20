@@ -493,6 +493,15 @@ export const READING_SPECS: Record<ReadingId, ReadingSpec> = {
 // Runner genérico — executa o spec, nunca inventa o que falta
 // ————————————————————————————————————————————————————————————————
 
+/* Detalhes PT gerados com ponto decimal/"%" colado — normaliza para a
+   convenção da casa (vírgula decimal, espaço fino antes de %) sem tocar
+   nos números (F2d). */
+function ptDetail(s: string): string {
+  return s
+    .replace(/(\d)\.(\d)/g, "$1,$2")
+    .replace(/(\d)%/g, "$1 %");
+}
+
 function runReading(
   spec: ReadingSpec,
   inputs: ReadingInputs,
@@ -511,7 +520,7 @@ function runReading(
       ing.signal(inputs),
       ing.labelPt,
       ing.labelEn,
-      d.pt,
+      ptDetail(d.pt),
       d.en,
     );
   }

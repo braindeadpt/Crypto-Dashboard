@@ -24,6 +24,7 @@ export function Instrumento({
   reading,
   actions,
   hint,
+  stateHint,
   readingFirst = false,
   tier,
   className,
@@ -40,6 +41,8 @@ export function Instrumento({
   actions?: ReactNode;
   /** Explicação curta do instrumento — tooltip "i" no cabeçalho (F2b). */
   hint?: string;
+  /** F2d — tooltip no glifo de estado (ex.: "sem ligação ao vivo"). */
+  stateHint?: string;
   /** Dial Essencial: a leitura sobe para antes do corpo, a 18px (F2). */
   readingFirst?: boolean;
   tier?: "free" | "pro";
@@ -92,7 +95,7 @@ export function Instrumento({
             <Glyph name="live" size={12} className="text-[var(--phosphor)]" />
           )}
           {staleTone && (
-            <Glyph name="stale" size={12} className="text-[var(--stale)]" />
+            <span title={stateHint}><Glyph name="stale" size={12} className="text-[var(--stale)]" /></span>
           )}
           {time != null && (
             <>

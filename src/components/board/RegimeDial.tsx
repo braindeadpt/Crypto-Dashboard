@@ -13,9 +13,9 @@ import { useTranslations } from "next-intl";
  */
 
 const W = 200;
-const H = 132;
+const H = 100; // proporção 2:1 — semicírculo exacto, nunca esticado
 const CX = 100;
-const CY = 104;
+const CY = 92;
 const R = Math.min(W / 2, H) - 12; // 88
 const R_NEEDLE = R - 14;
 const SWEEP = 180;
@@ -57,13 +57,14 @@ export function RegimeDial({
   const t = useTranslations("sala.regimeDial");
   const clamped = Math.max(0, Math.min(100, score));
   const tip = pt(angleOf(clamped), R_NEEDLE);
-  const tickOut = pt(angleOf(clamped), R + 6);
-  const tickIn = pt(angleOf(clamped), R + 2);
+  const tickOut = pt(angleOf(clamped), R + 4);
+  const tickIn = pt(angleOf(clamped), R - 4);
 
   return (
     <svg
+      data-regime-dial
       viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio="xMidYMax meet"
       className={`h-full w-full ${className}`}
       role="img"
       aria-label={t("aria", { score: Math.round(clamped) })}
@@ -106,10 +107,10 @@ export function RegimeDial({
         }}
       />
       <circle cx={CX} cy={CY} r={3.5} fill="var(--ink)" />
-      {/* score em mono 13 sob o centro */}
+      {/* score em mono 13 sob o centro (na linha de base do dial) */}
       <text
         x={CX}
-        y={CY + 18}
+        y={H - 1}
         textAnchor="middle"
         className="fill-[var(--faint)] font-mono"
         fontSize={13}

@@ -307,8 +307,10 @@ export function CorrenteViva({
         </span>
       </figcaption>
       )}
-      {/* Estado honesto: sem ligação a onda não avança, e o ecrã di-lo. */}
-      {!connected && (
+      {/* Estado honesto: sem ligação a onda não avança, e o ecrã di-lo.
+          Na Sala (fill) o aviso vive no glifo stale do Instrumento — nada
+          de texto dentro do canvas (F2d). */}
+      {!fill && !connected && (
         <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-meta text-warn">
           {t("frozen")}
         </p>

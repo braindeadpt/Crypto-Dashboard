@@ -99,6 +99,7 @@ export function Sala({
   const tm = useTranslations("marketMap");
   const ti = useTranslations("instrumento");
   const tp = useTranslations("pulso");
+  const tc = useTranslations("corrente");
   const locale = useLocale();
   const isPt = locale === "pt" ? ("pt" as const) : ("en" as const);
   const { level } = useExpertise();
@@ -241,7 +242,7 @@ export function Sala({
     ...readings.money.contributors,
     ...readings.direction.contributors,
   ]
-    .filter((c) => c.id !== "etf" && c.detailPt)
+    .filter((c) => c.id !== "etf" && c.id !== "breadth" && c.detailPt)
     .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))[0];
   const watchText = topNonEtf
     ? `${isPt === "pt" ? topNonEtf.labelPt : topNonEtf.labelEn}: ${
@@ -300,7 +301,8 @@ export function Sala({
           title={t("btc")}
           source="coingecko"
           asOf={market.updatedAt}
-          state={wsLive ? "live" : "ok"}
+          state={wsLive ? "live" : "stale"}
+          stateHint={tc("frozen")}
           readingFirst={rf}
           reading={btcReading}
           style={cell("btc")}
@@ -395,7 +397,7 @@ export function Sala({
                       className={cn(
                         "px-1.5 py-0.5 font-mono text-[10px] transition",
                         mapLayer === l
-                          ? "bg-accent text-bg"
+                          ? "ctl-sel"
                           : "bg-surface text-faint hover:text-ink",
                       )}
                     >
@@ -419,7 +421,7 @@ export function Sala({
                       className={cn(
                         "px-1.5 py-0.5 font-mono text-[10px] transition",
                         mapWin === w
-                          ? "bg-accent text-bg"
+                          ? "ctl-sel"
                           : "bg-surface text-faint hover:text-ink",
                       )}
                     >
@@ -584,15 +586,7 @@ export function Sala({
               </div>
             </dl>
             <div className="mt-2 min-h-0 min-w-0 flex-1">
-              {liq.connection === "live" ? (
-                liq.events.length > 0 ? (
-                  <OndeDoeu data={liq} compact />
-                ) : (
-                  <p className="text-meta text-faint">{t("noLiq")}</p>
-                )
-              ) : (
-                <p className="text-display leading-none text-faint">—</p>
-              )}
+              <OndeDoeu data={liq} compact />
             </div>
           </div>
         </Instrumento>
@@ -662,16 +656,15 @@ export function Sala({
           )}
         </Instrumento>
 
-        {/* 8 · Status */}
-        <Instrumento
+        {/* 8 · Status — régua sem cabeçalho: a linha explica-se (F2d). */}
+        <div
           id="status"
-          title={t("statusTitle")}
-          state={wsLive ? "live" : "ok"}
+          data-state={wsLive ? "live" : "ok"}
           style={cell("status")}
-          className="px-3 py-0"
+          className="instrumento flex h-7 items-center px-3"
         >
           <StatusLine seed={healthSeed} seededAt={seededAt} wsLive={wsLive} />
-        </Instrumento>
+        </div>
       </div>
     </MotionProvider>
   );

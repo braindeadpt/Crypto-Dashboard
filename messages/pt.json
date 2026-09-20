@@ -746,7 +746,8 @@
       "connecting": "A ligar…",
       "reconnecting": "A reconectar…",
       "offline": "Desligado"
-    }
+    },
+    "quiet": "Sem liquidações na última hora"
   },
   "correntes": {
     "aria": "As correntes — nove séries de 90 dias normalizadas ao desvio face à própria mediana",

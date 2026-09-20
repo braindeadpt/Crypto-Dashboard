@@ -456,6 +456,181 @@ test.describe("E8 · structural audit", () => {
       text.match(/\d\.\d+[BMk]\b/),
       "sem compactos com ponto decimal (1.2B) em PT",
     ).toBeNull();
+    expect(
+      text.match(/\d%/),
+      "F2d — nenhum '%' colado ao número em PT (usa espaço fino)",
+    ).toBeNull();
+  });
+
+  /* F2d — restos da Sala: cada fix tem prova. */
+  test("F2d: btc sem overlay offline — estado vive no Instrumento", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#btc canvas").waitFor({ state: "visible", timeout: 45_000 });
+    const body = await page.evaluate(
+      () => document.querySelector("#btc")!.textContent ?? "",
+    );
+    expect(
+      body.match(/corrente está parada|stream is frozen/i),
+      "sem texto de overlay dentro da célula btc",
+    ).toBeNull();
+    const state = await page.locator("#btc").getAttribute("data-state");
+    expect(["live", "stale"]).toContain(state);
+    if (state === "stale") {
+      const hint = await page.evaluate(() =>
+        [...document.querySelectorAll("#btc header [title]")]
+          .map((el) => el.getAttribute("title") ?? "")
+          .join(" | "),
+      );
+      expect(
+        hint,
+        "glifo stale carrega a explicação offline",
+      ).toMatch(/liga|live|connect|offline/i);
+    }
+  });
+
+  test("F2d: cada claim da manchete começa à esquerda", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page
+      .locator("#btc h1 .claim-mark")
+      .first()
+      .waitFor({ state: "visible", timeout: 45_000 });
+    const deltas = await page.evaluate(() => {
+      const h1 = document.querySelector("#btc h1")!;
+      const h1Left = h1.getBoundingClientRect().left;
+      return [...h1.querySelectorAll(".claim-mark")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const first = range.getClientRects()[0];
+        return first ? first.left - h1Left : 9999;
+      });
+    });
+    expect(deltas.length).toBeGreaterThan(0);
+    for (const d of deltas) {
+      expect(d, "primeiro range de cada claim ≤ 4px da margem").toBeLessThanOrEqual(4);
+    }
+  });
+
+  test("F2d: RegimeDial é um semicírculo 2:1 ancorado na base", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#regime [data-regime-dial]").waitFor({ state: "visible", timeout: 45_000 });
+    const m = await page.evaluate(() => {
+      const svg = document.querySelector("#regime [data-regime-dial]")!;
+      const [w, h] = (svg.getAttribute("viewBox") ?? "0 0 0 0")
+        .split(/\s+/)
+        .slice(2)
+        .map(Number);
+      return {
+        ratio: w / h,
+        par: svg.getAttribute("preserveAspectRatio") ?? "",
+      };
+    });
+    expect(m.ratio, "viewBox 2:1").toBeCloseTo(2, 1);
+    expect(m.par).toContain("xMidYMax");
+  });
+
+  test("F2d: tiles do mapa — cor e número vêm do mesmo sinal", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#mapa [data-dir]").first().waitFor({
+      state: "visible",
+      timeout: 45_000,
+    });
+    const bad = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const el of document.querySelectorAll("#mapa [data-dir]")) {
+        const dir = el.getAttribute("data-dir");
+        if (dir === "flat") continue;
+        const label = el.getAttribute("aria-label") ?? "";
+        const num = label.match(/[−+\-]?\s?\d+[,.]?\d*/);
+        if (!num) continue;
+        const neg = /[−\-]/.test(num[0]);
+        if ((dir === "down") !== neg) out.push(`${label} → ${dir}`);
+      }
+      return out;
+    });
+    expect(bad, "sinal do número = data-dir do tile").toEqual([]);
+
+    const sel = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.background = "var(--accent-dim)";
+      probe.style.color = "var(--ink)";
+      probe.style.display = "none";
+      document.body.appendChild(probe);
+      const wantBg = getComputedStyle(probe).backgroundColor;
+      const wantFg = getComputedStyle(probe).color;
+      probe.remove();
+      const btn = document.querySelector('#mapa [aria-pressed="true"]');
+      if (!btn) return null;
+      const cs = getComputedStyle(btn);
+      return { bg: cs.backgroundColor, fg: cs.color, wantBg, wantFg };
+    });
+    expect(sel, "camada/janela activa visivelmente seleccionada").not.toBeNull();
+    expect(sel!.bg).toBe(sel!.wantBg);
+    expect(sel!.fg).toBe(sel!.wantFg);
+  });
+
+  test("F2d: OndeDoeu compacto — base + 4 ticks de tempo", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#alav").waitFor({ state: "visible", timeout: 45_000 });
+    const txt = await page.evaluate(
+      () => (document.querySelector("#alav") as HTMLElement).innerText,
+    );
+    for (const m of ["60", "45", "30", "15"]) {
+      expect(txt, `tick −${m} min presente`).toMatch(
+        new RegExp(`${m}\\s?min`),
+      );
+    }
+    const hasState = /—|liquida/i.test(txt);
+    expect(hasState, "— offline OU 'Sem liquidações…' OU eventos").toBeTruthy();
+    const svg = await page.evaluate(
+      () => document.querySelectorAll("#alav svg line").length,
+    );
+    expect(svg, "linha de base desenhada").toBeGreaterThan(0);
+  });
+
+  test("F2d: status cabe no ecrã (28px, sem título)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#status").waitFor({ state: "visible", timeout: 45_000 });
+    const m = await page.evaluate(() => {
+      const el = document.querySelector("#status")!;
+      const r = el.getBoundingClientRect();
+      return {
+        bottom: r.bottom,
+        h: r.height,
+        vh: window.innerHeight,
+        title: el.querySelector("h3")?.textContent ?? null,
+      };
+    });
+    expect(m.bottom, "status bottom ≤ viewport").toBeLessThanOrEqual(m.vh + 1);
+    expect(Math.round(m.h), "altura fixa 28px").toBe(28);
+    expect(m.title, "sem título 'Fontes'").toBeNull();
+  });
+
+  test("F2d: amplitude aparece uma só vez na Sala", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#mapa").waitFor({ state: "visible", timeout: 45_000 });
+    const count = await page.evaluate(
+      () =>
+        (document.body.innerText.match(/activos em alta|assets rising|em alta/gi) ?? [])
+          .length,
+    );
+    expect(count, "breadth declarado uma só vez").toBeLessThanOrEqual(1);
   });
 
   test("F2c: header sem uppercase nos controlos", async ({ page }) => {
