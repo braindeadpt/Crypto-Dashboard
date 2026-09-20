@@ -37,23 +37,8 @@ export function Concordancia({
       : `Agreement over the last ${data.days.length} days: how many signals moved with price. Today ${last.agreed} of ${last.total}.`;
 
   return (
-    <div className="mt-3" role="img" aria-label={aria}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-mono text-[0.62rem] uppercase tracking-wider text-faint">
-          {t("title")}
-        </p>
-        <p className="font-mono text-[0.68rem] tabular-nums text-faint">
-          {t("today", { agreed: last.agreed, total: last.total })}
-          {data.updatedAt && (
-            <>
-              {" · "}
-              <DataAge at={data.updatedAt} className="text-[0.68rem]" />
-            </>
-          )}
-        </p>
-      </div>
-
-      <div className="mt-1.5 flex h-10 items-end gap-px">
+    <div className="mt-2" role="img" aria-label={aria}>
+      <div className="flex h-8 items-end gap-px">
         {data.days.map((d) => {
           const frac = d.total > 0 ? d.agreed / d.total : 0;
           const up = d.priceDeltaPct >= 0;
@@ -62,8 +47,8 @@ export function Concordancia({
               key={d.t}
               title={
                 d.total > 0
-                  ? `${d.t} · ${d.agreed}/${d.total} ${t("signals")} · BTC ${fmtPct(d.priceDeltaPct)}`
-                  : `${d.t} · ${t("noSignals")} · BTC ${fmtPct(d.priceDeltaPct)}`
+                  ? `${d.t} — ${d.agreed}/${d.total} ${t("signals")} — BTC ${fmtPct(d.priceDeltaPct)}`
+                  : `${d.t} — ${t("noSignals")} — BTC ${fmtPct(d.priceDeltaPct)}`
               }
               className="min-w-0 flex-1"
               style={{
@@ -84,8 +69,14 @@ export function Concordancia({
         })}
       </div>
 
-      <p className="mt-1.5 font-mono text-[0.58rem] text-faint">
-        {t("note")}
+      <p className="mt-1.5 text-[0.8125rem] text-faint">
+        {t("todayLong", { agreed: last.agreed, total: last.total })}
+        {data.updatedAt && (
+          <>
+            {" — "}
+            <DataAge at={data.updatedAt} className="font-mono text-[0.68rem]" />
+          </>
+        )}
       </p>
     </div>
   );

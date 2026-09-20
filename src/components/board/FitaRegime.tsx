@@ -11,7 +11,14 @@ import { useLocale, useTranslations } from "next-intl";
  * postura, translúcido quando a cobertura de sinais foi parcial — a
  * lacuna declara-se, não se esconde.
  */
-export function FitaRegime({ days }: { days: RegimeDay[] }) {
+export function FitaRegime({
+  days,
+  bare = false,
+}: {
+  days: RegimeDay[];
+  /** F2b — na Sala a fita vai sem legenda: o reading já diz a duração. */
+  bare?: boolean;
+}) {
   const t = useTranslations("fitaRegime");
   const tp = useTranslations("pulso");
   const locale = useLocale();
@@ -32,7 +39,8 @@ export function FitaRegime({ days }: { days: RegimeDay[] }) {
       : `Regime over the last ${days.length} days. ${tp(`posture.${last.posture}`)} for ${duration} days.`;
 
   return (
-    <div className="mt-4" role="img" aria-label={aria}>
+    <div className={bare ? "" : "mt-4"} role="img" aria-label={aria}>
+      {!bare && (
       <div className="flex items-baseline justify-between gap-2">
         <p className="font-mono text-[0.62rem] uppercase tracking-wider text-faint">
           {t("title")}
@@ -48,12 +56,13 @@ export function FitaRegime({ days }: { days: RegimeDay[] }) {
           </span>
         </p>
       </div>
-      <div className="mt-1.5 flex h-3.5 gap-px">
+      )}
+      <div className={bare ? "flex h-3.5 gap-px" : "mt-1.5 flex h-3.5 gap-px"}>
         {days.map((d) => (
           <div
             key={d.t}
-            title={`${d.t} · ${tp(`posture.${d.posture}`)}${
-              d.coverage < 1 ? ` · ${t("partial")}` : ""
+            title={`${d.t} — ${tp(`posture.${d.posture}`)}${
+              d.coverage < 1 ? ` — ${t("partial")}` : ""
             }`}
             className="min-w-0 flex-1"
             style={{

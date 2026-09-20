@@ -167,7 +167,11 @@ test.describe("smoke · i18n + nav", () => {
     const response = await page.goto("/en", { waitUntil: "domcontentloaded" });
     expect(response?.status() ?? 500).toBeLessThan(500);
     await assertShell(page);
-    await expect(page.getByText(/Market observatory/i).first()).toBeVisible();
+    // F2b — a tagline saiu do cabeçalho (vive no title da marca); a prova
+    // de chrome em EN é a nav traduzida.
+    await expect(
+      page.getByRole("navigation", { name: "Primary navigation" }).first(),
+    ).toBeVisible();
   });
 
   test("primary nav reaches Casos", async ({ page }) => {

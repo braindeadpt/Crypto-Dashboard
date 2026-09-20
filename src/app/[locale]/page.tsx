@@ -55,6 +55,7 @@ async function HomeBoard({ locale }: { locale: string }) {
     liquidity,
     derivs,
     tvlSeries,
+    btcHourly,
     btcEur,
     healthSeed,
   ] = await Promise.all([
@@ -64,9 +65,13 @@ async function HomeBoard({ locale }: { locale: string }) {
     fetchLiquiditySnapshot().catch(() => null),
     fetchDerivativesSnapshot().catch(() => null),
     getHistoryPoints("tvl").catch(() => ({ points: [], updatedAt: null })),
+    getHistoryPoints("price_btc_1h").catch(() => ({
+      points: [],
+      updatedAt: null,
+    })),
     fetchBtcEur().catch(() => null),
     readHealth().catch(() => null),
-  ]).catch(() => [null, null, null, null, null, null, null, null] as const);
+  ]).catch(() => [null, null, null, null, null, null, null, null, null] as const);
 
   if (!data) {
     return (
@@ -102,6 +107,7 @@ async function HomeBoard({ locale }: { locale: string }) {
         tvlPoints={tvlSeries.points}
         tvlAt={tvlSeries.updatedAt}
         btcEur={btcEur}
+        btcHourly={btcHourly.points.slice(-48)}
         healthSeed={healthSeed}
         seededAt={new Date().toISOString()}
         volRealizedPct={data.volRealizedPct}

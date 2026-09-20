@@ -18,15 +18,18 @@ import { Fragment, useState } from "react";
 export function HeadlineClaims({
   readings,
   className,
+  maxClaims,
 }: {
   readings: ReadingSet;
   className?: string;
+  /** F2b — a Sala mostra no máximo 2 afirmações na manchete. */
+  maxClaims?: number;
 }) {
   const t = useTranslations("readings");
   const locale = useLocale();
   const isPt = locale === "pt";
   const [openClaim, setOpenClaim] = useState<number | null>(null);
-  const claims = readings.headlineClaims ?? [];
+  const claims = (readings.headlineClaims ?? []).slice(0, maxClaims);
   const caveat = isPt ? readings.headlineCaveatPt : readings.headlineCaveatEn;
 
   return (
@@ -156,7 +159,7 @@ function ClaimReceipt({ reading }: { reading: ReadingSet["direction"] }) {
     >
       <p className="flex items-baseline justify-between gap-3 border-b border-line px-2 py-2">
         <span className="text-label text-faint">
-          {t(`${reading.id}.label`)} · {t("claimReceipt")}
+          {t(`${reading.id}.label`)} — {t("claimReceipt")}
         </span>
         <span className="font-mono text-meta tabular-nums text-ink">
           {isRisk

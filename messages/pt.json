@@ -727,7 +727,9 @@
     "balanceAria": "Balança entre spot e alavancagem",
     "balanceSpot": "spot — dinheiro que fica",
     "balanceLeverage": "alavancagem — posições abertas",
-    "balanceNote": "ETF líquido 7d vs variação de juros abertos · escalas normalizadas lado a lado, sem conversão inventada."
+    "balanceNote": "ETF líquido 7d vs variação de juros abertos · escalas normalizadas lado a lado, sem conversão inventada.",
+    "caudalLaneEtf": "ETF Bitcoin",
+    "caudalLaneStables": "Stablecoins"
   },
   "ondeDoeu": {
     "title": "Onde doeu",
@@ -779,16 +781,14 @@
   },
   "fitaRegime": {
     "title": "Fita de regime · há quanto tempo",
-    "forDays": "há {n} dias",
+    "forDays": "{n, plural, one {há # dia} other {há # dias}}",
     "partial": "cobertura parcial"
   },
   "concordancia": {
-    "title": "Concordância · sinais no mesmo sentido do preço",
-    "today": "hoje {agreed}/{total}",
     "signals": "sinais consistentes",
     "noSignals": "sem sinais computáveis",
     "empty": "Sem histórico para medir a concordância.",
-    "note": "Altura = fracção de sinais consistentes · cor = direcção do preço · «consistente com», nunca causa."
+    "todayLong": "Hoje {agreed}/{total} sinais no sentido do preço"
   },
   "multidao": {
     "title": "A Multidão · posicionamento vs preço",
@@ -998,7 +998,8 @@
     "label": "A CORRENTE",
     "live": "AO VIVO",
     "offline": "SEM LIGAÇÃO",
-    "connecting": "A LIGAR"
+    "connecting": "A LIGAR",
+    "frozen": "Sem ligação ao vivo — a corrente está parada."
   },
   "brief": {
     "masthead": "edição diária · clareza",
@@ -1030,22 +1031,27 @@
       "live": "ao vivo",
       "methodology": "Metodologia"
     },
-    "mapaBreadth": "{pct}% dos activos em alta nas últimas 24h",
-    "mapaDominance": "Bitcoin: {pct}% do mercado",
-    "regimeDays": "Há {n} dias neste regime",
-    "caudalReading": "ETF: {etf} USD no último dia útil; stables: {stables} em 7 dias",
+    "mapaBreadth": "{pct} % dos activos em alta nas últimas 24h",
+    "mapaDominance": "Bitcoin: {pct} % do mercado",
+    "regimeDays": "{n, plural, one {Há # dia neste regime} other {Há # dias neste regime}}",
+    "caudalReading": "ETF Bitcoin e Ether: {etf}, {date}; stablecoins {stables} em 7 dias",
     "caudalStale": "último dia útil {date}",
     "oi": "OI",
     "funding": "Funding",
     "ls": "L/S",
     "noLiq": "Sem liquidações na última hora",
-    "defiReading": "TVL {tvl}; {n} stablecoins fora de 0,5 %",
+    "defiReading": "TVL {tvl}; {n} stablecoins fora de 0,5 %",
     "sourceLink": "Abrir a fonte da leitura",
     "clockSuffix": "Lisboa",
     "clockTz": "Hora de Lisboa",
     "regimeDial": {
       "aria": "Regime {score} em 100"
-    }
+    },
+    "statusTitle": "Fontes",
+    "btcMoveUp": "Subiu {pct} % em 24 h",
+    "btcMoveDown": "Caiu {pct} % em 24 h",
+    "btcMovePct": "{base}; percentil {p} dos últimos {n} dias",
+    "obsHint": "Cada barra é um dia: a altura é a fracção de sinais que se moveram no sentido do preço e a cor é a direcção do preço nesse dia. A divergência entre os dois é o sinal a vigiar. «Consistente com», nunca causa."
   },
   "mesaExtras": {
     "radar": "Radar do regime"

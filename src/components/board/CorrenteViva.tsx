@@ -6,8 +6,8 @@ import {
   type ForceLiqEvent,
 } from "@/lib/hooks/useForceLiquidations";
 import type { LiveTickerState } from "@/lib/hooks/useLiveTicker";
-import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
+import { useEffect, useMemo, useRef } from "react";
 
 /**
  * A CORRENTE VIVA — o mercado desenhado em tempo real, não um gráfico parado.
@@ -31,15 +31,17 @@ export function CorrenteViva({
   live,
   className = "",
   fill = false,
+  seedPoints,
 }: {
   live: LiveTickerState;
   className?: string;
   /** F2 — fundo absoluto da célula btc: sem poço/moldura, canvas a 100%. */
   fill?: boolean;
+  /** F2b — série horária real (price_btc_1h, ~48h): dá forma à linha desde
+      o primeiro paint enquanto os ticks live são < 20 amostras. */
+  seedPoints?: { t: string; v: number }[];
 }) {
   const t = useTranslations("corrente");
-  const locale = useLocale();
-  const isPt = locale === "pt";
   const motion = useMotion();
   const liq = useForceLiquidations();
 
@@ -56,6 +58,20 @@ export function CorrenteViva({
 
   const quote = live.quotes.BTCUSDT;
   const connected = live.connection === "live";
+
+  /* Semente real: a série horária de preço que já existe em history.json —
+     nunca pontos inventados. Serve de desenho até haver 20 ticks ao vivo. */
+  const seed = useMemo<Sample[]>(
+    () =>
+      (seedPoints ?? [])
+        .map((p) => ({ t: Date.parse(p.t), v: p.v }))
+        .filter((s) => Number.isFinite(s.t) && Number.isFinite(s.v)),
+    [seedPoints],
+  );
+  const seedRef = useRef(seed);
+  useEffect(() => {
+    seedRef.current = seed;
+  }, [seed]);
 
   // Cada tick real empurra uma amostra. Sem tick, nada entra — a onda não
   // inventa pontos para continuar a andar.
@@ -136,7 +152,12 @@ export function CorrenteViva({
 
       // Escala vertical a partir da janela real de preços.
       const win = arr.filter((s) => now - s.t <= WINDOW_MS);
-      const vals = win.map((s) => s.v);
+      // < 20 amostras live → desenha a série horária real seed; a linha
+      // ganha forma desde o primeiro paint em vez de uma diagonal recta.
+      const series = win.length >= 20 || seedRef.current.length < 2
+        ? win
+        : seedRef.current;
+      const vals = series.map((s) => s.v);
       const lo = vals.length ? Math.min(...vals) : 0;
       const hi = vals.length ? Math.max(...vals) : 1;
       const span = hi - lo || 1;
@@ -154,12 +175,12 @@ export function CorrenteViva({
             Math.sin(k * 17 - phase * 1.7) * amp * 0.35 * depth;
           // O preço real deforma a banda de base.
           let py = H * 0.5;
-          if (win.length > 1) {
+          if (series.length > 1) {
             const idx = Math.min(
-              win.length - 1,
-              Math.floor(k * (win.length - 1)),
+              series.length - 1,
+              Math.floor(k * (series.length - 1)),
             );
-            py = H - ((win[idx]!.v - lo) / span) * (H * 0.72) - H * 0.14;
+            py = H - ((series[idx]!.v - lo) / span) * (H * 0.72) - H * 0.14;
           }
           const y = py + wobble;
           if (x === 0) ctx.moveTo(x, y);
@@ -194,10 +215,10 @@ export function CorrenteViva({
 
       // A linha do preço real, por cima — engrossa quando o caudal do
       // intervalo supera a mediana recente (volume real, não decoração).
-      if (win.length > 1) {
+      if (series.length > 1) {
         ctx.beginPath();
-        win.forEach((s, i) => {
-          const x = (i / (win.length - 1)) * W;
+        series.forEach((s, i) => {
+          const x = (i / (series.length - 1)) * W;
           const y = H - ((s.v - lo) / span) * (H * 0.72) - H * 0.14;
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
@@ -207,7 +228,7 @@ export function CorrenteViva({
         ctx.stroke();
 
         // Cabeça viva — pulsa ao ritmo, marca o agora.
-        const lastS = win[win.length - 1]!;
+        const lastS = series[series.length - 1]!;
         const hx = W;
         const hy = H - ((lastS.v - lo) / span) * (H * 0.72) - H * 0.14;
         const pr = 3 + (reduced ? 0 : Math.sin(phase * 4) * 1.5 + 1.5);
@@ -266,8 +287,11 @@ export function CorrenteViva({
         className={`block w-full ${fill ? "h-full" : "h-[clamp(200px,38vh,420px)]"}`}
         aria-hidden
       />
+      {/* Na Sala o estado live já é o ponto phosphor do Instrumento —
+          nenhum texto flutua sobre o preço (F2b). */}
+      {!fill && (
       <figcaption className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3">
-        {!fill && <span className="text-tag text-faint">{t("label")}</span>}
+        <span className="text-tag text-faint">{t("label")}</span>
         <span
           className={`text-tag ${connected ? "text-accent-2" : "text-warn"}`}
         >
@@ -278,12 +302,11 @@ export function CorrenteViva({
               : t("connecting")}
         </span>
       </figcaption>
+      )}
       {/* Estado honesto: sem ligação a onda não avança, e o ecrã di-lo. */}
       {!connected && (
         <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-meta text-warn">
-          {isPt
-            ? "Sem ligação ao vivo — a corrente está parada."
-            : "No live connection — the current is frozen."}
+          {t("frozen")}
         </p>
       )}
     </figure>

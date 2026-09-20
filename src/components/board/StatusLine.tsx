@@ -69,11 +69,22 @@ export function StatusLine({
   }, []);
 
   /* Fontes live|snapshot do registo + o WS spot do browser — a única fonte
-     browser visível na régua (futures fica na célula de alavancagem). */
-  const ids = (Object.keys(SOURCES) as SourceId[]).filter(
-    (id) =>
-      SOURCES[id].kind !== "browser" || id === "binance_ws",
-  );
+     browser visível na régua (futures fica na célula de alavancagem).
+     As três entradas DefiLlama agrupam-se numa só, com a hora mais antiga. */
+  const DEFI_IDS: SourceId[] = [
+    "defillama",
+    "defillama_stables",
+    "defillama_yields",
+  ];
+  const items: { key: string; ids: SourceId[] }[] = [];
+  for (const id of Object.keys(SOURCES) as SourceId[]) {
+    if (SOURCES[id].kind === "browser" && id !== "binance_ws") continue;
+    if (DEFI_IDS.includes(id)) {
+      if (id === "defillama") items.push({ key: "defillama", ids: DEFI_IDS });
+      continue;
+    }
+    items.push({ key: id, ids: [id] });
+  }
 
   const fmt = new Intl.DateTimeFormat("pt-PT", {
     hour: "2-digit",
@@ -82,27 +93,32 @@ export function StatusLine({
   });
 
   return (
-    <div className="scroll-x flex h-full min-w-0 items-center gap-x-3 overflow-x-auto font-mono text-[0.6875rem] tabular-nums text-faint">
-      {ids.map((id) => {
-        const h = health?.sources?.[id];
-        const lastOk = h?.lastOk ?? null;
+    <div className="no-scrollbar flex h-full min-w-0 flex-wrap content-center items-center gap-x-3 gap-y-0.5 font-mono text-[0.6875rem] tabular-nums text-faint min-[900px]:flex-nowrap min-[900px]:overflow-x-auto">
+      {items.map(({ key, ids }) => {
+        const id = ids[0]!;
+        /* Grupo: a hora mais antiga dos membros com registo. */
+        const oks = ids
+          .map((s) => health?.sources?.[s]?.lastOk ?? null)
+          .filter((x): x is string => x != null);
+        const lastOk = oks.length ? oks.reduce((a, b) => (a < b ? a : b)) : null;
+        const worstFail = Math.max(
+          ...ids.map((s) => health?.sources?.[s]?.consecutiveFailures ?? 0),
+        );
         let glyph: GlyphName = "na";
         if (lastOk != null) {
-          const stale =
-            now - Date.parse(lastOk) > SIX_H_MS ||
-            (h?.consecutiveFailures ?? 0) > 0;
+          const stale = now - Date.parse(lastOk) > SIX_H_MS || worstFail > 0;
           glyph = stale ? "stale" : "live";
         }
         const liveWs = wsLive && id === "binance_ws";
         return (
-          <span key={id} className="flex shrink-0 items-center gap-1">
+          <span key={key} className="flex shrink-0 items-center gap-1">
             <Glyph
               name={liveWs ? "live" : glyph}
               size={12}
               className={
                 liveWs
                   ? "text-[var(--phosphor)]"
-                  : changed.has(id)
+                  : ids.some((s) => changed.has(s))
                     ? "status-changed text-[var(--phosphor)]"
                     : glyph === "stale"
                       ? "text-[var(--stale)]"
@@ -111,7 +127,9 @@ export function StatusLine({
                         : "text-[var(--phosphor)]"
               }
             />
-            <span className="text-muted">{SOURCES[id].name}</span>
+            <span className="text-muted">
+              {SOURCES[id].shortName}
+            </span>
             {liveWs ? (
               <span className="text-[var(--phosphor)]">{t("live")}</span>
             ) : (

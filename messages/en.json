@@ -727,7 +727,9 @@
     "balanceAria": "Balance between spot and leverage",
     "balanceSpot": "spot — money that stays",
     "balanceLeverage": "leverage — open positions",
-    "balanceNote": "Net 7d ETF vs open-interest change · scales normalised side by side, no invented conversion."
+    "balanceNote": "Net 7d ETF vs open-interest change · scales normalised side by side, no invented conversion.",
+    "caudalLaneEtf": "Bitcoin ETF",
+    "caudalLaneStables": "Stablecoins"
   },
   "ondeDoeu": {
     "title": "Where it hurt",
@@ -779,16 +781,14 @@
   },
   "fitaRegime": {
     "title": "Regime ribbon · how long",
-    "forDays": "for {n} days",
+    "forDays": "{n, plural, one {for # day} other {for # days}}",
     "partial": "partial coverage"
   },
   "concordancia": {
-    "title": "Agreement · signals moving with price",
-    "today": "today {agreed}/{total}",
     "signals": "consistent signals",
     "noSignals": "no computable signals",
     "empty": "Not enough history to measure agreement.",
-    "note": "Height = share of consistent signals · colour = price direction · 'consistent with', never caused by."
+    "todayLong": "Today {agreed}/{total} signals moving with price"
   },
   "multidao": {
     "title": "The Crowd · positioning vs price",
@@ -998,7 +998,8 @@
     "label": "THE CURRENT",
     "live": "LIVE",
     "offline": "OFFLINE",
-    "connecting": "CONNECTING"
+    "connecting": "CONNECTING",
+    "frozen": "No live connection — the current is frozen."
   },
   "brief": {
     "masthead": "daily edition · clareza",
@@ -1032,8 +1033,8 @@
     },
     "mapaBreadth": "{pct}% of assets up over the last 24h",
     "mapaDominance": "Bitcoin: {pct}% of the market",
-    "regimeDays": "{n} days in this regime",
-    "caudalReading": "ETF: {etf} USD on the last business day; stables: {stables} in 7 days",
+    "regimeDays": "{n, plural, one {# day in this regime} other {# days in this regime}}",
+    "caudalReading": "Bitcoin and Ether ETFs: {etf}, {date}; stablecoins {stables} in 7 days",
     "caudalStale": "last business day {date}",
     "oi": "OI",
     "funding": "Funding",
@@ -1045,7 +1046,12 @@
     "clockTz": "Lisbon time",
     "regimeDial": {
       "aria": "Regime {score} out of 100"
-    }
+    },
+    "statusTitle": "Sources",
+    "btcMoveUp": "Up {pct}% in 24 h",
+    "btcMoveDown": "Down {pct}% in 24 h",
+    "btcMovePct": "{base}; percentile {p} of the last {n} days",
+    "obsHint": "Each bar is one day: height is the share of signals that moved with price, colour is that day’s price direction. The gap between the two is what to watch. “Consistent with”, never caused by."
   },
   "mesaExtras": {
     "radar": "Regime radar"

@@ -15,10 +15,14 @@ test("EN: milhares com vírgula, decimal ponto", () => {
 });
 
 test("compact: k/M/B/T em ambos os locales; decimal segue o locale", () => {
-  assert.equal(formatNumber(1500, "en", { compact: true, decimals: 1 }), "1.5K");
-  const pt = formatNumber(1500, "pt", { compact: true, decimals: 1 });
-  assert.ok(pt.startsWith("1,5"), `esperava 1,5… em ${JSON.stringify(pt)}`);
-  assert.equal(formatNumber(2_400_000, "en", { compact: true }), "2.4M");
+  assert.equal(formatNumber(1500, "en", { compact: true, decimals: 1 }), "1.5 k");
+  assert.equal(
+    formatNumber(1500, "pt", { compact: true, decimals: 1 }),
+    "1,5 k",
+  );
+  assert.equal(formatNumber(2_400_000, "en", { compact: true }), "2.4 M");
+  assert.equal(formatNumber(8.67e9, "en", { compact: true }), "8.7 B");
+  assert.equal(formatNumber(8.67e9, "pt", { compact: true }), "8,7 B");
 });
 
 test("sign: prefixa + nos positivos, nada nos negativos/zero", () => {
@@ -27,10 +31,20 @@ test("sign: prefixa + nos positivos, nada nos negativos/zero", () => {
   assert.equal(formatNumber(0, "en", { sign: true }), "0");
 });
 
-test("currency: USD/EUR respeitam o locale", () => {
-  const pt = formatNumber(71934, "pt", { currency: "USD", decimals: 0 });
-  assert.ok(pt.includes("US$") || pt.includes("$"), JSON.stringify(pt));
-  assert.equal(formatNumber(100, "en", { currency: "EUR" }), "€100.00");
+test("currency: símbolo antes/nunca ISO — $ em EN, sufixo €/$ em PT", () => {
+  assert.equal(
+    formatNumber(71934, "pt", { currency: "USD", decimals: 0 }),
+    "71 934 $",
+  );
+  assert.equal(formatNumber(100, "en", { currency: "EUR" }), "€100");
+  assert.equal(
+    formatNumber(8.67e9, "en", { compact: true, currency: "USD" }),
+    "$8.7 B",
+  );
+  assert.equal(
+    formatNumber(8.67e9, "pt", { compact: true, currency: "USD" }),
+    "8,7 B $",
+  );
 });
 
 test("não finito devolve —", () => {

@@ -29,10 +29,19 @@ export function formatUsd(value: number, compact = false): string {
   }).format(value);
 }
 
-export function formatPct(value: number, digits = 2): string {
+export function formatPct(
+  value: number,
+  digits = 2,
+  locale?: FormatLocale,
+): string {
   if (!Number.isFinite(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(digits)}%`;
+  const intl = locale === "pt" ? "pt-PT" : "en-US";
+  const num = new Intl.NumberFormat(intl, {
+    signDisplay: "exceptZero",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+  return locale === "pt" ? `${num}\u202f%` : `${num}%`;
 }
 
 /** ETF flow amounts reported in US$ millions (Farside convention). */
@@ -52,6 +61,14 @@ export type FormatNumberOpts = {
   currency?: "USD" | "EUR";
 };
 
+/** Sufixos compactos cripto — iguais nos dois locales, só a decimal muda. */
+const COMPACT_STEPS: [number, string][] = [
+  [1e12, "T"],
+  [1e9, "B"],
+  [1e6, "M"],
+  [1e3, "k"],
+];
+
 /**
  * Único formatador de números (DESENHO-V5 §2.1).
  * PT: milhares com espaço fino U+202F, decimal vírgula. EN: `,`/`.`.
@@ -64,16 +81,31 @@ export function formatNumber(
 ): string {
   if (!Number.isFinite(value)) return "—";
   const intl = locale === "pt" ? "pt-PT" : "en-US";
-  let s = new Intl.NumberFormat(intl, {
-    ...(opts.currency
-      ? { style: "currency" as const, currency: opts.currency }
-      : {}),
-    notation: opts.compact ? "compact" : "standard",
-    maximumFractionDigits: opts.decimals ?? 2,
-  }).format(value);
+  let num: string;
+  let suffix = "";
+  if (opts.compact) {
+    // Intl compact em pt-PT emite "mM"/"mil" — o contrato é k/M/B/T.
+    const abs = Math.abs(value);
+    const step = COMPACT_STEPS.find(([d]) => abs >= d);
+    const [div, suf] = step ?? [1, ""];
+    num = new Intl.NumberFormat(intl, {
+      maximumFractionDigits: opts.decimals ?? 1,
+    }).format(value / div);
+    suffix = suf;
+  } else {
+    num = new Intl.NumberFormat(intl, {
+      maximumFractionDigits: opts.decimals ?? 2,
+    }).format(value);
+  }
+  if (opts.sign && value > 0) num = `+${num}`;
+  let s = suffix ? `${num} ${suffix}` : num;
+  if (opts.currency) {
+    // Símbolo, nunca código ISO: "$8.67 B" em EN, "8,67 B $" em PT.
+    const sym = opts.currency === "EUR" ? "€" : "$";
+    s = locale === "pt" ? `${s} ${sym}` : `${sym}${s}`;
+  }
   // CLDR pode devolver U+00A0 em pt-PT — o contrato é espaço fino U+202F.
-  if (locale === "pt") s = s.replace(/\u00a0|\u2009/g, "\u202f");
-  if (opts.sign && value > 0) s = `+${s}`;
+  if (locale === "pt") s = s.replace(/[   ]/g, " ");
   return s;
 }
 

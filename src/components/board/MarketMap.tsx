@@ -21,6 +21,7 @@ import {
 import { useMotion } from "@/lib/motion/useMotion";
 import type { AssetQuote } from "@/lib/types";
 import { cn, formatPct, formatUsd } from "@/lib/format";
+import { useLocale } from "next-intl";
 
 /**
  * Mapa do mercado — treemap dos maiores activos, agora vivo.
@@ -30,10 +31,9 @@ import { cn, formatPct, formatUsd } from "@/lib/format";
  * Um canto agitado do mercado vibra visivelmente; activos sem série ficam
  * estáticos e assinalados — nunca animados a fingir.
  *
- * Transições físicas via GSAP Flip: ao trocar de camada a ORDEM de leitura
- * passa a seguir a métrica activa (área continua = capitalização), por isso
- * as células deslocam-se fisicamente entre posições — o olho segue o mesmo
- * activo de vista para vista. Flip.getState no clique, Flip.from no commit.
+ * Ordem e área seguem sempre a capitalização (F2b — ordenar pela camada
+ * punha o BTC abaixo da ETH e rasgava o mapa). Transições físicas via GSAP
+ * Flip/invert manual continuam para mudanças de geometria.
  */
 
 gsap.registerPlugin(Flip);
@@ -85,6 +85,7 @@ export function MarketMap({
   win: winProp,
   onLayerChange,
   onWinChange,
+  limit,
 }: {
   assets: AssetQuote[];
   /** Camadas de cor alternativas (R4). Sem layers → só a janela de preço. */
@@ -103,12 +104,16 @@ export function MarketMap({
   win?: Window;
   onLayerChange?: (l: ColorLayer) => void;
   onWinChange?: (w: Window) => void;
+  /** F2b — em ecrã estreito o top-40 fica ilegível: corta ao top-N por cap. */
+  limit?: number;
   /** Ticks ao vivo por símbolo de perp (BTCUSDT…) — flash na célula. */
   liveTicks?: Partial<
     Record<string, { price: number; lastUpdate: number }>
   >;
 }) {
   const t = useTranslations("marketMap");
+  const locale = useLocale();
+  const isPt = locale === "pt" ? ("pt" as const) : undefined;
   const wrapRef = useRef<HTMLDivElement>(null);
   const motion = useMotion();
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -142,33 +147,19 @@ export function MarketMap({
   }, []);
 
   const top = useMemo(
-    () => assets.filter((a) => a.marketCap > 0).slice(0, MAX_TILES),
-    [assets],
+    () => assets.filter((a) => a.marketCap > 0).slice(0, limit ?? MAX_TILES),
+    [assets, limit],
   );
 
   const median = useMemo(() => medianTurnover(top), [top]);
 
-  /* A ordem de leitura segue a métrica da camada activa — os mais vivos
-     primeiro. É o que faz a troca de camada deslocar as células
-     fisicamente (área = cap não muda; a posição codifica a camada). */
-  const ordered = useMemo(() => {
-    const score = (a: AssetQuote): number => {
-      if (layer === "funding") {
-        const v = layers ? fundingForAsset(a.symbol, layers.funding) : null;
-        return v == null ? -Infinity : Math.abs(v);
-      }
-      if (layer === "volume") {
-        const r = turnoverRatio(a, median);
-        return r == null ? -Infinity : r;
-      }
-      if (layer === "sector") {
-        const v = layers?.sector[a.id]?.shareDelta7d;
-        return v == null ? -Infinity : Math.abs(v);
-      }
-      return Math.abs(windowChange(a, win));
-    };
-    return [...top].sort((a, b) => score(b) - score(a));
-  }, [top, layer, win, layers, median]);
+  /* Área E posição seguem a capitalização — sempre. Ordenar pela métrica da
+     camada punha o BTC abaixo da ETH e rasgava o layout em colunas mortas
+     (o treemapBinary preserva a ordem de entrada). A camada só pinta. */
+  const ordered = useMemo(
+    () => [...top].sort((a, b) => b.marketCap - a.marketCap),
+    [top],
+  );
 
   const tiles = useMemo(() => {
     const rects = treemapBinary(
@@ -389,7 +380,7 @@ export function MarketMap({
       if (v == null)
         return { text: "—", bg: "var(--surface)", fg: "weak", dir: null };
       return {
-        text: formatPct(v, 1),
+        text: formatPct(v, 1, isPt),
         bg: divergingBg(v, FUNDING_CLAMP),
         fg: Math.abs(v) >= FUNDING_CLAMP * 0.6 ? "strong" : "weak",
         dir: Math.sign(v),
@@ -420,7 +411,7 @@ export function MarketMap({
     }
     const v = windowChange(a, win);
     return {
-      text: formatPct(v),
+      text: formatPct(v, 2, isPt),
       bg: divergingBg(v, CHANGE_CLAMP),
       fg: Math.abs(v) >= 3.5 ? "strong" : "weak",
       dir: Math.sign(v),
@@ -602,6 +593,8 @@ export function MarketMap({
           );
         })}
       </div>
+      {/* No modo fill (Sala) o preço vive na célula btc — o rodapé sai. */}
+      {!fill && (
       <figcaption className="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2 font-mono text-[11px] text-faint">
         {shown ? (
           <>
@@ -615,7 +608,7 @@ export function MarketMap({
                 )}
               >
                 {windowChange(shown, win) >= 0 ? "▲" : "▼"}{" "}
-                {formatPct(windowChange(shown, win))}
+                {formatPct(windowChange(shown, win), 2, isPt)}
               </span>
             )}
             {layer !== "price" && (
@@ -648,6 +641,7 @@ export function MarketMap({
           <span>{layerNote ?? t("hint")}</span>
         )}
       </figcaption>
+      )}
     </figure>
   );
 }

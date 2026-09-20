@@ -16,6 +16,8 @@ export type SourceDef = {
   id: string;
   /** Nome próprio para o ecrã ("DefiLlama", nunca URL). */
   name: string;
+  /** Nome curto para a régua de status da Sala (F2b). */
+  shortName?: string;
   /** Hostname[:porta], sem esquema. */
   host: string;
   kind: SourceKind;
@@ -29,6 +31,7 @@ export const SOURCES = {
   coingecko: {
     id: "coingecko",
     name: "CoinGecko",
+    shortName: "CoinGecko",
     host: "api.coingecko.com",
     kind: "live",
     ttlSec: 90,
@@ -38,6 +41,7 @@ export const SOURCES = {
   binance_rest: {
     id: "binance_rest",
     name: "Binance Futures",
+    shortName: "Binance",
     host: "fapi.binance.com",
     kind: "live",
     ttlSec: 60,
@@ -47,6 +51,7 @@ export const SOURCES = {
   binance_spot: {
     id: "binance_spot",
     name: "Binance Spot",
+    shortName: "Binance spot",
     host: "api.binance.com",
     kind: "live",
     ttlSec: 60,
@@ -56,6 +61,7 @@ export const SOURCES = {
   binance_ws: {
     id: "binance_ws",
     name: "Binance (ticker)",
+    shortName: "Binance",
     host: "stream.binance.com:9443",
     kind: "browser",
     ttlSec: 0,
@@ -65,6 +71,7 @@ export const SOURCES = {
   binance_ws_futures: {
     id: "binance_ws_futures",
     name: "Binance (liquidações)",
+    shortName: "Binance liq.",
     host: "fstream.binance.com",
     kind: "browser",
     ttlSec: 0,
@@ -74,6 +81,7 @@ export const SOURCES = {
   defillama: {
     id: "defillama",
     name: "DefiLlama",
+    shortName: "DefiLlama",
     host: "api.llama.fi",
     kind: "snapshot",
     ttlSec: 900,
@@ -83,6 +91,7 @@ export const SOURCES = {
   defillama_stables: {
     id: "defillama_stables",
     name: "DefiLlama Stablecoins",
+    shortName: "DefiLlama",
     host: "stablecoins.llama.fi",
     kind: "snapshot",
     ttlSec: 2700,
@@ -92,6 +101,7 @@ export const SOURCES = {
   defillama_yields: {
     id: "defillama_yields",
     name: "DefiLlama Yields",
+    shortName: "DefiLlama",
     host: "yields.llama.fi",
     kind: "snapshot",
     ttlSec: 900,
@@ -101,6 +111,7 @@ export const SOURCES = {
   farside: {
     id: "farside",
     name: "Farside Investors",
+    shortName: "Farside",
     host: "farside.co.uk",
     kind: "snapshot",
     ttlSec: 43200,
@@ -110,6 +121,7 @@ export const SOURCES = {
   mempool: {
     id: "mempool",
     name: "mempool.space",
+    shortName: "mempool",
     host: "mempool.space",
     kind: "live",
     ttlSec: 120,
@@ -119,6 +131,7 @@ export const SOURCES = {
   alternative: {
     id: "alternative",
     name: "Alternative.me",
+    shortName: "Alt.me",
     host: "api.alternative.me",
     kind: "live",
     ttlSec: 300,
@@ -128,6 +141,7 @@ export const SOURCES = {
   etherscan: {
     id: "etherscan",
     name: "Etherscan",
+    shortName: "Etherscan",
     host: "api.etherscan.io",
     kind: "live",
     ttlSec: 0,
@@ -137,6 +151,7 @@ export const SOURCES = {
   dexscreener: {
     id: "dexscreener",
     name: "DexScreener",
+    shortName: "DexScreener",
     host: "api.dexscreener.com",
     kind: "live",
     ttlSec: 120,
@@ -146,6 +161,7 @@ export const SOURCES = {
   geckoterminal: {
     id: "geckoterminal",
     name: "GeckoTerminal",
+    shortName: "GeckoTerminal",
     host: "api.geckoterminal.com",
     kind: "live",
     ttlSec: 180,

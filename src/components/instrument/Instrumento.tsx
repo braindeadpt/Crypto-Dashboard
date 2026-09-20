@@ -23,6 +23,7 @@ export function Instrumento({
   state = "ok",
   reading,
   actions,
+  hint,
   readingFirst = false,
   tier,
   className,
@@ -37,6 +38,8 @@ export function Instrumento({
   reading?: ReactNode;
   /** Controlos junto ao canto direito do cabeçalho (F2 — ex.: camadas do mapa). */
   actions?: ReactNode;
+  /** Explicação curta do instrumento — tooltip "i" no cabeçalho (F2b). */
+  hint?: string;
   /** Dial Essencial: a leitura sobe para antes do corpo, a 18px (F2). */
   readingFirst?: boolean;
   tier?: "free" | "pro";
@@ -76,6 +79,15 @@ export function Instrumento({
         </h3>
         <span className="flex flex-wrap items-center gap-1.5 font-mono text-[0.6875rem] tabular-nums text-faint">
           {actions}
+          {hint && (
+            <span
+              title={hint}
+              aria-label={hint}
+              className="inline-flex h-3.5 w-3.5 cursor-help items-center justify-center rounded-full border border-line text-[9px] leading-none"
+            >
+              i
+            </span>
+          )}
           {state === "live" && (
             <Glyph name="live" size={12} className="text-[var(--phosphor)]" />
           )}
@@ -126,7 +138,7 @@ export function Instrumento({
         <footer className="mt-1 text-[0.9375rem] leading-snug text-muted [text-wrap:balance]">
           {!readingFirst && reading}
           {state === "short" && (
-            <span className="text-faint"> · {t("stateShort")}</span>
+            <span className="text-faint"> — {t("stateShort")}</span>
           )}
           {tier === "pro" && (
             <span className="block text-micro text-faint">{t("proLabel")}</span>

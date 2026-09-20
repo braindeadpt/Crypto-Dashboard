@@ -428,6 +428,14 @@ button {
   scrollbar-width: thin;
 }
 
+/* Scroller sem barra visível — a régua de status da Sala (F2b). */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Right-edge fade — signals the nav strip scrolls on small screens.
    Masked only under sm where the six items actually overflow. */
 @media (max-width: 639.98px) {
@@ -1484,7 +1492,7 @@ body::before {
  * Painel de instrumentos que cabe num ecrã: oito células, as juntas de 1px
  * são a moldura. O header mede-se em runtime (--header-h). */
 :root {
-  --header-h: 96px;
+  --header-h: 56px;
 }
 
 @media (min-width: 1280px) {
@@ -1525,8 +1533,14 @@ body::before {
   .sala--home > * {
     min-height: 180px;
   }
+  /* F2b — canvas precisam de ar; o mapa fica quadrado (top-20 via prop). */
   .sala--home .instrumento#mapa {
-    min-height: 56vw;
+    min-height: 100vw;
+  }
+  .sala--home .instrumento#regime,
+  .sala--home .instrumento#caudal,
+  .sala--home .instrumento#defi {
+    min-height: 240px;
   }
 }
 

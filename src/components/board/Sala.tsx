@@ -21,7 +21,7 @@ import { Link } from "@/i18n/navigation";
 import { useLiveTicker } from "@/lib/hooks/useLiveTicker";
 import { useForceLiquidations } from "@/lib/hooks/useForceLiquidations";
 import { useRefreshOnReturn } from "@/lib/hooks/useRefreshOnReturn";
-import { cn, formatNumber } from "@/lib/format";
+import { cn, formatNumber, formatPct } from "@/lib/format";
 import { computeBreadthPct } from "@/lib/regime/engine";
 import { READING_METHOD_ANCHOR, type ReadingSet } from "@/lib/reading";
 import type { MapLayers } from "@/lib/data/mapLayers";
@@ -55,6 +55,8 @@ type Props = {
   tvlPoints: SeriesPoint[];
   tvlAt: string | null;
   btcEur: { eur: number; updatedAt: string } | null;
+  /** Série horária BTC (~48h, history.json) — semente real da Corrente. */
+  btcHourly: SeriesPoint[];
   healthSeed: HealthFile | null;
   /** ISO do render SSR — referência do StatusLine para classificar o seed. */
   seededAt: string;
@@ -88,6 +90,7 @@ export function Sala({
   tvlPoints,
   tvlAt,
   btcEur,
+  btcHourly,
   healthSeed,
   seededAt,
   volRealizedPct,
@@ -122,6 +125,15 @@ export function Sala({
 
   const [mapLayer, setMapLayer] = useState<"price" | "funding" | "volume" | "sector">("price");
   const [mapWin, setMapWin] = useState<"1h" | "24h" | "7d">("24h");
+  /* <900px o top-40 fica ilegível — corta ao top-20 (F2b). */
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const mq = window.matchMedia("(max-width: 899px)");
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const rf = level === "citizen"; // Essencial — leitura primeiro
   const analyst = level === "analyst";
@@ -142,9 +154,11 @@ export function Sala({
     }
   }
 
-  /* Caudal — soma diária dos ETF spot (BTC+ETH+SOL) e delta de stables. */
+  /* Caudal — soma diária dos ETF spot (BTC+ETH+SOL) e delta de stables.
+     O número do reading é o MESMO campo das leituras: BTC+ETH do último
+     dia (etfCombinedUsdM no bundle) — declarado com activo e dia (F2b). */
   const etfDaily = new Map<string, number>();
-  for (const flows of [etf?.btc, etf?.eth, etf?.sol]) {
+  for (const flows of [etf?.btc, etf?.eth]) {
     for (const d of flows?.history ?? []) {
       etfDaily.set(d.date, (etfDaily.get(d.date) ?? 0) + d.totalUsdM);
     }
@@ -152,9 +166,29 @@ export function Sala({
   const etfFlows = [...etfDaily.entries()]
     .map(([t, v]) => ({ t, v }))
     .sort((a, b) => a.t.localeCompare(b.t));
-  const etfLastUsdM = etfFlows.length ? etfFlows[etfFlows.length - 1]!.v : null;
-  const etfLastDay = etf?.btc?.latest?.date ?? null;
+  const btcFlowM = etf?.btc?.latest?.totalUsdM ?? null;
+  const ethFlowM = etf?.eth?.latest?.totalUsdM ?? null;
+  const etfCombinedUsdM =
+    btcFlowM == null && ethFlowM == null ? null : (btcFlowM ?? 0) + (ethFlowM ?? 0);
+  const etfLastDay = etf?.btc?.latest?.date ?? etf?.eth?.latest?.date ?? null;
   const stables7dUsd = liquidity?.stables.change7dUsd ?? null;
+
+  /* "17 Set" / "Sep 17" — dia+mês em Lisboa, sem ano. */
+  const dayMonth = (iso: string) => {
+    const parts = new Intl.DateTimeFormat(isPt === "pt" ? "pt-PT" : "en-US", {
+      day: "numeric",
+      month: "short",
+      timeZone: "Europe/Lisbon",
+    }).formatToParts(new Date(iso));
+    const d = parts.find((p) => p.type === "day")?.value ?? "";
+    const m = (parts.find((p) => p.type === "month")?.value ?? "").replace(
+      /\./g,
+      "",
+    );
+    return isPt === "pt"
+      ? `${d} ${m.charAt(0).toUpperCase()}${m.slice(1)}`
+      : `${m} ${d}`;
+  };
 
   const lev = liquidity?.leverage;
   const oiUsd = derivs?.btc.openInterestUsd ?? lev?.oiUsd ?? null;
@@ -189,14 +223,57 @@ export function Sala({
     if (!analyst || ctx?.percentil == null) return null;
     return (
       <span className="font-mono text-[0.625rem] text-faint">
-        {" "}P{Math.round(ctx.percentil)} · n={ctx.diasDeAmostra}
+        {" "}P{Math.round(ctx.percentil)}, n={ctx.diasDeAmostra}
       </span>
     );
   };
 
+  /* O que observar — a 3.ª leitura é o sinal mais forte EXCLUINDO o ETF,
+     que já tem número próprio no caudal (F2b — o mesmo conceito lê o
+     mesmo campo e vive uma só vez no ecrã). */
+  const topNonEtf = [
+    ...readings.risk.contributors,
+    ...readings.money.contributors,
+    ...readings.direction.contributors,
+  ]
+    .filter((c) => c.id !== "etf" && c.detailPt)
+    .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))[0];
+  const watchText = topNonEtf
+    ? `${isPt === "pt" ? topNonEtf.labelPt : topNonEtf.labelEn}: ${
+        isPt === "pt" ? topNonEtf.detailPt : topNonEtf.detailEn
+      }`
+    : isPt === "pt"
+      ? readings.watchPt
+      : readings.watchEn;
+
+  /* Alavancagem — só a frase de leverage do reading de liquidez
+     (o resto repete o caudal, que já vive na célula ao lado). */
+  const levSentence = (() => {
+    if (!liquidity) return null;
+    const s = isPt === "pt" ? liquidity.readingPt : liquidity.readingEn;
+    const marker = isPt === "pt" ? " Alavancagem" : " Leverage";
+    const i = s.indexOf(marker);
+    return i >= 0 ? s.slice(i + 1) : s;
+  })();
+
+  /* Reading do btc — a variação em palavras + percentil real (MetricContext). */
+  const btcCtx = hist.price_btc;
+  const btcReadingBase = t(btcChg >= 0 ? "btcMoveUp" : "btcMoveDown", {
+    pct: formatNumber(Math.abs(btcChg), isPt, { decimals: 2 }),
+  });
+  const btcReading =
+    btcCtx?.percentil != null && btcCtx.diasDeAmostra != null
+      ? t("btcMovePct", {
+          base: btcReadingBase,
+          p: Math.round(btcCtx.percentil),
+          n: btcCtx.diasDeAmostra,
+        })
+      : btcReadingBase;
+
   const obsReadings = [
     { id: "risk" as const, r: readings.risk },
     { id: "money" as const, r: readings.money },
+    { id: "direction" as const, r: readings.direction },
   ];
 
   return (
@@ -210,23 +287,27 @@ export function Sala({
           asOf={market.updatedAt}
           state={wsLive ? "live" : "ok"}
           readingFirst={rf}
-          reading={isPt === "pt" ? readings.direction.sentencePt : readings.direction.sentenceEn}
+          reading={btcReading}
           style={cell("btc")}
           className="relative overflow-hidden p-3"
         >
           <div className="absolute inset-0">
-            <CorrenteViva live={live} fill />
+            <CorrenteViva live={live} fill seedPoints={btcHourly} />
           </div>
           <div className="relative flex h-full flex-col justify-between">
             <HeadlineClaims
               readings={readings}
-              className="max-w-[30ch] text-[1.125rem] font-medium leading-snug [font-variation-settings:'wdth'_90]"
+              maxClaims={2}
+              className="max-w-[34ch] text-left text-[1.125rem] font-medium leading-snug [font-variation-settings:'wdth'_90]"
             />
             <div>
               <p className="text-colossal">
                 <span className="breathe num font-semibold text-ink">
                   {btcEur != null
-                    ? formatNumber(btcEur.eur, isPt, { currency: "EUR" })
+                    ? formatNumber(btcEur.eur, isPt, {
+                        currency: "EUR",
+                        decimals: 0,
+                      })
                     : "—"}
                 </span>
               </p>
@@ -234,7 +315,9 @@ export function Sala({
                 <span className="num text-2xl font-medium text-muted">
                   <AnimatedNumber
                     value={btcPx}
-                    format={(n) => formatNumber(n, isPt, { currency: "USD" })}
+                    format={(n) =>
+                      formatNumber(n, isPt, { currency: "USD", decimals: 0 })
+                    }
                   />
                 </span>
                 <span
@@ -244,7 +327,7 @@ export function Sala({
                   )}
                 >
                   <Glyph name={btcChg >= 0 ? "up" : "down"} size={12} />
-                  {formatNumber(btcChg, isPt, { sign: true, decimals: 2 })}%
+                  {formatPct(btcChg, 2, isPt === "pt" ? "pt" : "en")}
                 </span>
                 <span className={`chip chip-${regime.posture} inline-flex items-center gap-1`}>
                   <Glyph name={regime.posture as GlyphName} size={12} />
@@ -252,10 +335,9 @@ export function Sala({
                 </span>
                 {eurTs && (
                   <span className="font-mono text-[0.625rem] text-faint">
-                    EUR · {eurTs}
+                    EUR {eurTs}
                   </span>
                 )}
-                {micro("price_btc")}
               </p>
             </div>
           </div>
@@ -287,6 +369,7 @@ export function Sala({
                   className="flex overflow-hidden rounded-[2px] border border-line"
                   role="group"
                   aria-label={tm("layerAria")}
+                  title={tm("hint")}
                 >
                   {(["price", "funding", "volume", "sector"] as const).map((l) => (
                     <button
@@ -343,6 +426,7 @@ export function Sala({
             win={mapWin}
             onLayerChange={setMapLayer}
             onWinChange={setMapWin}
+            limit={narrow ? 20 : 40}
             liveTicks={Object.fromEntries(
               Object.entries(live.quotes).map(([k, q]) => [
                 k,
@@ -364,9 +448,11 @@ export function Sala({
           style={cell("regime")}
           className="p-3"
         >
-          <div className="flex h-full flex-col justify-between">
-            <RegimeDial score={regime.score} className="mx-auto max-w-[180px]" />
-            <FitaRegime days={days} />
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="flex min-h-0 flex-1 items-center">
+              <RegimeDial score={regime.score} className="mx-auto" />
+            </div>
+            <FitaRegime days={days} bare />
           </div>
         </Instrumento>
 
@@ -382,18 +468,29 @@ export function Sala({
             <>
               {t("caudalReading", {
                 etf:
-                  etfLastUsdM != null
-                    ? `${formatNumber(etfLastUsdM, isPt, { compact: true, sign: true, decimals: 1 })} M`
+                  etfCombinedUsdM != null
+                    ? formatNumber(etfCombinedUsdM * 1e6, isPt, {
+                        compact: true,
+                        currency: "USD",
+                        sign: true,
+                        decimals: 1,
+                      })
                     : "—",
+                date: etfLastDay ? dayMonth(etfLastDay) : "—",
                 stables:
                   stables7dUsd != null
-                    ? formatNumber(stables7dUsd, isPt, { compact: true, currency: "USD", decimals: 1 })
+                    ? formatNumber(stables7dUsd, isPt, {
+                        compact: true,
+                        currency: "USD",
+                        decimals: 1,
+                        sign: true,
+                      })
                     : "—",
               })}
               {etfStale && etfLastDay && (
                 <span className="text-[var(--stale)]">
-                  {" "}
-                  · {t("caudalStale", { date: etfLastDay })}
+                  {" — "}
+                  {t("caudalStale", { date: dayMonth(etfLastDay) })}
                 </span>
               )}
             </>
@@ -417,57 +514,51 @@ export function Sala({
           source="binance_rest"
           state={liq.connection === "live" ? "live" : "ok"}
           readingFirst={rf}
-          reading={
-            liquidity
-              ? isPt === "pt"
-                ? liquidity.readingPt
-                : liquidity.readingEn
-              : null
-          }
+          reading={levSentence}
           style={cell("alav")}
           className="p-3"
         >
-          <div className="grid h-full grid-cols-[auto_1fr] gap-4">
-            <dl className="flex flex-col justify-center gap-2">
+          <div className="flex h-full min-h-0 flex-col">
+            <dl className="grid grid-cols-3 gap-2">
               <div>
-                <dt className="font-mono text-[0.6875rem] text-faint">
-                  {t("oi")}
-                </dt>
-                <dd className="num text-4xl font-medium text-ink">
+                <dd className="num text-[2rem] font-medium leading-none text-ink">
                   <AnimatedNumber
                     value={oiUsd}
-                    format={(n) => formatNumber(n, isPt, { compact: true, currency: "USD" })}
+                    format={(n) => formatNumber(n, isPt, { compact: true, currency: "USD", decimals: 1 })}
                   />
                   {micro("oi_btc")}
                 </dd>
+                <dt className="mt-1 font-mono text-[0.6875rem] text-faint">
+                  {t("oi")}
+                </dt>
               </div>
               <div>
-                <dt className="font-mono text-[0.6875rem] text-faint">
-                  {t("funding")}
-                </dt>
-                <dd className="num text-4xl font-medium text-ink">
+                <dd className="num text-[2rem] font-medium leading-none text-ink">
                   {fundingPct != null
-                    ? `${formatNumber(fundingPct, isPt, { decimals: 3, sign: true })}%`
+                    ? formatPct(fundingPct, 3, isPt === "pt" ? "pt" : "en")
                     : "—"}
                   {micro("funding_btc")}
                 </dd>
+                <dt className="mt-1 font-mono text-[0.6875rem] text-faint">
+                  {t("funding")}
+                </dt>
               </div>
               <div>
-                <dt className="font-mono text-[0.6875rem] text-faint">
-                  {t("ls")}
-                </dt>
-                <dd className="num text-4xl font-medium text-ink">
+                <dd className="num text-[2rem] font-medium leading-none text-ink">
                   {lsRatio != null
                     ? formatNumber(lsRatio, isPt, { decimals: 2 })
                     : "—"}
                   {micro("ls_btc")}
                 </dd>
+                <dt className="mt-1 font-mono text-[0.6875rem] text-faint">
+                  {t("ls")}
+                </dt>
               </div>
             </dl>
-            <div className="min-w-0 self-center">
+            <div className="mt-2 min-h-0 min-w-0 flex-1">
               {liq.connection === "live" ? (
                 liq.events.length > 0 ? (
-                  <OndeDoeu data={liq} />
+                  <OndeDoeu data={liq} compact />
                 ) : (
                   <p className="text-meta text-faint">{t("noLiq")}</p>
                 )
@@ -500,8 +591,12 @@ export function Sala({
           <div className="pointer-events-none absolute inset-0 opacity-70">
             <TvlChart points={tvlPoints.slice(-90)} updatedAt={tvlAt} compact />
           </div>
-          <div className="relative">
-            <PegWatch stables={pegs} compact />
+          <div className="relative min-h-[120px]">
+            {pegs.length > 0 ? (
+              <PegWatch stables={pegs} compact />
+            ) : (
+              <p className="text-meta text-faint">—</p>
+            )}
             {micro("tvl")}
           </div>
         </Instrumento>
@@ -514,7 +609,8 @@ export function Sala({
           source="coingecko"
           state="ok"
           readingFirst={rf}
-          reading={isPt === "pt" ? readings.watchPt : readings.watchEn}
+          reading={watchText}
+          hint={t("obsHint")}
           style={cell("obs")}
           className="p-3"
         >
@@ -531,16 +627,6 @@ export function Sala({
                 <span>{isPt === "pt" ? r.sentencePt : r.sentenceEn}</span>
               </li>
             ))}
-            <li className="flex items-start gap-1.5 text-[0.9375rem] leading-snug text-muted">
-              <Link
-                href="/metodologia"
-                className="mt-0.5 inline-flex shrink-0 text-faint transition hover:text-accent"
-                aria-label={t("sourceLink")}
-              >
-                <Glyph name="source" size={12} />
-              </Link>
-              <span>{isPt === "pt" ? readings.watchPt : readings.watchEn}</span>
-            </li>
           </ul>
           {concordancia && <Concordancia data={concordancia} />}
           {rf && (
@@ -551,7 +637,7 @@ export function Sala({
         {/* 8 · Status */}
         <Instrumento
           id="status"
-          title={t("status")}
+          title={t("statusTitle")}
           state={wsLive ? "live" : "ok"}
           style={cell("status")}
           className="px-3 py-0"

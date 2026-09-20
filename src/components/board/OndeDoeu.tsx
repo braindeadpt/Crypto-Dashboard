@@ -38,7 +38,14 @@ function connLabel(
   return t("conn.connecting");
 }
 
-export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
+export function OndeDoeu({
+  data,
+  compact = false,
+}: {
+  data: ForceLiqWindow;
+  /** F2b — versão da Sala: sem moldura nem cabeçalho, só ticks × tempo. */
+  compact?: boolean;
+}) {
   const t = useTranslations("ondeDoeu");
   const motion = useMotion();
 
@@ -62,8 +69,8 @@ export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
   }, [data.events, t0]);
 
   const W = 720;
-  const LANE_H = 56;
-  const PAD = { l: 44, r: 58, t: 8, b: 22 };
+  const LANE_H = compact ? 34 : 56;
+  const PAD = compact ? { l: 30, r: 34, t: 4, b: 14 } : { l: 44, r: 58, t: 8, b: 22 };
   const H = PAD.t + LANES.length * LANE_H + PAD.b;
   const x = (time: number) =>
     PAD.l + ((time - t0) / (t1 - t0)) * (W - PAD.l - PAD.r);
@@ -100,7 +107,7 @@ export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
           className={e.side === "long" ? "liq-long" : "liq-short"}
         >
           <title>
-            {`${e.symbol.replace("USDT", "")} ${e.side === "long" ? t("longs") : t("shorts")} · ${formatUsd(e.notional, true)} @ ${formatUsd(e.price)}`}
+            {`${e.symbol.replace("USDT", "")} ${e.side === "long" ? t("longs") : t("shorts")} — ${formatUsd(e.notional, true)} @ ${formatUsd(e.price)}`}
           </title>
         </polygon>
       </g>
@@ -112,11 +119,16 @@ export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
   return (
     <section
       className={cn(
-        "border bg-surface p-5",
-        data.connection === "live" ? "border-line" : "border-warn/35",
+        compact
+          ? "h-full"
+          : cn(
+              "border bg-surface p-5",
+              data.connection === "live" ? "border-line" : "border-warn/35",
+            ),
       )}
       aria-label={t("title")}
     >
+      {!compact && (
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
           <h2 className="text-title text-ink">{t("title")}</h2>
@@ -140,8 +152,12 @@ export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
           {t("window", { min: WINDOW_MIN })}
         </span>
       </div>
+      )}
 
-      <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[0.7rem] tabular-nums">
+      <div className={cn(
+        "flex flex-wrap gap-x-6 gap-y-1 font-mono tabular-nums",
+        compact ? "text-[0.62rem]" : "mt-3 text-[0.7rem]",
+      )}>
         <span className="text-down">
           {t("longs")} {formatUsd(data.longNotional, true)}
         </span>
@@ -154,13 +170,13 @@ export function OndeDoeu({ data }: { data: ForceLiqWindow }) {
       </div>
 
       {total === 0 ? (
-        <p className="mt-4 font-mono text-[0.7rem] text-muted">
+        <p className={cn("font-mono text-muted", compact ? "mt-1 text-[0.62rem]" : "mt-4 text-[0.7rem]")}>
           {t("waiting")}
         </p>
       ) : (
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="mt-3 w-full"
+          className={cn("w-full", compact ? "mt-1" : "mt-3")}
           role="img"
           aria-label={t("aria")}
         >

@@ -1,6 +1,10 @@
 import { readSnapshot } from "@/lib/data/snapshotStore";
 import type { SeriesPoint } from "@/lib/stats";
-import type { HistoryMetricId, HistorySnapshot } from "@/lib/history/metrics";
+import type {
+  HistoryMetricId,
+  HistorySnapshot,
+  HourlyMetricId,
+} from "@/lib/history/metrics";
 
 /**
  * Pontos reais de uma série do snapshot de histórico — ordenados, sem
@@ -8,7 +12,7 @@ import type { HistoryMetricId, HistorySnapshot } from "@/lib/history/metrics";
  * Disk-only: para server components.
  */
 export async function getHistoryPoints(
-  id: HistoryMetricId,
+  id: HistoryMetricId | HourlyMetricId,
 ): Promise<{ points: SeriesPoint[]; updatedAt: string | null }> {
   const snap =
     await readSnapshot<HistorySnapshot & { updatedAt?: string }>("history");

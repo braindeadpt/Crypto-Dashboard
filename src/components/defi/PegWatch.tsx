@@ -83,7 +83,7 @@ export function PegWatch({
                   title={
                     dev == null
                       ? t("pegUnknown")
-                      : `${s.name} · ${dev >= 0 ? "+" : ""}${dev.toFixed(3)}%`
+                      : `${s.name} — ${dev >= 0 ? "+" : ""}${dev.toFixed(3)}%`
                   }
                 />
               </div>

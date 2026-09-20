@@ -179,10 +179,13 @@ export function CaudalRiver({
           ctx.stroke();
         }
 
-        // Etiqueta da faixa.
-        ctx.fillStyle = withAlpha(cLine, 0.9);
-        ctx.font = "9px var(--font-mono), monospace";
-        ctx.fillText(lane.label, 6, lane.cy - laneH / 2 - 2);
+        // Etiqueta da faixa — só na página /fluxos; na Sala os nomes
+        // vivem fora do canvas, em HTML sentence case (F2b).
+        if (!compact) {
+          ctx.fillStyle = withAlpha(cLine, 0.9);
+          ctx.font = "9px var(--font-mono), monospace";
+          ctx.fillText(lane.label, 6, lane.cy - laneH / 2 - 2);
+        }
       }
 
       // Partículas — direcção = sinal do dia sob a partícula.
@@ -234,7 +237,7 @@ export function CaudalRiver({
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [isPt]);
+  }, [isPt, compact]);
 
   const nEtf = toDaily(etfFlows).length;
   const nSt = toDailyDelta(stableSupply).length;
@@ -243,12 +246,20 @@ export function CaudalRiver({
     <figure className={`m-0 ${compact ? "h-full" : ""}`}>
       {/* O rio corre sobre escuro mesmo em Papel — a luz em movimento
           precisa do poço, como a Corrente (V4 §2①). */}
-      <div className={`corrente-well px-2 ${compact ? "h-full py-1" : "py-3"}`}>
-        <canvas
-          ref={canvasRef}
-          className={`block w-full ${compact ? "h-full" : "h-44 sm:h-52"}`}
-          aria-hidden
-        />
+      <div className={compact ? "flex h-full" : ""}>
+        {compact && (
+          <div className="flex w-16 shrink-0 flex-col justify-around py-1 text-[0.6875rem] text-faint">
+            <span>{t("caudalLaneEtf")}</span>
+            <span>{t("caudalLaneStables")}</span>
+          </div>
+        )}
+        <div className={`corrente-well min-w-0 flex-1 px-2 ${compact ? "h-full py-1" : "py-3"}`}>
+          <canvas
+            ref={canvasRef}
+            className={`block w-full ${compact ? "h-full" : "h-44 sm:h-52"}`}
+            aria-hidden
+          />
+        </div>
       </div>
       {!compact && (
       <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-faint">
