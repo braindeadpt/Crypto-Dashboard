@@ -70,7 +70,7 @@ export function ThemeToggle() {
           type="button"
           onClick={() => setMode(mode)}
           className={cn(
-            "px-1.5 py-1 text-label transition sm:px-2.5",
+            "flex h-7 items-center px-1.5 text-[0.6875rem] transition sm:px-2.5",
             theme === mode
               ? "bg-surface-2 text-ink"
               : "text-faint hover:text-ink",

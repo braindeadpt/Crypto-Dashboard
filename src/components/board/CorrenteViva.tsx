@@ -152,15 +152,19 @@ export function CorrenteViva({
 
       // Escala vertical a partir da janela real de preços.
       const win = arr.filter((s) => now - s.t <= WINDOW_MS);
-      // < 20 amostras live → desenha a série horária real seed; a linha
-      // ganha forma desde o primeiro paint em vez de uma diagonal recta.
-      const series = win.length >= 20 || seedRef.current.length < 2
-        ? win
-        : seedRef.current;
+      // < 20 amostras live → desenha a série horária real seed (os ticks
+      // live concatenam no fim — a linha nunca salta de escala) e ganha
+      // forma desde o primeiro paint em vez de uma diagonal recta.
+      const series =
+        win.length >= 20 || seedRef.current.length < 2
+          ? win
+          : [...seedRef.current, ...win];
       const vals = series.map((s) => s.v);
       const lo = vals.length ? Math.min(...vals) : 0;
       const hi = vals.length ? Math.max(...vals) : 1;
       const span = hi - lo || 1;
+      // Margem vertical honesta: 10% em cima e em baixo (F2c).
+      const yOf = (v: number) => H * 0.9 - ((v - lo) / span) * (H * 0.8);
 
       // Campo: bandas que ondulam com amplitude = agitação.
       const amp = 6 + m.agitation * 26;
@@ -180,7 +184,7 @@ export function CorrenteViva({
               series.length - 1,
               Math.floor(k * (series.length - 1)),
             );
-            py = H - ((series[idx]!.v - lo) / span) * (H * 0.72) - H * 0.14;
+            py = yOf(series[idx]!.v);
           }
           const y = py + wobble;
           if (x === 0) ctx.moveTo(x, y);
@@ -219,7 +223,7 @@ export function CorrenteViva({
         ctx.beginPath();
         series.forEach((s, i) => {
           const x = (i / (series.length - 1)) * W;
-          const y = H - ((s.v - lo) / span) * (H * 0.72) - H * 0.14;
+          const y = yOf(s.v);
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
@@ -230,7 +234,7 @@ export function CorrenteViva({
         // Cabeça viva — pulsa ao ritmo, marca o agora.
         const lastS = series[series.length - 1]!;
         const hx = W;
-        const hy = H - ((lastS.v - lo) / span) * (H * 0.72) - H * 0.14;
+        const hy = yOf(lastS.v);
         const pr = 3 + (reduced ? 0 : Math.sin(phase * 4) * 1.5 + 1.5);
         ctx.beginPath();
         ctx.arc(hx - 2, hy, pr, 0, Math.PI * 2);

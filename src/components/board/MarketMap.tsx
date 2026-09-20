@@ -68,6 +68,22 @@ function volumeBg(ratio: number): string {
   return `color-mix(in oklab, var(--accent) ${strength}%, var(--surface))`;
 }
 
+/** Sparkline 7d real desenhada no rodapé do tile (margem 2–3px). */
+function sparkPath(values: number[], w: number, h: number): string | null {
+  if (values.length < 2) return null;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  const n = values.length;
+  return values
+    .map((v, i) => {
+      const x = 2 + (i / (n - 1)) * Math.max(0, w - 4);
+      const y = h - 3 - ((v - lo) / span) * Math.max(1, h - 6);
+      return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
 function tileForeground(bg: "strong" | "weak"): string {
   return bg === "strong" ? "var(--bg)" : "var(--ink)";
 }
@@ -519,6 +535,15 @@ export function MarketMap({
           const { x, y, w, h } = rect;
           const look = tileLook(asset);
           const big = w > 190 && h > 140;
+          /* F2c — tiles com >12% da área do mapa ganham o nome completo e a
+             sparkline 7d real (1px, ink 40%) no rodapé — o preço continua
+             a viver só na célula btc. */
+          const rich =
+            size.w > 0 &&
+            size.h > 0 &&
+            (w * h) / (size.w * size.h) > 0.12 &&
+            (asset.sparkline7d?.length ?? 0) > 1;
+          const spark = rich ? sparkPath(asset.sparkline7d!, w, 28) : null;
           const both = !big && w > 68 && h > 46;
           const symbolOnly = !big && !both && w > 30 && h > 24;
           const vol = volById.get(asset.id);
@@ -567,10 +592,32 @@ export function MarketMap({
                       <span className="ml-1 opacity-40" title={t("noVol")}>·</span>
                     )}
                   </span>
+                  {rich && (
+                    <span className="mt-0.5 block text-[11px] font-normal opacity-80">
+                      {asset.name}
+                    </span>
+                  )}
                   <span className="mt-1 block font-mono text-sm font-medium tabular-nums opacity-90">
                     {look.text}
                   </span>
                 </span>
+              )}
+              {rich && spark && (
+                <svg
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 bottom-0 w-full"
+                  height={28}
+                  viewBox={`0 0 ${Math.max(1, Math.round(w))} 28`}
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d={spark}
+                    fill="none"
+                    stroke="var(--ink)"
+                    strokeOpacity={0.4}
+                    strokeWidth={1}
+                  />
+                </svg>
               )}
               {both && (
                 <span className="block px-1.5 py-1 leading-none">

@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import { useTranslations } from "next-intl";
-import { formatUsd } from "@/lib/format";
+import { useLocale, useTranslations } from "next-intl";
+import { formatNumber, type FormatLocale } from "@/lib/format";
 import type {
   ForceLiqConnection,
   ForceLiqEvent,
@@ -47,6 +47,12 @@ export function OndeDoeu({
   compact?: boolean;
 }) {
   const t = useTranslations("ondeDoeu");
+  const locale = useLocale();
+  const fl = (locale === "pt" ? "pt" : "en") as FormatLocale;
+  const usd = (n: number) =>
+    formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1 });
+  const usdFull = (n: number) =>
+    formatNumber(n, fl, { currency: "USD", decimals: 0 });
   const motion = useMotion();
 
   /** Eventos por lane com escala de preço própria. A janela ancora no
@@ -107,7 +113,7 @@ export function OndeDoeu({
           className={e.side === "long" ? "liq-long" : "liq-short"}
         >
           <title>
-            {`${e.symbol.replace("USDT", "")} ${e.side === "long" ? t("longs") : t("shorts")} — ${formatUsd(e.notional, true)} @ ${formatUsd(e.price)}`}
+            {`${e.symbol.replace("USDT", "")} ${e.side === "long" ? t("longs") : t("shorts")} — ${usd(e.notional)} @ ${usdFull(e.price)}`}
           </title>
         </polygon>
       </g>
@@ -159,13 +165,13 @@ export function OndeDoeu({
         compact ? "text-[0.62rem]" : "mt-3 text-[0.7rem]",
       )}>
         <span className="text-down">
-          {t("longs")} {formatUsd(data.longNotional, true)}
+          {t("longs")} {usd(data.longNotional)}
         </span>
         <span className="text-up">
-          {t("shorts")} {formatUsd(data.shortNotional, true)}
+          {t("shorts")} {usd(data.shortNotional)}
         </span>
         <span className="text-faint">
-          {t("total")} {formatUsd(total, true)}
+          {t("total")} {usd(total)}
         </span>
       </div>
 
@@ -216,14 +222,14 @@ export function OndeDoeu({
                       y={y0 + 8}
                       className="fill-current font-mono text-[8px] text-faint"
                     >
-                      {formatUsd(lane.max!)}
+                      {usd(lane.max!)}
                     </text>
                     <text
                       x={W - PAD.r + 2}
                       y={y0 + LANE_H - 4}
                       className="fill-current font-mono text-[8px] text-faint"
                     >
-                      {formatUsd(lane.min)}
+                      {usd(lane.min)}
                     </text>
                   </>
                 )}

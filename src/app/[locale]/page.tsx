@@ -1,5 +1,4 @@
 import { Sala } from "@/components/board/Sala";
-import { OnboardingHint } from "@/components/layout/OnboardingHint";
 import { getFrontPageData } from "@/lib/data/bundle";
 import { fetchBtcEur } from "@/lib/data/coingecko";
 import { fetchDerivativesSnapshot } from "@/lib/data/derivatives";
@@ -89,9 +88,7 @@ async function HomeBoard({ locale }: { locale: string }) {
   }
 
   return (
-    <>
-      <OnboardingHint />
-      <Sala
+    <Sala
         market={data.market}
         regime={data.regime}
         readings={data.readings}
@@ -111,7 +108,6 @@ async function HomeBoard({ locale }: { locale: string }) {
         healthSeed={healthSeed}
         seededAt={new Date().toISOString()}
         volRealizedPct={data.volRealizedPct}
-      />
-    </>
+    />
   );
 }

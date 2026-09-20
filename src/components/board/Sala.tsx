@@ -200,7 +200,12 @@ export function Sala({
         : null;
   const lsRatio = derivs?.btc.longShortRatio ?? lev?.longShortRatio ?? null;
 
-  const pegs = defi?.pegWatch ?? [];
+  /* pegWatch filtra a |desvio| ≥0,15% — num dia de pegs calmos vem vazio
+     e a célula mostrava "—" (parecia down). Fallback honesto: as top
+     stablecoins, que mostram o peg estável (F2c). */
+  const pegs = defi?.pegWatch?.length
+    ? defi.pegWatch
+    : (defi?.stablecoins ?? []);
   const pegsOut = pegs.filter(
     (s) => s.pegDeviation != null && Math.abs(s.pegDeviation) > 0.5,
   ).length;
@@ -246,14 +251,24 @@ export function Sala({
       ? readings.watchPt
       : readings.watchEn;
 
-  /* Alavancagem — só a frase de leverage do reading de liquidez
-     (o resto repete o caudal, que já vive na célula ao lado). */
+  /* Alavancagem — frase construída no cliente a partir dos números,
+     sempre no locale activo (F2c; o reading do snapshot é EN-formatado). */
+  const oiDelta = derivs?.btc.oiChange24hPct ?? lev?.oiChange24hPct ?? null;
   const levSentence = (() => {
-    if (!liquidity) return null;
-    const s = isPt === "pt" ? liquidity.readingPt : liquidity.readingEn;
-    const marker = isPt === "pt" ? " Alavancagem" : " Leverage";
-    const i = s.indexOf(marker);
-    return i >= 0 ? s.slice(i + 1) : s;
+    const parts: string[] = [];
+    if (fundingPct != null)
+      parts.push(
+        t("alavFunding", { f: formatPct(fundingPct, 4, isPt) }),
+      );
+    if (oiDelta != null)
+      parts.push(
+        t("alavOi", { d: formatPct(oiDelta, 1, isPt) }),
+      );
+    if (lsRatio != null)
+      parts.push(
+        t("alavLs", { r: formatNumber(lsRatio, isPt, { decimals: 2 }) }),
+      );
+    return parts.length ? parts.join("; ") : null;
   })();
 
   /* Reading do btc — a variação em palavras + percentil real (MetricContext). */
@@ -450,7 +465,11 @@ export function Sala({
         >
           <div className="flex h-full min-h-0 flex-col">
             <div className="flex min-h-0 flex-1 items-center">
-              <RegimeDial score={regime.score} className="mx-auto" />
+              <RegimeDial
+                score={regime.score}
+                posture={regime.posture}
+                className="mx-auto"
+              />
             </div>
             <FitaRegime days={days} bare />
           </div>
@@ -519,9 +538,12 @@ export function Sala({
           className="p-3"
         >
           <div className="flex h-full min-h-0 flex-col">
-            <dl className="grid grid-cols-3 gap-2">
-              <div>
-                <dd className="num text-[2rem] font-medium leading-none text-ink">
+            <dl className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
+              <div className="min-w-0">
+                <dd
+                  data-lev-num
+                  className="num min-w-0 overflow-hidden text-[clamp(20px,1.6vw,28px)] font-medium leading-none text-ink [font-variation-settings:'wdth'_75] [text-overflow:clip]"
+                >
                   <AnimatedNumber
                     value={oiUsd}
                     format={(n) => formatNumber(n, isPt, { compact: true, currency: "USD", decimals: 1 })}
@@ -532,8 +554,11 @@ export function Sala({
                   {t("oi")}
                 </dt>
               </div>
-              <div>
-                <dd className="num text-[2rem] font-medium leading-none text-ink">
+              <div className="min-w-0">
+                <dd
+                  data-lev-num
+                  className="num min-w-0 overflow-hidden text-[clamp(20px,1.6vw,28px)] font-medium leading-none text-ink [font-variation-settings:'wdth'_75] [text-overflow:clip]"
+                >
                   {fundingPct != null
                     ? formatPct(fundingPct, 3, isPt === "pt" ? "pt" : "en")
                     : "—"}
@@ -543,8 +568,11 @@ export function Sala({
                   {t("funding")}
                 </dt>
               </div>
-              <div>
-                <dd className="num text-[2rem] font-medium leading-none text-ink">
+              <div className="min-w-0">
+                <dd
+                  data-lev-num
+                  className="num min-w-0 overflow-hidden text-[clamp(20px,1.6vw,28px)] font-medium leading-none text-ink [font-variation-settings:'wdth'_75] [text-overflow:clip]"
+                >
                   {lsRatio != null
                     ? formatNumber(lsRatio, isPt, { decimals: 2 })
                     : "—"}

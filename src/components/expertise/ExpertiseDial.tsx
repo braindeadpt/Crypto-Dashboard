@@ -52,7 +52,7 @@ export function ExpertiseDial({ compact = false }: { compact?: boolean }) {
                 choose(id as ExpertiseLevel);
               }
             }}
-            className={`px-1.5 py-1 text-label transition sm:px-2 ${
+            className={`flex h-7 items-center px-1.5 text-[0.6875rem] transition sm:px-2 ${
               active
                 ? "bg-accent-dim text-accent"
                 : "text-faint hover:text-muted"

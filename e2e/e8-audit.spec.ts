@@ -28,8 +28,6 @@ async function gotoExpertise(
 ) {
   await page.addInitScript((lv) => {
     localStorage.setItem("clareza-expertise", lv);
-    // A faixa de boas-vindas é de primeira visita — não faz parte da Sala.
-    localStorage.setItem("clareza-onboarded", "1");
   }, level);
   await page.goto(route, { waitUntil: "domcontentloaded" });
   await page.locator("#main").waitFor({ state: "visible", timeout: 45_000 });
@@ -350,9 +348,13 @@ test.describe("E8 · structural audit", () => {
       page,
     }) => {
       await page.setViewportSize(vp);
+      /* F2c — mede o pior caso: primeira visita, storage limpo (a faixa de
+         onboarding saiu da home; antes o teste passava só porque a flag
+         de sessão a escondia). */
       await page.addInitScript(() => {
+        localStorage.clear();
+        sessionStorage.clear();
         localStorage.setItem("clareza-expertise", "operator");
-        localStorage.setItem("clareza-onboarded", "1");
       });
       await page.goto("/pt", { waitUntil: "domcontentloaded" });
       await page.locator("#main .instrumento").first().waitFor({
@@ -381,13 +383,104 @@ test.describe("E8 · structural audit", () => {
     });
   }
 
+  /* F2c — asserções que provam os fixes da revisão (falhavam antes). */
+  test("F2c: canvas da corrente enche a célula btc", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      localStorage.setItem("clareza-expertise", "operator");
+    });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#btc canvas").waitFor({ state: "visible", timeout: 45_000 });
+    await page.waitForTimeout(900);
+    const m = await page.evaluate(() => {
+      const cell = document.querySelector("#btc")!;
+      const canvas = cell.querySelector("canvas")!;
+      const c = cell.getBoundingClientRect();
+      const r = canvas.getBoundingClientRect();
+      return { cw: c.width, ch: c.height, w: r.width, h: r.height, aw: canvas.width, ah: canvas.height };
+    });
+    expect(m.w, "canvas CSS width ≥ 95% da célula").toBeGreaterThanOrEqual(m.cw * 0.95);
+    expect(m.h, "canvas CSS height ≥ 90% da célula").toBeGreaterThanOrEqual(m.ch * 0.9);
+    expect(m.aw, "canvas bitmap width ≥ 95% da célula").toBeGreaterThanOrEqual(m.cw * 0.95);
+    expect(m.ah, "canvas bitmap height ≥ 90% da célula").toBeGreaterThanOrEqual(m.ch * 0.9);
+  });
+
+  test("F2c: manchete alinhada à esquerda", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#btc h1").waitFor({ state: "visible", timeout: 45_000 });
+    const align = await page.evaluate(
+      () => getComputedStyle(document.querySelector("#btc h1")!).textAlign,
+    );
+    expect(align).toBe("left");
+  });
+
+  test("F2c: números de alavancagem sem colisão", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#alav").waitFor({ state: "visible", timeout: 45_000 });
+    const boxes = await page.evaluate(() =>
+      [...document.querySelectorAll("#alav [data-lev-num]")].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { l: r.left, r: r.right };
+      }),
+    );
+    expect(boxes.length).toBe(3);
+    for (let i = 1; i < boxes.length; i++) {
+      expect(
+        boxes[i]!.l,
+        `número ${i} não pode começar antes de acabar o anterior`,
+      ).toBeGreaterThanOrEqual(boxes[i - 1]!.r - 1);
+    }
+  });
+
+  test("F2c: DeFi não está down quando o snapshot existe", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#defi").waitFor({ state: "visible", timeout: 45_000 });
+    const state = await page.locator("#defi").getAttribute("data-state");
+    expect(state, "#defi data-state não pode ser down").not.toBe("down");
+  });
+
+  test("F2c: /pt não imprime formato EN ($123 / 1.2B) em PT", async ({ page }) => {
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("#main .instrumento").first().waitFor({
+      state: "visible",
+      timeout: 45_000,
+    });
+    const text = await page.evaluate(() => document.body.innerText);
+    expect(text.match(/\$\d/), "sem '$' antes de dígito em PT").toBeNull();
+    expect(
+      text.match(/\d\.\d+[BMk]\b/),
+      "sem compactos com ponto decimal (1.2B) em PT",
+    ).toBeNull();
+  });
+
+  test("F2c: header sem uppercase nos controlos", async ({ page }) => {
+    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.locator("header").first().waitFor({ state: "visible", timeout: 45_000 });
+    const offenders = await page.evaluate(() =>
+      [...document.querySelectorAll("header *")]
+        .filter(
+          (el) =>
+            el instanceof HTMLElement &&
+            getComputedStyle(el).textTransform === "uppercase",
+        )
+        .map((el) => `${el.tagName}.${String(el.className).slice(0, 40)}`),
+    );
+    expect(offenders, "nenhum uppercase no header").toEqual([]);
+  });
+
   test("mobile 375: no horizontal scroll, no element bleeds past 376px", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.addInitScript(() => {
+      localStorage.clear();
+      sessionStorage.clear();
       localStorage.setItem("clareza-expertise", "operator");
-      localStorage.setItem("clareza-onboarded", "1");
     });
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
     await page.locator("#main .instrumento").first().waitFor({

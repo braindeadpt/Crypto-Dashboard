@@ -34,7 +34,7 @@ export function HeadlineClaims({
 
   return (
     <div>
-      <h1 className={cn("text-ink", className)}>
+      <h1 className={cn("text-left text-ink [text-wrap:pretty]", className)}>
         {claims.length
           ? claims.map((c, i) => (
               <Fragment key={i}>

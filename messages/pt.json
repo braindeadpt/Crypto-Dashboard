@@ -861,11 +861,6 @@
     "timelineAria": "Linha do tempo das transacções: entradas em cima, saídas em baixo",
     "timelineNote": "{n} transacções · posição = tempo · lado = direcção · tamanho = montante relativo"
   },
-  "onboarding": {
-    "title": "Isto não é um tracker de preços",
-    "body": "É um briefing diário de 5 minutos: o que mudou, porque importa, e o que não fazer. O dial acima ajusta a profundidade ao teu nível — começa em Essencial.",
-    "cta": "Percebi"
-  },
   "journal": {
     "title": "Diário de decisão",
     "hint": "Escreve porque leste o mercado assim hoje — só tu o vês, fica neste navegador. Exportável em JSON.",
@@ -1050,8 +1045,11 @@
     "statusTitle": "Fontes",
     "btcMoveUp": "Subiu {pct} % em 24 h",
     "btcMoveDown": "Caiu {pct} % em 24 h",
-    "btcMovePct": "{base}; percentil {p} dos últimos {n} dias",
-    "obsHint": "Cada barra é um dia: a altura é a fracção de sinais que se moveram no sentido do preço e a cor é a direcção do preço nesse dia. A divergência entre os dois é o sinal a vigiar. «Consistente com», nunca causa."
+    "btcMovePct": "{base}; o preço está no percentil {p} dos últimos {n} dias",
+    "obsHint": "Cada barra é um dia: a altura é a fracção de sinais que se moveram no sentido do preço e a cor é a direcção do preço nesse dia. A divergência entre os dois é o sinal a vigiar. «Consistente com», nunca causa.",
+    "alavFunding": "Funding BTC {f}",
+    "alavOi": "OI {d} em 24 h",
+    "alavLs": "L/S {r}"
   },
   "mesaExtras": {
     "radar": "Radar do regime"

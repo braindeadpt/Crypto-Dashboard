@@ -28,7 +28,6 @@ test.describe("audit shots", () => {
     test(`desktop ${path}`, async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem("clareza-expertise", "operator");
-        localStorage.setItem("clareza-onboarded", "0");
       });
       await page.goto(path, { waitUntil: "networkidle" });
       await page.waitForTimeout(800);

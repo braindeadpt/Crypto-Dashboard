@@ -23,13 +23,13 @@ export function LanguageToggle() {
           type="button"
           onClick={() => router.replace(pathname, { locale: l })}
           className={cn(
-            "px-1.5 py-1 text-label uppercase transition sm:px-2.5",
+            "flex h-7 items-center px-1.5 text-[0.6875rem] transition sm:px-2.5",
             locale === l ? "bg-surface-2 text-ink" : "text-faint hover:text-ink",
           )}
           aria-label={l === "pt" ? "Português" : "English"}
           aria-pressed={locale === l}
         >
-          {l}
+          {l === "pt" ? "Pt" : "En"}
         </button>
       ))}
     </div>

@@ -861,11 +861,6 @@
     "timelineAria": "Transaction timeline: inflows above, outflows below",
     "timelineNote": "{n} transactions · position = time · side = direction · size = relative amount"
   },
-  "onboarding": {
-    "title": "This is not a price tracker",
-    "body": "It's a 5-minute daily briefing: what changed, why it matters, and what not to do. The dial above adjusts depth to your level — start at Essential.",
-    "cta": "Got it"
-  },
   "journal": {
     "title": "Decision journal",
     "hint": "Write why you read the market this way today — only you see it, it stays in this browser. Exportable as JSON.",
@@ -1050,8 +1045,11 @@
     "statusTitle": "Sources",
     "btcMoveUp": "Up {pct}% in 24 h",
     "btcMoveDown": "Down {pct}% in 24 h",
-    "btcMovePct": "{base}; percentile {p} of the last {n} days",
-    "obsHint": "Each bar is one day: height is the share of signals that moved with price, colour is that day’s price direction. The gap between the two is what to watch. “Consistent with”, never caused by."
+    "btcMovePct": "{base}; the price sits at percentile {p} of the last {n} days",
+    "obsHint": "Each bar is one day: height is the share of signals that moved with price, colour is that day’s price direction. The gap between the two is what to watch. “Consistent with”, never caused by.",
+    "alavFunding": "BTC funding {f}",
+    "alavOi": "OI {d} in 24 h",
+    "alavLs": "L/S {r}"
   },
   "mesaExtras": {
     "radar": "Regime radar"
