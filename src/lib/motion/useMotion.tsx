@@ -6,6 +6,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from "react";
 import type { ReadingSet } from "@/lib/reading";
@@ -74,7 +75,20 @@ export function MotionProvider({
     };
   }, [readings, realizedVolPct, reduced, hidden, level]);
 
-  return <MotionCtx.Provider value={state}>{children}</MotionCtx.Provider>;
+  // V5 §2.1 — a cadência do Maestro conduz também a respiração tipográfica:
+  // --cadence (s, base 6 × multiplicador) e --breathe-amp (±wght) propagam-se
+  // por herança para .breathe / .glyph-live. display:contents não quebra grids.
+  const motionVars = {
+    display: "contents",
+    "--cadence": `${(6 * state.cadence).toFixed(2)}s`,
+    "--breathe-amp": Math.round(40 * state.agitation),
+  } as CSSProperties;
+
+  return (
+    <MotionCtx.Provider value={state}>
+      <div style={motionVars}>{children}</div>
+    </MotionCtx.Provider>
+  );
 }
 
 /** Estado de movimento global. Fora de um provider devolve repouso. */

@@ -24,6 +24,7 @@ import type { EtfSnapshot } from "@/lib/data/etf";
 import type { MempoolFees } from "@/lib/data/mempool";
 import {
   deltaClass,
+  formatNumber,
   formatPct,
   formatUsd,
   formatUsdMillions,
@@ -349,7 +350,9 @@ export function InstrumentDesk({
                   {mempool.pendingCount != null && (
                     <p className="font-mono text-[0.6rem] text-faint">
                       {ti("labels.mempoolPending", {
-                        n: mempool.pendingCount.toLocaleString("en"),
+                        n: formatNumber(mempool.pendingCount, histLocale, {
+                          decimals: 0,
+                        }),
                         vsize: mempool.pendingVsizeMb?.toFixed(1) ?? "—",
                       })}
                     </p>

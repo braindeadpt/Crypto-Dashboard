@@ -1,4 +1,5 @@
 import type { EvidenceChip, Mover, SentimentSnapshot } from "@/lib/types";
+import { formatNumber } from "@/lib/format";
 
 /**
  * Case & Effect correlation context.
@@ -415,8 +416,8 @@ export function correlateMove(
     lead.confidence < 0.28 ||
     hyps.filter((h) => h.confidence >= 0.28 && h.forPt.length > 0).length === 0;
 
-  const observationPt = `${mover.name} (${mover.symbol}) variou ${fmtPct(mover.change24h)} nas últimas 24h, a ~$${mover.price.toLocaleString("en")}.`;
-  const observationEn = `${mover.name} (${mover.symbol}) moved ${fmtPct(mover.change24h)} in the last 24h, near $${mover.price.toLocaleString("en")}.`;
+  const observationPt = `${mover.name} (${mover.symbol}) variou ${fmtPct(mover.change24h)} nas últimas 24h, a ~$${formatNumber(mover.price, "pt")}.`;
+  const observationEn = `${mover.name} (${mover.symbol}) moved ${fmtPct(mover.change24h)} in the last 24h, near $${formatNumber(mover.price, "en")}.`;
 
   let summaryPt: string;
   let summaryEn: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { deltaClass, formatPct, formatUsd } from "@/lib/format";
+import { deltaClass, formatNumber, formatPct, formatUsd } from "@/lib/format";
 import gsap from "gsap";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -111,9 +111,7 @@ export function ProtocolRing({
   }, [geo, motion.subdued, motion.cadence]);
 
   const fmt = (n: number) =>
-    new Intl.NumberFormat(isPt ? "pt-PT" : "en-US", {
-      maximumFractionDigits: 0,
-    }).format(n);
+    formatNumber(n, isPt ? "pt" : "en", { decimals: 0 });
 
   return (
     <figure className="m-0">

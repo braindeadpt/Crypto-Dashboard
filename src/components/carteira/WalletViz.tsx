@@ -1,7 +1,7 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { formatUsd } from "@/lib/format";
+import { formatNumber, formatUsd } from "@/lib/format";
 import type { WalletView } from "@/lib/data/etherscan";
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
@@ -258,7 +258,7 @@ export function TxTimeline({ view }: { view: WalletView }) {
                 opacity={a.failed ? 0.35 : 0.9}
               >
                 <title>
-                  {`${new Date(a.ts).toLocaleDateString(isPt ? "pt-PT" : "en-US")} · ${a.direction} · ${a.amount.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${a.symbol}${a.failed ? " · falhou" : ""}`}
+                  {`${new Date(a.ts).toLocaleDateString(isPt ? "pt-PT" : "en-US")} · ${a.direction} · ${formatNumber(a.amount, isPt ? "pt" : "en", { decimals: 4 })} ${a.symbol}${a.failed ? " · falhou" : ""}`}
                 </title>
               </circle>
             </g>

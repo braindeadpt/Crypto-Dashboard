@@ -18,18 +18,13 @@ export default async function EstiloPage({
   // Leituras reais do dia — o Maestro em /estilo mostra dados verdadeiros.
   const bundle = await getRegimeBundle().catch(() => null);
 
-  const maestro = (
+  return (
     <MotionProvider
       readings={bundle?.readings ?? null}
       realizedVolPct={bundle?.volRealizedPct ?? null}
     >
-      <MotionChannels />
-    </MotionProvider>
-  );
-
-  return (
-    <StyleGuide
-      maestro={maestro}
+      <StyleGuide
+        maestro={<MotionChannels />}
       title={t("title")}
       subtitle={t("subtitle")}
       labels={{
@@ -75,12 +70,29 @@ export default async function EstiloPage({
           title: t("typeSamples.title"),
           display: t("typeSamples.display"),
           hero: t("typeSamples.hero"),
+          lead: t("typeSamples.lead"),
+          colossal: t("typeSamples.colossal"),
           serif: t("typeSamples.serif"),
+        },
+        rolesExtra: {
+          seam: t("roles.seam"),
+          phosphor: t("roles.phosphor"),
+          stale: t("roles.stale"),
         },
         deltaSample: t("deltaSample"),
         flashHint: t("flashHint"),
         aaNote: t("aaNote"),
+        families: t("families"),
+        familiesHint: t("familiesHint"),
+        glyphsTitle: t("glyphsTitle"),
+        glyphsHint: t("glyphsHint"),
+        instrumentsTitle: t("instrumentsTitle"),
+        instrumentsHint: t("instrumentsHint"),
+        exampleTag: t("exampleTag"),
+        exampleReading: t("exampleReading"),
+        breatheNote: t("breatheNote"),
       }}
-    />
+      />
+    </MotionProvider>
   );
 }

@@ -1,9 +1,4 @@
-import {
-  IBM_Plex_Mono,
-  IBM_Plex_Sans,
-  Newsreader,
-  Sora,
-} from "next/font/google";
+import { Archivo, Martian_Mono, Newsreader } from "next/font/google";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { themeBootstrapScript } from "@/lib/theme";
@@ -11,31 +6,26 @@ import { entryBootstrapScript } from "@/lib/motion";
 import "./globals.css";
 
 /**
- * O Observatório — four families, four jobs (see src/app/design-system.md).
+ * O Observatório — três famílias, três papéis (DESENHO-V5 §2.1).
  * Loaded via next/font (self-hosted at build time; no Google runtime requests).
  *
- * Display is Sora: geometric, wide-aperture, forward-looking.
- * Editorial voice is Newsreader: optical serif for the daily headline and
- * plate titles — the engraved-plate language of the observatory.
+ * Archivo (wght 100–900, wdth 62–125) serve display e UI — a mesma família
+ * com eixos diferentes. Martian Mono é a voz dos dados (wdth 87.5 de base).
+ * Newsreader mantém a voz editorial de /atlas e /aprender.
  */
-const display = Sora({
+const archivo = Archivo({
   subsets: ["latin"],
+  weight: "variable",
+  axes: ["wdth"],
   variable: "--font-display",
   display: "swap",
   adjustFontFallback: true,
 });
 
-const sans = IBM_Plex_Sans({
+const mono = Martian_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-sans",
-  display: "swap",
-  adjustFontFallback: true,
-});
-
-const mono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+  weight: "variable",
+  axes: ["wdth"],
   variable: "--font-mono",
   display: "swap",
   adjustFontFallback: true,
@@ -67,7 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       data-theme="light"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${display.variable} ${sans.variable} ${mono.variable} ${serif.variable}`}
+      className={`${archivo.variable} ${mono.variable} ${serif.variable}`}
     >
       <head>
         <script

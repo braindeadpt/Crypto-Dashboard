@@ -32,7 +32,7 @@
     "title": "Design system",
     "subtitle": "The Observatory: distinct type roles, separated colour jobs, calibrated elevation, and motion only when it means something.",
     "type": "Typography",
-    "typeHint": "Newsreader (editorial serif) · Sora (display/UI) · IBM Plex Sans (body) · IBM Plex Mono (data). Scale 10 / 12 / 14 / 18 / 24 / 40 / 72.",
+    "typeHint": "Archivo (display/UI, wght+wdth axes) · Martian Mono (data, wdth 87.5) · Newsreader (editorial). Scale 11 / 13 / 15 / 18 / 24 / 40 / 96 / 160.",
     "color": "Colour roles",
     "colorHint": "Accent ≠ direction ≠ regime ≠ focus. Direction always with ▲▼.",
     "elevation": "Elevation",
@@ -56,7 +56,10 @@
       "ink": "Primary text",
       "muted": "Secondary text",
       "bg": "Background (paper / graphite)",
-      "surface": "Panel surface"
+      "surface": "Panel surface",
+      "seam": "Grid seam (1 px)",
+      "phosphor": "Live text/dot",
+      "stale": "Stale amber"
     },
     "elev": {
       "flat": "0 · flat",
@@ -72,7 +75,9 @@
       "display": "Editorial moment",
       "hero": "87 432",
       "micro": "Micro — provenance and footers 10",
-      "serif": "The day’s headline, in editorial serif."
+      "serif": "The day’s headline, in editorial serif.",
+      "lead": "Lead / highlight line",
+      "colossal": "87 432"
     },
     "plates": "Plates",
     "platesHint": "Each act is an engraved plate — number, serif title, coordinate and source age.",
@@ -90,7 +95,16 @@
       "subduedOn": "on",
       "subduedOff": "off",
       "fieldNote": "the field reacts to Agitation in real time — today’s data"
-    }
+    },
+    "families": "Families and axes",
+    "familiesHint": "Archivo varies wdth 62–125 (display and UI); Martian Mono varies wdth 75–112.5 (data).",
+    "glyphsTitle": "Glyphs",
+    "glyphsHint": "In-house SVG set, 1.25 stroke — no icon library.",
+    "instrumentsTitle": "The instrument",
+    "instrumentsHint": "The five states always render the same way — data shown here are examples.",
+    "exampleTag": "example",
+    "exampleReading": "Example reading sentence.",
+    "breatheNote": "The letterform breathes with the Maestro cadence (wght ±40, wdth ±4)."
   },
   "market": {
     "title": "Market",
@@ -666,7 +680,10 @@
       "pulseCoord": "record · {days} days",
       "briefCoord": "daily edition · 5 slots",
       "listCoord": "local · no server"
-    }
+    },
+    "stateDown": "unavailable right now",
+    "stateShort": "short sample",
+    "proLabel": "Pro Room"
   },
   "mundo": {
     "eyebrow": "What moved — and what the signals allow us to read",
@@ -987,5 +1004,19 @@
     "masthead": "daily edition · clareza",
     "title": "The Briefing",
     "format": "5 fixed slots · ~5 min · no trade signals"
+  },
+  "glyph": {
+    "calm": "calm",
+    "unsettled": "unsettled",
+    "storm": "storm",
+    "weird": "mixed",
+    "up": "up",
+    "down": "down",
+    "live": "live",
+    "stale": "stale",
+    "na": "unavailable",
+    "source": "source",
+    "sort": "sort",
+    "updated": "updated"
   }
 }

@@ -42,11 +42,39 @@ export function formatUsdMillions(m: number, digits = 1): string {
   return `${sign}${m.toFixed(digits)}M`;
 }
 
-export function formatNumber(value: number, digits = 2): string {
+export type FormatLocale = "pt" | "en";
+
+export type FormatNumberOpts = {
+  decimals?: number;
+  /** k/M/B/T nos dois locales — convenção cripto; só a decimal muda. */
+  compact?: boolean;
+  sign?: boolean;
+  currency?: "USD" | "EUR";
+};
+
+/**
+ * Único formatador de números (DESENHO-V5 §2.1).
+ * PT: milhares com espaço fino U+202F, decimal vírgula. EN: `,`/`.`.
+ * Proibido `toLocaleString`/`Intl.NumberFormat` soltos nos componentes.
+ */
+export function formatNumber(
+  value: number,
+  locale: FormatLocale = "en",
+  opts: FormatNumberOpts = {},
+): string {
   if (!Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("en", {
-    maximumFractionDigits: digits,
+  const intl = locale === "pt" ? "pt-PT" : "en-US";
+  let s = new Intl.NumberFormat(intl, {
+    ...(opts.currency
+      ? { style: "currency" as const, currency: opts.currency }
+      : {}),
+    notation: opts.compact ? "compact" : "standard",
+    maximumFractionDigits: opts.decimals ?? 2,
   }).format(value);
+  // CLDR pode devolver U+00A0 em pt-PT — o contrato é espaço fino U+202F.
+  if (locale === "pt") s = s.replace(/\u00a0|\u2009/g, "\u202f");
+  if (opts.sign && value > 0) s = `+${s}`;
+  return s;
 }
 
 /**

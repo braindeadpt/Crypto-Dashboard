@@ -16,8 +16,8 @@ import {
 import { TxTimeline, WalletDonut } from "@/components/carteira/WalletViz";
 import { DataAge } from "@/components/explain/DataAge";
 import { downloadBlob } from "@/lib/local/store";
-import { cn, formatUsd } from "@/lib/format";
-import { useTranslations } from "next-intl";
+import { cn, formatNumber, formatUsd } from "@/lib/format";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useSyncExternalStore } from "react";
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
@@ -41,6 +41,8 @@ const EXPLORER_BY_CHAIN: Record<WalletChainId, string> = {
  */
 export function CarteiraDesk() {
   const t = useTranslations("carteira");
+  const locale = useLocale();
+  const numLocale = locale === "pt" ? ("pt" as const) : ("en" as const);
   const [input, setInput] = useState("");
   const [chain, setChain] = useState<WalletChainId>(1);
   const [view, setView] = useState<WalletView | null>(null);
@@ -315,9 +317,7 @@ export function CarteiraDesk() {
                   {t("sumSavedTitle", { n: agg.n })}
                 </p>
                 <p className="mt-1 font-mono text-sm text-ink">
-                  {agg.native.toLocaleString(undefined, {
-                    maximumFractionDigits: 6,
-                  })}{" "}
+                  {formatNumber(agg.native, numLocale, { decimals: 6 })}{" "}
                   {agg.symbol}
                   {agg.usd != null && (
                     <span className="ml-2 text-muted">
@@ -382,9 +382,7 @@ export function CarteiraDesk() {
             >
               <p className="text-label text-faint">{v.chainName}</p>
               <p className="mt-1 font-mono text-sm text-ink">
-                {v.nativeBalance.toLocaleString(undefined, {
-                  maximumFractionDigits: 4,
-                })}{" "}
+                {formatNumber(v.nativeBalance, numLocale, { decimals: 4 })}{" "}
                 {v.nativeSymbol}
               </p>
               {v.estValueUsd != null && (
@@ -414,9 +412,7 @@ export function CarteiraDesk() {
               </a>
             </div>
             <p className="mt-2 font-mono text-2xl text-ink">
-              {view.nativeBalance.toLocaleString(undefined, {
-                maximumFractionDigits: 6,
-              })}{" "}
+              {formatNumber(view.nativeBalance, numLocale, { decimals: 6 })}{" "}
               <span className="text-muted">{view.nativeSymbol}</span>
             </p>
             {view.nativeUsd != null && (
@@ -473,9 +469,9 @@ export function CarteiraDesk() {
                     <span className="font-medium text-ink">{tok.symbol}</span>
                     <span className="font-mono text-muted">
                       {tok.balanceEst > 0 && tok.balanceEst < 0.0001
-                        ? "<0,0001"
-                        : tok.balanceEst.toLocaleString(undefined, {
-                            maximumFractionDigits: 4,
+                        ? `<${formatNumber(0.0001, numLocale, { decimals: 4 })}`
+                        : formatNumber(tok.balanceEst, numLocale, {
+                            decimals: 4,
                           })}
                       {tok.usdValue != null && tok.usdValue >= 0.01 && (
                         <span className="ml-2 text-faint">
@@ -547,9 +543,7 @@ export function CarteiraDesk() {
                       </span>
                     </span>
                     <span className="shrink-0 font-mono text-muted">
-                      {a.amount.toLocaleString(undefined, {
-                        maximumFractionDigits: 6,
-                      })}{" "}
+                      {formatNumber(a.amount, numLocale, { decimals: 6 })}{" "}
                       {a.symbol}
                     </span>
                   </li>

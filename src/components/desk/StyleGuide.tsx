@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { cn } from "@/lib/format";
+import { useLocale, useTranslations } from "next-intl";
+import { cn, formatNumber } from "@/lib/format";
+import { Glyph, type GlyphName } from "@/components/brand/Glyph";
+import { Instrumento } from "@/components/instrument/Instrumento";
 
 type Labels = {
   type: string;
@@ -19,12 +22,37 @@ type Labels = {
   plateSample: string;
   plateNote: string;
   roles: Record<string, string>;
+  rolesExtra: Record<"seam" | "phosphor" | "stale", string>;
   elev: Record<string, string>;
   typeSamples: Record<string, string>;
   deltaSample: string;
   flashHint: string;
   aaNote: string;
+  families: string;
+  familiesHint: string;
+  glyphsTitle: string;
+  glyphsHint: string;
+  instrumentsTitle: string;
+  instrumentsHint: string;
+  exampleTag: string;
+  exampleReading: string;
+  breatheNote: string;
 };
+
+const GLYPHS: GlyphName[] = [
+  "calm",
+  "unsettled",
+  "storm",
+  "weird",
+  "up",
+  "down",
+  "live",
+  "stale",
+  "na",
+  "source",
+  "sort",
+  "updated",
+];
 
 const SWATCHES: { token: string; varName: string; role: keyof Labels["roles"] }[] =
   [
@@ -40,6 +68,9 @@ const SWATCHES: { token: string; varName: string; role: keyof Labels["roles"] }[
     { token: "storm", varName: "--storm", role: "storm" },
     { token: "weird", varName: "--weird", role: "weird" },
     { token: "focus", varName: "--focus", role: "focus" },
+    { token: "seam", varName: "--seam", role: "seam" },
+    { token: "phosphor", varName: "--phosphor", role: "phosphor" },
+    { token: "stale", varName: "--stale", role: "stale" },
   ];
 
 export function StyleGuide({
@@ -55,6 +86,9 @@ export function StyleGuide({
   maestro?: ReactNode;
 }) {
   const [flash, setFlash] = useState<"up" | "down" | null>(null);
+  const tg = useTranslations("glyph");
+  const locale = useLocale();
+  const numLocale = locale === "pt" ? ("pt" as const) : ("en" as const);
 
   return (
     <div className="obs-shell section-pad pb-20 pt-8 enter">
@@ -71,24 +105,24 @@ export function StyleGuide({
         <p className="mt-1 text-meta text-muted">{labels.typeHint}</p>
         <div className="mt-6 space-y-6 border border-line bg-surface p-5 shadow-[var(--elev-1)]">
           <TypeRow
-            size="10"
+            size="11"
             className="text-micro text-faint"
             sample={labels.typeSamples.micro}
           />
           <TypeRow
-            size="12"
+            size="13"
             className="text-label text-faint"
             sample={labels.typeSamples.label}
           />
           <TypeRow
-            size="14"
-            className="text-meta text-muted"
-            sample={labels.typeSamples.meta}
+            size="15"
+            className="text-body text-ink"
+            sample={labels.typeSamples.body}
           />
           <TypeRow
             size="18"
-            className="text-body text-ink"
-            sample={labels.typeSamples.body}
+            className="text-lead text-ink"
+            sample={labels.typeSamples.lead}
           />
           <TypeRow
             size="24"
@@ -101,15 +135,124 @@ export function StyleGuide({
             sample={labels.typeSamples.display}
           />
           <TypeRow
-            size="72"
+            size="96"
             className="text-hero text-ink"
             sample={labels.typeSamples.hero}
+          />
+          <TypeRow
+            size="160"
+            className="text-colossal text-ink"
+            sample={labels.typeSamples.colossal}
           />
           <TypeRow
             size="serif"
             className="text-serif-display text-ink"
             sample={labels.typeSamples.serif}
           />
+        </div>
+
+        {/* .breathe — a letra respira com a cadência do Maestro */}
+        <div className="mt-6 border border-line bg-surface p-5 shadow-[var(--elev-1)]">
+          <p className="breathe text-colossal num text-ink">
+            {formatNumber(77417, numLocale, { decimals: 0 })}
+          </p>
+          <p className="mt-2 text-meta text-faint">{labels.breatheNote}</p>
+        </div>
+      </section>
+
+      {/* Families — os dois eixos wdth a variar */}
+      <section className="mt-14">
+        <h2 className="text-title text-ink">{labels.families}</h2>
+        <p className="mt-1 text-meta text-muted">{labels.familiesHint}</p>
+        <div className="mt-6 space-y-6 border border-line bg-surface p-5 shadow-[var(--elev-1)]">
+          <div>
+            <p className="text-label text-faint">Archivo · wdth</p>
+            <div className="mt-2 space-y-1">
+              {[62, 75, 100, 125].map((w) => (
+                <p
+                  key={w}
+                  className="font-display text-display leading-none text-ink"
+                  style={{ fontVariationSettings: `"wdth" ${w}` }}
+                >
+                  <span className="mr-3 font-mono text-meta text-faint">
+                    {w}
+                  </span>
+                  Observatório
+                </p>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-label text-faint">Martian Mono · wdth</p>
+            <div className="mt-2 space-y-1">
+              {[75, 87.5, 100, 112.5].map((w) => (
+                <p
+                  key={w}
+                  className="font-mono text-display leading-none text-ink"
+                  style={{ fontVariationSettings: `"wdth" ${w}` }}
+                >
+                  <span className="mr-3 text-meta text-faint">{w}</span>
+                  {formatNumber(77417.25, numLocale)}
+                </p>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Glyphs — os 12 símbolos com nome */}
+      <section className="mt-14">
+        <h2 className="text-title text-ink">{labels.glyphsTitle}</h2>
+        <p className="mt-1 text-meta text-muted">{labels.glyphsHint}</p>
+        <ul className="mt-6 grid grid-cols-2 gap-px border border-line sm:grid-cols-3 lg:grid-cols-6">
+          {GLYPHS.map((g) => (
+            <li
+              key={g}
+              className="flex flex-col items-center gap-2 bg-surface p-4"
+            >
+              <Glyph
+                name={g}
+                size={16}
+                className={
+                  g === "live"
+                    ? "text-[var(--phosphor)]"
+                    : g === "stale"
+                      ? "text-[var(--stale)]"
+                      : g === "up"
+                        ? "delta-up"
+                        : g === "down"
+                          ? "delta-down"
+                          : "text-ink"
+                }
+              />
+              <span className="text-label text-faint">{tg(g)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Instrumento — os 5 estados, dados de exemplo */}
+      <section className="mt-14">
+        <h2 className="text-title text-ink">{labels.instrumentsTitle}</h2>
+        <p className="mt-1 text-meta text-muted">{labels.instrumentsHint}</p>
+        <div className="sala mt-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+          {(["live", "ok", "stale", "down", "short"] as const).map((s) => (
+            <Instrumento
+              key={s}
+              title={`${labels.exampleTag} · ${s}`}
+              asOf={s === "down" ? null : "2026-09-20T14:32:00Z"}
+              source="coingecko"
+              state={s}
+              reading={
+                s === "down" ? undefined : labels.exampleReading
+              }
+              className="p-4"
+            >
+              <p className="num mt-4 font-mono text-title text-ink">
+                {formatNumber(71934.25, numLocale)}
+              </p>
+            </Instrumento>
+          ))}
         </div>
       </section>
 
@@ -144,7 +287,12 @@ export function StyleGuide({
               />
               <span className="flex min-w-0 flex-col justify-center gap-0.5 p-3">
                 <span className="text-label text-faint">{s.token}</span>
-                <span className="text-meta text-ink">{labels.roles[s.role]}</span>
+                <span className="text-meta text-ink">
+                  {labels.roles[s.role] ??
+                    labels.rolesExtra[
+                      s.role as keyof Labels["rolesExtra"]
+                    ]}
+                </span>
                 <span className="font-mono text-[0.7rem] text-faint">
                   {s.varName}
                 </span>

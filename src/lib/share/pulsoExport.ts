@@ -99,30 +99,30 @@ export async function exportPulsoPng(
   // Text column
   const tx = 540;
   ctx.fillStyle = faint;
-  ctx.font = "500 18px IBM Plex Mono, ui-monospace, monospace";
+  ctx.font = "500 18px 'Martian Mono', ui-monospace, monospace";
   ctx.fillText(payload.date, tx, 120);
 
   ctx.fillStyle = accent;
-  ctx.font = "600 22px IBM Plex Sans, system-ui, sans-serif";
+  ctx.font = "600 22px Archivo, system-ui, sans-serif";
   ctx.fillText(payload.postureLabel.toUpperCase(), tx, 160);
 
   ctx.fillStyle = muted;
-  ctx.font = "400 18px IBM Plex Mono, ui-monospace, monospace";
+  ctx.font = "400 18px 'Martian Mono', ui-monospace, monospace";
   ctx.fillText(`stress ${payload.stress}`, tx, 190);
 
   ctx.fillStyle = ink;
-  ctx.font = "600 36px Fraunces, Georgia, serif";
+  ctx.font = "600 36px Newsreader, Georgia, serif";
   const y = wrapText(ctx, payload.headline, tx, 250, 560, 44, 3);
 
   ctx.fillStyle = muted;
-  ctx.font = "400 20px IBM Plex Sans, system-ui, sans-serif";
+  ctx.font = "400 20px Archivo, system-ui, sans-serif";
   wrapText(ctx, payload.summary, tx, y + 12, 560, 28, 4);
 
   // Brand footer
   ctx.fillStyle = faint;
-  ctx.font = "500 16px IBM Plex Sans, system-ui, sans-serif";
+  ctx.font = "500 16px Archivo, system-ui, sans-serif";
   ctx.fillText(payload.brand, 80, H - 70);
-  ctx.font = "400 14px IBM Plex Mono, ui-monospace, monospace";
+  ctx.font = "400 14px 'Martian Mono', ui-monospace, monospace";
   ctx.fillText("clareza.crypto · observatório", 80, H - 48);
 
   const a = document.createElement("a");
