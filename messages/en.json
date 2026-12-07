@@ -1285,7 +1285,19 @@
     "volSell": "sells",
     "volNet": "net",
     "volSince": "collecting since {time}",
-    "volWaiting": "waiting for first flow"
+    "volWaiting": "waiting for first flow",
+    "hlWaiting": "Connecting to the front…",
+    "hlShorts": "Shorts are getting caught.",
+    "hlShortsButDown": "Shorts liquidated, yet price gives way.",
+    "hlLongs": "Longs are getting caught.",
+    "hlLongsButUp": "Longs liquidated, despite the rise.",
+    "hlBoth": "Pain on both sides.",
+    "hlSub": "{main} of {mainSide} liquidated in 24h, against {other} of {otherSide}.",
+    "hlSubBoth": "{total} liquidated in 24h: {longs} of longs and {shorts} of shorts.",
+    "hlMoveUp": "Consistent with the day's {pct}% rise.",
+    "hlMoveDown": "Consistent with the day's {pct}% drop.",
+    "hlRiskShorts": "An estimated {risk} of shorts sits within 2% above price.",
+    "hlRiskLongs": "An estimated {risk} of longs sits within 2% below price."
   },
   "wire": {
     "title": "News & Tweets",

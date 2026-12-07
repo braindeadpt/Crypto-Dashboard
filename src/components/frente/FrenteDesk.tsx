@@ -204,12 +204,12 @@ export function FrenteDesk({
     prevHeroRef.current = livePrice;
     if (prev == null || prev === livePrice) return;
     const at = performance.now();
-    if (at - heroFlashAtRef.current < 1000) return;
+    if (at - heroFlashAtRef.current < 1500) return;
     heroFlashAtRef.current = at;
     const dir = livePrice > prev ? "up" : "down";
     const raf = requestAnimationFrame(() => setHeroFlash(dir));
     if (heroFlashTimerRef.current) clearTimeout(heroFlashTimerRef.current);
-    heroFlashTimerRef.current = setTimeout(() => setHeroFlash(null), 450);
+    heroFlashTimerRef.current = setTimeout(() => setHeroFlash(null), 220);
     return () => cancelAnimationFrame(raf);
   }, [livePrice]);
   useEffect(
@@ -251,24 +251,66 @@ export function FrenteDesk({
     [battle.liquidations],
   );
 
-  // Frase síntese em PT-PT simples para o topo do palco
+  // Manchete do dia: veredicto curto + frase de suporte, sempre a partir de dados reais
+  // (liquidações 24h, variação do dia, alavancagem estimada a ±2 %). Correlação, nunca causa.
   const longs24 = battle.casualties?.L24 ?? null;
   const shorts24 = battle.casualties?.S24 ?? null;
-  const summaryLine = useMemo(() => {
-    if (longs24 == null || shorts24 == null) return t("battleSentenceFallback");
-    const longDom = longs24 > shorts24 * 1.12;
-    const shortDom = shorts24 > longs24 * 1.12;
-    const wiped = formatNumber(longDom ? longs24 : shortDom ? shorts24 : longs24 + shorts24, fl, {
-      compact: true,
-      currency: "USD",
-      decimals: 1,
-    });
-    if (longDom) return `Longs sob pressão — ${wiped} liquidados nas últimas 24h.`;
-    if (shortDom) return `Shorts sob pressão — ${wiped} liquidados nas últimas 24h.`;
-    return `Volatilidade nos dois lados — ${wiped} liquidados em 24h.`;
-  }, [longs24, shorts24, fl, t]);
-
   const chg = seed.change24h;
+  const headline = useMemo(() => {
+    if (longs24 == null || shorts24 == null) {
+      return { head: t("hlWaiting"), sub: t("battleSentenceFallback"), tone: "" };
+    }
+    const usd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
+    const kind = shorts24 > longs24 * 1.25 ? "shorts" : longs24 > shorts24 * 1.25 ? "longs" : "both";
+    const up = chg != null && chg >= 0;
+    const down = chg != null && chg < 0;
+    const head =
+      kind === "shorts"
+        ? down
+          ? t("hlShortsButDown")
+          : t("hlShorts")
+        : kind === "longs"
+          ? up
+            ? t("hlLongsButUp")
+            : t("hlLongs")
+          : t("hlBoth");
+    const tone =
+      kind === "shorts" && !down ? "is-up" : kind === "longs" && !up ? "is-down" : "";
+    const parts: string[] = [
+      kind === "both"
+        ? t("hlSubBoth", { total: usd(longs24 + shorts24), longs: usd(longs24), shorts: usd(shorts24) })
+        : t("hlSub", {
+            main: usd(kind === "shorts" ? shorts24 : longs24),
+            mainSide: kind === "shorts" ? "shorts" : "longs",
+            other: usd(kind === "shorts" ? longs24 : shorts24),
+            otherSide: kind === "shorts" ? "longs" : "shorts",
+          }),
+    ];
+    if (chg != null) {
+      parts.push(
+        t(chg >= 0 ? "hlMoveUp" : "hlMoveDown", { pct: formatNumber(Math.abs(chg), fl, { decimals: 1 }) }),
+      );
+    }
+    // alavancagem estimada que ainda está a menos de 2 % do preço, do lado do caminho actual
+    const levels = battle.heat?.levels ?? [];
+    if (livePrice && levels.length) {
+      let above = 0;
+      let below = 0;
+      for (const lv of levels) {
+        if (lv.swept || !(lv.usd > 0)) continue;
+        const d = (lv.p - livePrice) / livePrice;
+        if (d > 0 && d <= 0.02) above += lv.usd;
+        else if (d < 0 && d >= -0.02) below += lv.usd;
+      }
+      const side = kind === "shorts" ? "shorts" : kind === "longs" ? "longs" : above >= below ? "shorts" : "longs";
+      const risk = side === "shorts" ? above : below;
+      if (risk > 0) {
+        parts.push(t(side === "shorts" ? "hlRiskShorts" : "hlRiskLongs", { risk: usd(risk) }));
+      }
+    }
+    return { head, sub: parts.join(" "), tone };
+  }, [longs24, shorts24, chg, battle.heat, livePrice, fl, t]);
+
   const fng = context.fearGreedValue;
   const fngWord = (() => {
     const k = (context.fearGreedClassification ?? "").toLowerCase().replace(/\s+/g, "");
@@ -369,9 +411,10 @@ export function FrenteDesk({
                   {coin} · {priceSrc}
                 </p>
               )}
-              <p className="cl-stage-summary" data-testid="battle-narrative">
-                {summaryLine}
-              </p>
+              <div data-testid="battle-narrative">
+                <h2 className={`cl-headline ${headline.tone}`}>{headline.head}</h2>
+                <p className="cl-stage-summary">{headline.sub}</p>
+              </div>
             </div>
 
             <div className="cl-stage-controls">

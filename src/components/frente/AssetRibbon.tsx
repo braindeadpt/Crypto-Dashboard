@@ -74,7 +74,7 @@ export function AssetRibbon({
       const cur = c === activeCoin ? (activeLivePrice ?? livePrices[c]) : livePrices[c];
       const prev = prevRef.current[c];
       if (cur != null) {
-        if (prev != null && cur !== prev && at - (lastFlashRef.current[c] ?? 0) >= 1000) {
+        if (prev != null && cur !== prev && at - (lastFlashRef.current[c] ?? 0) >= 1500) {
           changed[c] = cur > prev ? "up" : "down";
           lastFlashRef.current[c] = at;
           hasChange = true;
@@ -93,7 +93,7 @@ export function AssetRibbon({
           delete next[k];
           return next;
         });
-      }, 450);
+      }, 220);
     }
     return () => cancelAnimationFrame(raf);
   }, [activeCoin, activeLivePrice, livePrices]);

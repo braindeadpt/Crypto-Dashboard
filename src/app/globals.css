@@ -1817,9 +1817,10 @@ header.cl-site-header {
   transition: color 260ms ease;
 }
 .cl-hero-price,
-.cl-asset-px { transition: color 450ms cubic-bezier(0.16, 1, 0.3, 1); }
-.is-tick-up { color: var(--wz-up) !important; }
-.is-tick-down { color: var(--wz-down) !important; }
+.cl-asset-px { transition: color 600ms cubic-bezier(0.16, 1, 0.3, 1); }
+/* o realce entra de imediato e só a saída é animada: um piscar, não uma cor permanente */
+.is-tick-up { color: var(--wz-up) !important; transition: none !important; }
+.is-tick-down { color: var(--wz-down) !important; transition: none !important; }
 
 /* Painel "Como ler" em PT-PT simples */
 .cl-guide-panel {
@@ -1898,10 +1899,23 @@ header.cl-site-header {
 }
 .cl-chg-pill.is-up { background: rgba(16, 217, 142, 0.12); color: var(--wz-up); }
 .cl-chg-pill.is-down { background: rgba(244, 63, 94, 0.12); color: var(--wz-down); }
+.cl-headline {
+  margin: 6px 0 2px;
+  font-family: var(--font-display, "Sora", sans-serif);
+  font-size: clamp(1.2rem, 0.85rem + 1.05vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--wz-ink);
+  text-wrap: balance;
+}
+.cl-headline.is-up { color: var(--wz-up); }
+.cl-headline.is-down { color: var(--wz-down); }
 .cl-stage-summary {
   margin: 0;
+  max-width: 72ch;
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   color: var(--wz-muted);
   line-height: 1.4;
 }
