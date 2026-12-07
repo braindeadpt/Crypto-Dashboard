@@ -5,19 +5,19 @@
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "chain-ecosystem/SKILL.md",
-      "computedHash": "a2eb66136a8fa7e6f80700a1bf24a6a8009b697953ae3caa5cdb7c3b3a374c37"
+      "computedHash": "e0603c845e5da9890d6d9efce65edf864fe632bbbe476d85bda697aa48cc59ed"
     },
     "coingecko": {
       "source": "coingecko/skills",
       "sourceType": "github",
       "skillPath": "SKILL.md",
-      "computedHash": "c8f4331c04981d33368513e317a524899aaf48bfa4b7a051941a95400cf4d113"
+      "computedHash": "3a3e518d69bab924af08efdd2bd7639176192abb41ee95906b32e582218bb11b"
     },
     "defi-data": {
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "defi-data/SKILL.md",
-      "computedHash": "63e26e449d32b6d646a900a3226c8e474a064676be60df412fc253f2b761a89d"
+      "computedHash": "3dabec32c9dab03e3e2c1fbb650056c52207e86e949710a98e957248e0cee10e"
     },
     "defi-market-overview": {
       "source": "DefiLlama/defillama-skills",
@@ -29,7 +29,7 @@
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "defillama-setup/SKILL.md",
-      "computedHash": "7b7c66933b43fe5c66454841173aae7e5b9991062374ecf3bf00d523d9cc1d37"
+      "computedHash": "e8e4b7a8adb317ef28e6f7398c8bea00351ddc91586543f9b5d827fba52e15e7"
     },
     "etherscan": {
       "source": "etherscan/skills",
@@ -47,7 +47,7 @@
       "source": "etherscan/skills",
       "sourceType": "github",
       "skillPath": "skills/etherscan-flow/SKILL.md",
-      "computedHash": "0e88799af2527127132e644811466133f75262011a057d246351e1ac74eacf04"
+      "computedHash": "e760ba889d678e34cfd2a5c8ac03881837df19f94d29719f39c59d542d120c52"
     },
     "etherscan-transaction-debugger": {
       "source": "etherscan/skills",
@@ -59,7 +59,7 @@
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "flows-and-events/SKILL.md",
-      "computedHash": "b0a03505153b55fe00437655665e42dd4618e485d5b4d85ab70d690406bfec5f"
+      "computedHash": "45008cf2743678c4de3f5528a74d232705281ae240c424549a313f011a4e3eac"
     },
     "frontend-design": {
       "source": "anthropics/skills",
@@ -71,13 +71,13 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/frontend-ui-engineering/SKILL.md",
-      "computedHash": "cb4e981ecb5f701b451fc4e937a38049b49fd4523f213e06cffbd00b007060dc"
+      "computedHash": "aa6c5b360c64c0de98a9e6963cab65c36ded8253fec2cee7b808f1a0677220ed"
     },
     "institutional-crypto": {
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "institutional-crypto/SKILL.md",
-      "computedHash": "5e1dc4b534b91bbda82fe43f7cad1ac96133b4090abff9a943c9fa49b4bfb5c0"
+      "computedHash": "e3f431673a5d7c43c57672df71a7fcfdf6f290befc40ea55cacd414b20c94a76"
     },
     "market-analysis": {
       "source": "DefiLlama/defillama-skills",
@@ -89,31 +89,31 @@
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "protocol-deep-dive/SKILL.md",
-      "computedHash": "2b1e6dc3cf1b717cf60eb59407670511368599381f35f6992a1b892849656db0"
+      "computedHash": "0fc8c600f1d309407f9cd77d5296e6f4db6437e4e33b6f2f1397fe0eb27ef01d"
     },
     "risk-assessment": {
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "risk-assessment/SKILL.md",
-      "computedHash": "6b7205c0bbd4c35e288715150af3b5a837f6b925e4782a40c9a44c62781748e3"
+      "computedHash": "4f05d386093c8de42b79f106c7244e0c8f29b331d66d263829b41e74eb2d5eaa"
     },
     "token-research": {
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "token-research/SKILL.md",
-      "computedHash": "6ccf299ddd28b543a8538aa057b8b96c694ed715fb8213ccc3c6b369197fe37e"
+      "computedHash": "0fe7c4ece00acd4ad1f3549de51dc2b6555744d64f057b364d343f2572f7a8d6"
     },
     "web-design-guidelines": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "d8e7d3afe37dcc8a97b99ffb5afdb4d0919ae0092ea8b68f44eb201f035e33ac"
+      "computedHash": "c0a42a031832ef356aa550855ab608eb36f919d0e6460bbca6958f516b022424"
     },
     "yield-strategies": {
       "source": "DefiLlama/defillama-skills",
       "sourceType": "github",
       "skillPath": "yield-strategies/SKILL.md",
-      "computedHash": "28c4b6da86f0ffde14e3453a64ab562175b353a5580174ad51decbf3ecd0d4f7"
+      "computedHash": "1b45dafdedf8622549dd5fc819c14d6a230f9aff112c94523c6b7bce23eec900"
     }
   }
 }

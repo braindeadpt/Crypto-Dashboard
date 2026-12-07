@@ -9,6 +9,11 @@ import {
   REGIME_SIGNALS,
   REGIME_WEIRD_RULES,
 } from "@/lib/regime/engine";
+import {
+  HALF_LIFE_H,
+  LEVERAGE_DIST,
+  MMR,
+} from "@/lib/frente/liquidationModel";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { SOURCES } from "@/lib/data/sources";
 
@@ -242,6 +247,59 @@ export default async function MetodologiaPage({
           </section>
         );
       })}
+
+      {/* Calor de liquidações — o modelo executado em /frente, publicado
+          com os MESMOS objectos que o código corre (regra nº1: estimativa
+          rotulada, nunca apresentada como medição). */}
+      <section id="calor" className="mt-14 max-w-3xl scroll-mt-28">
+        <h2 className="text-title text-ink">{t("heatTitle")}</h2>
+        <p className="mt-3 text-body text-muted">{t("heatIntro")}</p>
+        <ol className="mt-4 list-decimal space-y-2 pl-5 text-body text-muted">
+          {(["heatStepBirth", "heatStepSide", "heatStepLev", "heatStepDeath"] as const).map((k) => (
+            <li key={k}>{t(k)}</li>
+          ))}
+        </ol>
+
+        <h3 className="mt-6 text-label text-faint">{t("heatLevTableTitle")}</h3>
+        <table className="mt-2 w-full border border-line text-meta">
+          <thead>
+            <tr className="border-b border-line text-left text-label text-faint">
+              <th className="px-3 py-2 font-normal">{t("heatLevCol")}</th>
+              <th className="px-3 py-2 font-normal">{t("heatWeightCol")}</th>
+              <th className="px-3 py-2 font-normal">{t("heatDistCol")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Object.entries(LEVERAGE_DIST).map(([lev, weight]) => (
+              <tr key={lev} className="border-b border-line/60 last:border-0">
+                <td className="px-3 py-1.5 font-mono tabular-nums text-ink">{lev}</td>
+                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                  {(weight * 100).toFixed(0)}%
+                </td>
+                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                  ±{((1 / parseInt(lev, 10) - MMR) * 100).toFixed(1)}%
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <dl className="mt-4 grid grid-cols-1 gap-2 text-meta sm:grid-cols-2">
+          <div className="border border-line px-3 py-2">
+            <dt className="text-label text-faint">{t("heatMmrLabel")}</dt>
+            <dd className="num text-ink">{(MMR * 100).toFixed(1)}%</dd>
+          </div>
+          <div className="border border-line px-3 py-2">
+            <dt className="text-label text-faint">{t("heatHalfLifeLabel")}</dt>
+            <dd className="num text-ink">{HALF_LIFE_H}h</dd>
+          </div>
+        </dl>
+
+        <p className="mt-4 border-l-2 border-[var(--warn)]/50 pl-3 text-body text-muted">
+          {t("heatCaveats")}
+        </p>
+        <p className="mt-2 text-body text-muted">{t("heatHypeNote")}</p>
+      </section>
 
       {/* Fontes — a tabela é o registo executado (src/lib/data/sources.ts) */}
       <section id="fontes" className="mt-14 scroll-mt-28">

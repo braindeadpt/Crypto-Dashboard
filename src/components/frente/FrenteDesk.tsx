@@ -1,0 +1,650 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { MotionProvider } from "@/lib/motion/useMotion";
+import { formatNumber, type FormatLocale } from "@/lib/format";
+import type { ReadingSet } from "@/lib/reading";
+import type { FrenteCoin } from "@/lib/frente/coins";
+import { FRENTE_COIN_CONFIG } from "@/lib/frente/coins";
+import type { FrenteContextSeed, FrentePerpSeed } from "@/lib/frente/seeds";
+import type { FlowBucket } from "@/lib/frente/orderflowAgg";
+import type { FrenteCandle } from "@/lib/frente/candles";
+import type { HeatmapData } from "@/lib/frente/heatmapTypes";
+import type { WireFeed } from "@/lib/data/wire";
+import { useLiquidateBattle } from "@/lib/hooks/useLiquidateBattle";
+import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { useFrentePrices } from "@/lib/hooks/useFrentePrices";
+import { useHyperliquidLive } from "@/lib/hooks/useHyperliquidLive";
+import { useBoardRefresh } from "@/lib/hooks/useBoardRefresh";
+import { AssetRibbon } from "./AssetRibbon";
+import { FrontlineChart } from "./FrontlineChart";
+import { LiquidationTape, type TapeEvent } from "./LiquidationTape";
+import { LiveWirePanel } from "./LiveWirePanel";
+import { OrderFlowStage } from "./OrderFlowStage";
+import { IntelStage } from "./IntelStage";
+import { WhaleOptionsStage } from "./WhaleOptionsStage";
+
+type StageMode = "topology" | "flow" | "intel" | "whales";
+type RailMode = "split" | "wire" | "liqs";
+
+/**
+ * CLAREZA — Frontpage (/) original assimétrica (72% Palco Principal / 28% Feed em Directo).
+ * - Topo: Fita dos 5 activos vivos em simultâneo (BTC, ETH, HYPE, SOL, XMR)
+ * - Palco Principal: Preço-herói em Sora + leitura em PT-PT + 3 vistas originais
+ *   (Topologia de Liquidez · Fluxo & Pressão · Pulso Mercado) + Barra de Vitais
+ * - Coluna Direita: Feed versátil (Dividido Notícias+Liquidações · Só Notícias · Só Liquidações)
+ */
+export function FrenteDesk({
+  initialCoin,
+  seeds,
+  context,
+  initialOrderflow,
+  initialCandles,
+  initialHeatmap,
+  initialWire,
+  readings,
+  volRealizedPct,
+  updatedAt,
+}: {
+  initialCoin: FrenteCoin;
+  seeds: Record<FrenteCoin, FrentePerpSeed>;
+  context: FrenteContextSeed;
+  initialOrderflow: { buckets: FlowBucket[]; coverage: "binance" | "none" };
+  initialCandles: FrenteCandle[];
+  initialHeatmap: HeatmapData | null;
+  initialWire: WireFeed | null;
+  readings: ReadingSet | null;
+  volRealizedPct: number | null;
+  updatedAt: string | null;
+}) {
+  const t = useTranslations("frente");
+  const locale = useLocale();
+  const fl: FormatLocale = locale === "pt" ? "pt" : "en";
+  const [coin, setCoin] = useState<FrenteCoin>(initialCoin);
+  const [stageMode, setStageMode] = useState<StageMode>("topology");
+  const [railMode, setRailMode] = useState<RailMode>("split");
+  const [calmMode, setCalmMode] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [heroFlash, setHeroFlash] = useState<"up" | "down" | null>(null);
+  const prevHeroRef = useRef<number | null>(null);
+
+  void initialOrderflow;
+  void updatedAt;
+
+  const [candlesByCoin, setCandlesByCoin] = useState<
+    Partial<Record<FrenteCoin, FrenteCandle[]>>
+  >(() => ({ [initialCoin]: initialCandles }));
+  const [heatmapByCoin, setHeatmapByCoin] = useState<
+    Partial<Record<FrenteCoin, HeatmapData | null>>
+  >(() => ({ [initialCoin]: initialHeatmap }));
+
+  const requestedRef = useRef<Set<FrenteCoin>>(new Set([initialCoin]));
+
+  const loadCoin = useCallback((c: FrenteCoin) => {
+    if (requestedRef.current.has(c)) return;
+    requestedRef.current.add(c);
+
+    fetch(`/api/frente/candles?coin=${c}&interval=5m&limit=288`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then((d) => {
+        setCandlesByCoin((prev) => ({ ...prev, [c]: d.bars ?? [] }));
+      })
+      .catch(() => undefined);
+
+    fetch(`/api/frente/lqheat?coin=${c}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then((d) => {
+        if (d.heatmap) {
+          setHeatmapByCoin((prev) => ({ ...prev, [c]: d.heatmap }));
+          return;
+        }
+        throw new Error("no lq heat");
+      })
+      .catch(() => {
+        fetch(`/api/frente/heatmap?coin=${c}`)
+          .then((r2) => (r2.ok ? r2.json() : Promise.reject(new Error(`${r2.status}`))))
+          .then((d2) => {
+            setHeatmapByCoin((prev) => ({ ...prev, [c]: d2.heatmap ?? null }));
+          })
+          .catch(() => undefined);
+      });
+  }, []);
+
+  const onCoinChange = useCallback(
+    (c: FrenteCoin) => {
+      setCoin(c);
+      loadCoin(c);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("moeda", c);
+        window.history.replaceState(null, "", url.toString());
+      }
+    },
+    [loadCoin],
+  );
+
+  const seedPrices = useMemo(() => {
+    const out: Partial<Record<FrenteCoin, { price: number; fundingRate: number | null }>> = {};
+    for (const c of Object.keys(seeds) as FrenteCoin[]) {
+      if (seeds[c].price != null && FRENTE_COIN_CONFIG[c].venue === "binance") {
+        out[c] = { price: seeds[c].price!, fundingRate: null };
+      }
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const prices = useFrentePrices(seedPrices);
+
+  const hypeSeed = seeds.HYPE;
+  const hlSeed = useMemo(
+    () =>
+      hypeSeed?.price != null
+        ? {
+            price: hypeSeed.price,
+            fundingRate: 0,
+            fundingAnnualized: hypeSeed.fundingAnnualized ?? 0,
+            openInterestUnits: 0,
+            openInterestUsd: hypeSeed.openInterestUsd ?? 0,
+            oraclePrice: hypeSeed.price,
+            prevDayPrice: 0,
+            dayNotionalVolume: hypeSeed.volume24hUsd ?? 0,
+            lastUpdate: 0,
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const hl = useHyperliquidLive("HYPE", hlSeed);
+  const battle = useLiquidateBattle(coin);
+
+  useBoardRefresh({ intervalMs: 60_000 });
+
+  useEffect(() => {
+    if (!LQFUN_COINS.includes(coin)) return;
+    const id = setInterval(() => {
+      fetch(`/api/frente/lqheat?coin=${coin}`)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+        .then((d) => {
+          if (d.heatmap) setHeatmapByCoin((prev) => ({ ...prev, [coin]: d.heatmap }));
+        })
+        .catch(() => undefined);
+    }, 5 * 60_000);
+    return () => clearInterval(id);
+  }, [coin]);
+
+  const cfg = FRENTE_COIN_CONFIG[coin];
+  const seed = seeds[coin];
+  const candles = candlesByCoin[coin] ?? [];
+  const heatmap = heatmapByCoin[coin] ?? null;
+
+  const livePriceMap = useMemo<Partial<Record<FrenteCoin, number>>>(() => {
+    const m: Partial<Record<FrenteCoin, number>> = {};
+    for (const c of Object.keys(seeds) as FrenteCoin[]) {
+      if (c === "HYPE" && hl.ctx?.price) m[c] = hl.ctx.price;
+      else if (prices.ticks[c]?.price) m[c] = prices.ticks[c]!.price;
+    }
+    return m;
+  }, [hl.ctx, prices.ticks, seeds]);
+
+  const venueLivePrice =
+    cfg.venue === "hyperliquid"
+      ? (hl.ctx?.price ?? seed.price)
+      : (prices.ticks[coin]?.price ?? seed.price);
+  const livePrice = battle.price ?? venueLivePrice;
+
+  useEffect(() => {
+    if (livePrice == null) return;
+    const prev = prevHeroRef.current;
+    prevHeroRef.current = livePrice;
+    if (prev == null || prev === livePrice) return;
+    const dir = livePrice > prev ? "up" : "down";
+    const raf = requestAnimationFrame(() => setHeroFlash(dir));
+    const tId = setTimeout(() => setHeroFlash(null), 360);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(tId);
+    };
+  }, [livePrice]);
+
+  const rawTroopsFunding = battle.troops?.funding;
+  const liveFunding =
+    rawTroopsFunding != null
+      ? Math.abs(rawTroopsFunding) < 0.05
+        ? rawTroopsFunding * 1095 * 100
+        : rawTroopsFunding
+      : cfg.venue === "hyperliquid"
+        ? (hl.ctx?.fundingAnnualized ?? seed.fundingAnnualized)
+        : prices.ticks[coin]?.fundingRate != null
+          ? prices.ticks[coin]!.fundingRate! * 3 * 365 * 100
+          : seed.fundingAnnualized;
+
+  const liveOi =
+    battle.troops?.oiAll ??
+    battle.troops?.oi ??
+    (cfg.venue === "hyperliquid" ? (hl.ctx?.openInterestUsd ?? seed.openInterestUsd) : seed.openInterestUsd);
+
+  const tapeEvents = useMemo<TapeEvent[]>(
+    () =>
+      battle.liquidations.map((e) => ({
+        id: e.id,
+        ts: e.ts,
+        side: e.side,
+        price: e.p,
+        usd: e.usd,
+        venue: e.venue,
+        symbol: e.sym,
+        est: e.est,
+      })),
+    [battle.liquidations],
+  );
+
+  // Frase síntese em PT-PT simples para o topo do palco
+  const longs24 = battle.casualties?.L24 ?? null;
+  const shorts24 = battle.casualties?.S24 ?? null;
+  const summaryLine = useMemo(() => {
+    if (longs24 == null || shorts24 == null) return t("battleSentenceFallback");
+    const longDom = longs24 > shorts24 * 1.12;
+    const shortDom = shorts24 > longs24 * 1.12;
+    const wiped = formatNumber(longDom ? longs24 : shortDom ? shorts24 : longs24 + shorts24, fl, {
+      compact: true,
+      currency: "USD",
+      decimals: 1,
+    });
+    if (longDom) return `Longs sob pressão — ${wiped} liquidados nas últimas 24h.`;
+    if (shortDom) return `Shorts sob pressão — ${wiped} liquidados nas últimas 24h.`;
+    return `Volatilidade nos dois lados — ${wiped} liquidados em 24h.`;
+  }, [longs24, shorts24, fl, t]);
+
+  const chg = seed.change24h;
+  const fng = context.fearGreedValue;
+  const fngWord = (() => {
+    const k = (context.fearGreedClassification ?? "").toLowerCase().replace(/\s+/g, "");
+    if (k === "extremefear") return t("fngExtremeFear");
+    if (k === "fear") return t("fngFear");
+    if (k === "neutral") return t("fngNeutral");
+    if (k === "greed") return t("fngGreed");
+    if (k === "extremegreed") return t("fngExtremeGreed");
+    return "—";
+  })();
+
+  // Regra nº1: cada número diz de onde vem e de quando. Horas no fuso de quem lê
+  // (por isso suppressHydrationWarning nos spans: o servidor não sabe o fuso).
+  const tz = locale === "pt" ? "pt-PT" : "en-GB";
+  const toMs = (v: number | null | undefined) => (v == null ? null : v < 1e12 ? v * 1000 : v);
+  const fmtTime = (v: number | null | undefined) => {
+    const ms = toMs(v);
+    return ms ? new Date(ms).toLocaleTimeString(tz, { hour: "2-digit", minute: "2-digit" }) : "—";
+  };
+  const fmtIso = (iso: string | null) => (iso ? fmtTime(Date.parse(iso)) : "—");
+  const fmtDay = (d: string | null) => {
+    if (!d) return "—";
+    const p = Date.parse(d);
+    return Number.isNaN(p) ? d : new Date(p).toLocaleDateString(tz, { day: "2-digit", month: "2-digit" });
+  };
+  const venueName = cfg.venue === "hyperliquid" ? "Hyperliquid" : "Binance";
+  const liveAt = battle.lastMessageAt;
+  const srcLq = t("srcLiquidate");
+  const venueTickLive = cfg.venue === "hyperliquid" ? hl.ctx?.price != null : prices.ticks[coin]?.price != null;
+  const priceSrc =
+    battle.price != null
+      ? t("vitalWhen", { src: srcLq, time: fmtTime(liveAt) })
+      : venueTickLive
+        ? t("vitalLive", { src: venueName })
+        : livePrice != null
+          ? t("vitalWhenLoad", { src: venueName })
+          : null;
+  const liqWhen = battle.casualties
+    ? t("vitalWhen", { src: srcLq, time: fmtTime(battle.casualties.countedAt ?? liveAt) })
+    : battle.connection === "unsupported"
+      ? t("vitalNoData")
+      : t("vitalConnecting");
+  const oiScope =
+    battle.troops?.oiAll != null
+      ? battle.troops.oiAllVenues
+        ? t("vitalOiAll", { n: battle.troops.oiAllVenues })
+        : t("vitalOiAgg")
+      : battle.troops?.oi != null
+        ? t("vitalOiSingle")
+        : t("vitalOiOne", { venue: venueName });
+  const oiWhen = battle.troops
+    ? t("vitalWhen", { src: srcLq, time: fmtTime(liveAt) })
+    : liveOi != null
+      ? t("vitalWhenLoad", { src: venueName })
+      : t("vitalNoData");
+  const etfM = context.etfNetFlowUsdM;
+
+  return (
+    <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
+      <div className="cl-shell" data-testid="frente-board">
+        {/* Faixa superior — 5 activos vivos em simultâneo */}
+        <div className="cl-area-ribbon">
+          <AssetRibbon
+            activeCoin={coin}
+            onSelect={onCoinChange}
+            seeds={seeds}
+            livePrices={livePriceMap}
+            activeLivePrice={livePrice}
+          />
+        </div>
+
+        {/* Coluna Principal (~72%) — Palco Cinematográfico */}
+        <main className="cl-area-stage">
+          {/* Cabeçalho do activo + 3 vistas originais CLAREZA */}
+          <header className="cl-stage-head">
+            <div className="cl-stage-identity">
+              <div className="cl-stage-price-row">
+                <h1
+                  className={`cl-hero-price${heroFlash === "up" ? " is-tick-up" : heroFlash === "down" ? " is-tick-down" : ""}`}
+                  data-testid="warzone-price"
+                >
+                  {livePrice != null
+                    ? formatNumber(livePrice, fl, {
+                        decimals: livePrice >= 1000 ? 1 : livePrice >= 10 ? 2 : 3,
+                        currency: "USD",
+                      })
+                    : "—"}
+                </h1>
+                {chg != null && (
+                  <span className={`cl-chg-pill ${chg >= 0 ? "is-up" : "is-down"}`}>
+                    {chg >= 0 ? "▲ +" : "▼ "}
+                    {formatNumber(Math.abs(chg), fl, { decimals: 2 })}%
+                  </span>
+                )}
+              </div>
+              {priceSrc && (
+                <p className="cl-hero-src" suppressHydrationWarning>
+                  {coin} · {priceSrc}
+                </p>
+              )}
+              <p className="cl-stage-summary" data-testid="battle-narrative">
+                {summaryLine}
+              </p>
+            </div>
+
+            <div className="cl-stage-controls">
+              <div className="cl-mode-seg" role="tablist" aria-label="Vistas do mercado">
+                {(
+                  [
+                    ["topology", "Topologia"],
+                    ["flow", "Fluxo & Pressão"],
+                    ["intel", "Pulso Mercado"],
+                    ["whales", "Baleias & Opções"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={stageMode === k}
+                    onClick={() => setStageMode(k)}
+                    className={stageMode === k ? "is-active" : ""}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-expanded={guideOpen}
+                onClick={() => setGuideOpen((v) => !v)}
+                className={`cl-calm-btn${guideOpen ? " is-active" : ""}`}
+              >
+                Como ler
+              </button>
+              <button
+                type="button"
+                aria-pressed={calmMode}
+                onClick={() => setCalmMode((v) => !v)}
+                className={`cl-calm-btn${calmMode ? " is-active" : ""}`}
+                title={t("calmModeHint")}
+              >
+                {calmMode ? t("calmModeOn") : t("calmModeOff")}
+              </button>
+            </div>
+          </header>
+
+          {guideOpen && (
+            <div className="cl-guide-panel" role="region" aria-label="Guia rápido de leitura">
+              <div className="cl-guide-head">
+                <strong>Como ler este painel em 20 segundos</strong>
+                <button type="button" onClick={() => setGuideOpen(false)} aria-label="Fechar guia">
+                  ✕
+                </button>
+              </div>
+              <div className="cl-guide-grid">
+                <div>
+                  <b>Bandas quentes (Calor)</b>
+                  <p>Mostram onde estão acumuladas posições alavancadas. Quando o preço lá chega, liquidações forçadas aceleram o movimento.</p>
+                </div>
+                <div>
+                  <b>Muralhas de livro</b>
+                  <p>Ordens grandes de compra (abaixo) ou venda (acima) que funcionam como travão ou íman temporário de preço.</p>
+                </div>
+                <div>
+                  <b>Cabo-de-Guerra (Fluxo)</b>
+                  <p>Compara quem está a agredir o mercado agora (compradores em verde vs vendedores em vermelho) em cada exchange.</p>
+                </div>
+                <div>
+                  <b>Open Interest &amp; Funding</b>
+                  <p>OI mede o total de contratos abertos; Funding positivo significa que os longs pagam aos shorts (mercado mais inclinado para alta).</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Palco visual espaçoso */}
+          <div className="cl-stage-body">
+            {stageMode === "topology" && (
+              <div className="cl-canvas-card">
+                {livePrice != null ? (
+                  <FrontlineChart
+                    coin={coin}
+                    battle={battle}
+                    candles={candles}
+                    heatmap={heatmap}
+                    livePrice={livePrice}
+                    calmMode={calmMode}
+                    liquidations={tapeEvents.map((e) => ({
+                      id: e.id,
+                      ts: e.ts,
+                      p: e.price,
+                      usd: e.usd,
+                      side: e.side,
+                      venue: e.venue,
+                      est: e.est,
+                    }))}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <p className="text-[0.8125rem] text-[#8b95a5]">{t("canvasWaiting")}</p>
+                  </div>
+                )}
+              </div>
+            )}
+            {stageMode === "flow" && (
+              <OrderFlowStage coin={coin} battle={battle} livePrice={livePrice} />
+            )}
+            {stageMode === "intel" && (
+              <IntelStage
+                battle={battle}
+                seed={seed}
+                context={context}
+                livePrice={livePrice}
+              />
+            )}
+            {stageMode === "whales" && (
+              <WhaleOptionsStage coin={coin} battle={battle} livePrice={livePrice} />
+            )}
+          </div>
+
+          {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}
+          <footer className="cl-vitals-bar" data-testid="market-vitals-bar">
+            <div
+              className="cl-vital-item"
+              title="Posições alavancadas encerradas à força nas últimas 24 horas. Longs liquidados são vendas forçadas (▼); shorts liquidados são compras forçadas (▲)."
+            >
+              <span className="cl-vital-k">{t("vitalLiq")}</span>
+              <div className="cl-vital-v is-stack">
+                <span className="is-down">
+                  <span className="cl-vital-arrow" aria-hidden="true">▼</span>{" "}
+                  {longs24 != null
+                    ? formatNumber(longs24, fl, { compact: true, currency: "USD", decimals: 1 })
+                    : "—"}{" "}
+                  <span className="cl-vital-sub">{t("vitalLongs")}</span>
+                </span>
+                <span className="is-up">
+                  <span className="cl-vital-arrow" aria-hidden="true">▲</span>{" "}
+                  {shorts24 != null
+                    ? formatNumber(shorts24, fl, { compact: true, currency: "USD", decimals: 1 })
+                    : "—"}{" "}
+                  <span className="cl-vital-sub">{t("vitalShorts")}</span>
+                </span>
+              </div>
+              <span className="cl-vital-when" suppressHydrationWarning>{liqWhen}</span>
+            </div>
+
+            <div className="cl-vital-item" title={t("hintOi")}>
+              <span className="cl-vital-k">{t("vitalOi")}</span>
+              <div className="cl-vital-v">
+                <strong>
+                  {liveOi != null
+                    ? formatNumber(liveOi, fl, { compact: true, currency: "USD", decimals: 1 })
+                    : "—"}
+                </strong>
+                {liveFunding != null && (
+                  <span className={`cl-vital-sub ${liveFunding < 0 ? "is-down" : "is-up"}`}>
+                    {t("vitalFundingYear", {
+                      value: `${liveFunding >= 0 ? "+" : "−"}${formatNumber(Math.abs(liveFunding), fl, { decimals: 1 })}`,
+                    })}
+                  </span>
+                )}
+              </div>
+              <span className="cl-vital-when" suppressHydrationWarning>
+                {oiScope} · {oiWhen}
+              </span>
+            </div>
+
+            <div
+              className="cl-vital-item"
+              title="Índice Fear & Greed (0 = pânico extremo, 100 = euforia extrema) — resume o estado emocional do mercado."
+            >
+              <span className="cl-vital-k">{t("vitalFng")}</span>
+              <div className="cl-vital-v">
+                <strong>{fng ?? "—"}</strong>
+                <span className="cl-vital-sub">{fngWord}</span>
+              </div>
+              <span
+                className={`cl-vital-when${context.sentimentStale ? " is-stale" : ""}`}
+                suppressHydrationWarning
+              >
+                {fng != null
+                  ? t("vitalWhen", { src: "Alternative.me", time: fmtIso(context.sentimentUpdatedAt) })
+                  : t("vitalNoData")}
+                {context.sentimentStale ? ` · ${t("vitalStale")}` : ""}
+              </span>
+            </div>
+
+            <div className="cl-vital-item" title={t("ctxDomHint")}>
+              <span className="cl-vital-k">{t("vitalDom")}</span>
+              <div className="cl-vital-v">
+                <strong>
+                  {context.btcDominance != null
+                    ? `${formatNumber(context.btcDominance, fl, { decimals: 1 })}%`
+                    : "—"}
+                </strong>
+                <span className="cl-vital-sub">
+                  {context.totalMarketCap != null
+                    ? formatNumber(context.totalMarketCap, fl, {
+                        compact: true,
+                        currency: "USD",
+                        decimals: 2,
+                      })
+                    : ""}
+                </span>
+              </div>
+              <span
+                className={`cl-vital-when${context.marketStale ? " is-stale" : ""}`}
+                suppressHydrationWarning
+              >
+                {context.btcDominance != null
+                  ? t("vitalWhen", { src: "CoinGecko", time: fmtIso(context.marketUpdatedAt) })
+                  : t("vitalNoData")}
+                {context.marketStale ? ` · ${t("vitalStale")}` : ""}
+              </span>
+            </div>
+
+            <div className="cl-vital-item">
+              <span className="cl-vital-k">{t("vitalEtf")}</span>
+              <div className="cl-vital-v">
+                <strong className={etfM == null ? "" : etfM >= 0 ? "is-up" : "is-down"}>
+                  {etfM != null && (
+                    <span className="cl-vital-arrow" aria-hidden="true">
+                      {etfM >= 0 ? "▲ " : "▼ "}
+                    </span>
+                  )}
+                  {etfM != null
+                    ? formatNumber(Math.abs(etfM) * 1e6, fl, { compact: true, currency: "USD", decimals: 1 })
+                    : "—"}
+                </strong>
+                {etfM != null && (
+                  <span className="cl-vital-sub">{etfM >= 0 ? t("vitalEtfIn") : t("vitalEtfOut")}</span>
+                )}
+              </div>
+              <span className={`cl-vital-when${context.etfStale ? " is-stale" : ""}`}>
+                {etfM != null ? t("vitalWhenDay", { src: "Farside", day: fmtDay(context.etfLastDay) }) : t("vitalNoData")}
+                {context.etfStale ? ` · ${t("vitalStale")}` : ""}
+              </span>
+            </div>
+          </footer>
+        </main>
+
+        {/* Coluna Direita (~28%) — Feed de Inteligência Versátil */}
+        <aside className="cl-area-rail">
+          <div className="cl-rail-switch" role="tablist" aria-label="Painel lateral">
+            {(
+              [
+                ["split", "Dividido"],
+                ["wire", "Notícias & X"],
+                ["liqs", "Liquidações"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={railMode === k}
+                onClick={() => setRailMode(k)}
+                className={railMode === k ? "is-active" : ""}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className={`cl-rail-stack is-${railMode}`}>
+            {(railMode === "split" || railMode === "wire") && (
+              <div className="cl-rail-pane cl-rail-wire">
+                <LiveWirePanel initialFeed={initialWire} activeCoin={coin} />
+              </div>
+            )}
+            {(railMode === "split" || railMode === "liqs") && (
+              <div className="cl-rail-pane cl-rail-liqs">
+                <LiquidationTape
+                  events={tapeEvents}
+                  casualties={battle.casualties}
+                  dispatches={battle.battleEvents}
+                  aggregate
+                  connectionLabel={t(
+                    `conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`,
+                  )}
+                />
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+    </MotionProvider>
+  );
+}

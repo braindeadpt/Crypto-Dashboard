@@ -50,11 +50,18 @@ const nextConfig: NextConfig = {
     viewTransition: true,
   },
   async redirects() {
-    return LEGACY_ALIASES.map(({ from, to }) => ({
-      source: `/:locale(pt|en)/${from}`,
-      destination: `/:locale/${to}`,
-      permanent: true,
-    }));
+    return [
+      {
+        source: "/:locale(pt|en)/frente",
+        destination: "/:locale",
+        permanent: true,
+      },
+      ...LEGACY_ALIASES.map(({ from, to }) => ({
+        source: `/:locale(pt|en)/${from}`,
+        destination: `/:locale/${to}`,
+        permanent: true,
+      })),
+    ];
   },
 };
 

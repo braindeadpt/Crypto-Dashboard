@@ -6,6 +6,7 @@ import { Balanca } from "@/components/fluxos/Balanca";
 import { CaudalRiver } from "@/components/fluxos/CaudalRiver";
 import { Multidao } from "@/components/desk/Multidao";
 import { OndeDoeu } from "@/components/board/OndeDoeu";
+import { FrenteTeaser } from "@/components/frente/FrenteTeaser";
 import { Sparkline } from "@/components/board/Sparkline";
 import type { EtfSnapshot } from "@/lib/data/etf";
 import type { LiquiditySnapshot } from "@/lib/data/liquidity";
@@ -234,6 +235,7 @@ export function FluxosDesk({
             className="anexa-12 p-4"
           >
             <OndeDoeu data={liq} plain />
+            <FrenteTeaser />
           </Instrumento>
         </div>
 

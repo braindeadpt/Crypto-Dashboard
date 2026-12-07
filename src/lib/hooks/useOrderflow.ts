@@ -1,0 +1,306 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { wss } from "@/lib/data/sources";
+import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
+import {
+  bucketizeTrades,
+  mergeBuckets,
+  type FlowBucket,
+  type RawTrade,
+} from "@/lib/frente/orderflowAgg";
+
+export type OrderflowConnection = "connecting" | "live" | "reconnecting" | "offline";
+
+export type OrderflowState = {
+  connection: OrderflowConnection;
+  /** Seed histórico fundido com a sessão ao vivo, buckets de 1m asc. */
+  buckets: FlowBucket[];
+  /** Totais da sessão (desde que a página abriu). */
+  sessionBuyUsd: number;
+  sessionSellUsd: number;
+  tradesPerMin: number;
+};
+
+const MAX_BACKOFF_MS = 30_000;
+/** Silêncio total de frames que declara o pipe morto (fluxos densos). */
+const PIPE_DEAD_MS = 12_000;
+const SESSION_WINDOW_MS = 12 * 3600_000;
+const PUBLISH_MS = 1000;
+
+type BinanceAggTrade = {
+  e?: string;
+  p?: string;
+  q?: string;
+  T?: number;
+  m?: boolean;
+};
+
+type HlTradesMsg = {
+  channel?: string;
+  data?: {
+    coin?: string;
+    side?: string;
+    px?: string;
+    sz?: string;
+    time?: number;
+  }[];
+};
+
+/**
+ * Orderflow taker ao vivo — uma ligação por moeda seleccionada.
+ * CEX: aggTrade do perp Binance (`m` true = comprador é maker → taker sell).
+ * HYPE: trades nativos Hyperliquid (side B = compra).
+ *
+ * Os trades acumulam em ref contínuo; o estado publica 1×/s — a frequência
+ * dos trades nunca martela o React.
+ */
+export function useOrderflow(
+  coin: FrenteCoin,
+  seed: readonly FlowBucket[],
+  opts: { enabled?: boolean } = {},
+): OrderflowState {
+  const { enabled = true } = opts;
+  const [state, setState] = useState<OrderflowState>({
+    connection: "connecting",
+    buckets: seed as FlowBucket[],
+    sessionBuyUsd: 0,
+    sessionSellUsd: 0,
+    tradesPerMin: 0,
+  });
+
+  const tradesRef = useRef<RawTrade[]>([]);
+  const seedRef = useRef(seed as FlowBucket[]);
+  const wsRef = useRef<WebSocket | null>(null);
+  const connRef = useRef<OrderflowConnection>("connecting");
+  const backoffRef = useRef(1000);
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const publishTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stoppedRef = useRef(false);
+  const skipCloseReconnectRef = useRef(false);
+  const tradeCountRef = useRef<number[]>([]);
+  /** Epoch da última frame recebida (0 = ainda nenhuma neste socket). */
+  const lastFrameAtRef = useRef(0);
+  const watchdogTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Reset à troca de moeda.
+  useEffect(() => {
+    seedRef.current = seed as FlowBucket[];
+    tradesRef.current = [];
+    tradeCountRef.current = [];
+    setState({
+      connection: connRef.current,
+      buckets: seed as FlowBucket[],
+      sessionBuyUsd: 0,
+      sessionSellUsd: 0,
+      tradesPerMin: 0,
+    });
+  }, [coin, seed]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    stoppedRef.current = false;
+    const cfg = FRENTE_COIN_CONFIG[coin];
+
+    const publish = () => {
+      const cutoff = Date.now() - SESSION_WINDOW_MS;
+      tradesRef.current = tradesRef.current.filter((tr) => tr.time >= cutoff);
+      const minute = bucketizeTrades(tradesRef.current, 60);
+      const merged = mergeBuckets(seedRef.current, minute);
+
+      let buy = 0;
+      let sell = 0;
+      for (const tr of tradesRef.current) {
+        if (tr.takerBuy) buy += tr.price * tr.qty;
+        else sell += tr.price * tr.qty;
+      }
+      const now = Date.now();
+      tradeCountRef.current = tradeCountRef.current.filter((t) => now - t < 60_000);
+
+      setState({
+        connection: connRef.current,
+        buckets: merged,
+        sessionBuyUsd: buy,
+        sessionSellUsd: sell,
+        tradesPerMin: tradeCountRef.current.length,
+      });
+    };
+
+    const ingest = (tr: RawTrade) => {
+      tradesRef.current.push(tr);
+      tradeCountRef.current.push(Date.now());
+    };
+
+    const clearReconnect = () => {
+      if (reconnectTimer.current) {
+        clearTimeout(reconnectTimer.current);
+        reconnectTimer.current = null;
+      }
+    };
+
+    const disposeSocket = () => {
+      const ws = wsRef.current;
+      wsRef.current = null;
+      if (!ws) return;
+      skipCloseReconnectRef.current = true;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      skipCloseReconnectRef.current = false;
+    };
+
+    const connect = () => {
+      if (stoppedRef.current) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        connRef.current = "offline";
+        publish();
+        return;
+      }
+
+      clearReconnect();
+      disposeSocket();
+      connRef.current = backoffRef.current > 1000 ? "reconnecting" : "connecting";
+      publish();
+
+      const url =
+        cfg.venue === "hyperliquid"
+          ? `${wss("hyperliquid_ws")}/ws`
+          : `${wss("binance_ws_futures")}/ws/${cfg.binanceSymbol.toLowerCase()}@aggTrade`;
+
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (stoppedRef.current) {
+          disposeSocket();
+          return;
+        }
+        backoffRef.current = 1000;
+        if (cfg.venue === "hyperliquid" && cfg.hlCoin) {
+          ws.send(
+            JSON.stringify({
+              method: "subscribe",
+              subscription: { type: "trades", coin: cfg.hlCoin },
+            }),
+          );
+        }
+        // «live» só com a primeira frame — aggTrade dispara constantemente;
+        // handshake aberto sem dados (firewall a filtrar WS) não é ligação.
+        lastFrameAtRef.current = 0;
+      };
+
+      ws.onmessage = (ev) => {
+        lastFrameAtRef.current = Date.now();
+        if (connRef.current !== "live") {
+          connRef.current = "live";
+          publish();
+        }
+        try {
+          if (cfg.venue === "hyperliquid") {
+            const msg = JSON.parse(String(ev.data)) as HlTradesMsg;
+            if (msg.channel !== "trades" || !Array.isArray(msg.data)) return;
+            for (const tr of msg.data) {
+              const price = Number(tr.px);
+              const qty = Number(tr.sz);
+              if (!Number.isFinite(price) || !Number.isFinite(qty)) continue;
+              ingest({
+                time: tr.time ?? Date.now(),
+                price,
+                qty,
+                takerBuy: tr.side === "B",
+              });
+            }
+          } else {
+            const msg = JSON.parse(String(ev.data)) as BinanceAggTrade;
+            const price = Number(msg.p);
+            const qty = Number(msg.q);
+            if (!Number.isFinite(price) || !Number.isFinite(qty)) return;
+            ingest({
+              time: msg.T ?? Date.now(),
+              price,
+              qty,
+              // m=true → comprador é maker → o taker VENDEU.
+              takerBuy: msg.m === false,
+            });
+          }
+        } catch {
+          /* ignore malformed frames */
+        }
+      };
+
+      ws.onerror = () => {
+        /* onclose handles reconnect */
+      };
+
+      ws.onclose = () => {
+        if (skipCloseReconnectRef.current || stoppedRef.current) return;
+        wsRef.current = null;
+        connRef.current = "reconnecting";
+        publish();
+        const wait = backoffRef.current;
+        backoffRef.current = Math.min(MAX_BACKOFF_MS, wait * 2);
+        reconnectTimer.current = setTimeout(connect, wait);
+      };
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        clearReconnect();
+        disposeSocket();
+        connRef.current = "offline";
+        publish();
+      } else if (!stoppedRef.current) {
+        backoffRef.current = 1000;
+        connect();
+      }
+    };
+
+    connect();
+    document.addEventListener("visibilitychange", onVisibility);
+    publishTimer.current = setInterval(publish, PUBLISH_MS);
+
+    // Watchdog do pipe — aggTrade/trades são fluxos densos; silêncio total
+    // é pipe morto (rede a filtrar WS), não mercado parado. Admitir e
+    // retentar com backoff em vez de exibir «em direto» sobre um tubo vazio.
+    watchdogTimerRef.current = setInterval(() => {
+      if (stoppedRef.current || !wsRef.current) return;
+      const silent =
+        lastFrameAtRef.current === 0 ||
+        Date.now() - lastFrameAtRef.current > PIPE_DEAD_MS;
+      if (!silent) return;
+      const ws = wsRef.current;
+      wsRef.current = null;
+      connRef.current = "reconnecting";
+      publish();
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      const wait = backoffRef.current;
+      backoffRef.current = Math.min(MAX_BACKOFF_MS, wait * 2);
+      clearReconnect();
+      reconnectTimer.current = setTimeout(connect, wait);
+    }, 4_000);
+
+    return () => {
+      stoppedRef.current = true;
+      clearReconnect();
+      if (publishTimer.current) clearInterval(publishTimer.current);
+      if (watchdogTimerRef.current) clearInterval(watchdogTimerRef.current);
+      document.removeEventListener("visibilitychange", onVisibility);
+      disposeSocket();
+    };
+  }, [coin, enabled]);
+
+  return state;
+}

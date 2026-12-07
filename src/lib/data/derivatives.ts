@@ -4,7 +4,7 @@ import { http } from "@/lib/data/sources";
 
 const FAPI = http("binance_rest");
 
-export type PerpSymbol = "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
+export type PerpSymbol = "BTCUSDT" | "ETHUSDT" | "SOLUSDT" | "XMRUSDT" | "AVAXUSDT";
 
 export type PerpMetrics = {
   symbol: PerpSymbol;
@@ -24,6 +24,8 @@ export type DerivativesSnapshot = {
   btc: PerpMetrics;
   eth: PerpMetrics | null;
   sol: PerpMetrics | null;
+  xmr: PerpMetrics | null;
+  avax: PerpMetrics | null;
   updatedAt: string;
 };
 
@@ -106,19 +108,22 @@ async function fetchPerpMetrics(symbol: PerpSymbol): Promise<PerpMetrics> {
 
 export async function fetchDerivativesSnapshot(): Promise<DerivativesSnapshot> {
   return cachedFetch("derivs:multi", 90_000, async () => {
-    const [btc, eth, sol] = await Promise.all([
+    const [btc, eth, sol, xmr] = await Promise.all([
       fetchPerpMetrics("BTCUSDT"),
       fetchPerpMetrics("ETHUSDT").catch(() => null),
       fetchPerpMetrics("SOLUSDT").catch(() => null),
+      fetchPerpMetrics("XMRUSDT").catch(() => null),
     ]);
 
-    const perps = [btc, eth, sol].filter(Boolean) as PerpMetrics[];
+    const perps = [btc, eth, sol, xmr].filter(Boolean) as PerpMetrics[];
 
     return {
       perps,
       btc,
       eth,
       sol,
+      xmr,
+      avax: null,
       updatedAt: new Date().toISOString(),
     };
   });

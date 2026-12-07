@@ -1,7 +1,6 @@
 "use client";
 
 import { ExpertiseDial } from "@/components/expertise/ExpertiseDial";
-import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { LogoMark } from "@/components/brand/LogoMark";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/format";
@@ -15,36 +14,14 @@ import { ThemeToggle } from "./ThemeToggle";
  * `wallet` is reserved (VISION) — shown disabled so the IA already has a slot.
  */
 const LINKS: {
-  href:
-    | "/"
-    | "/mercado"
-    | "/fluxos"
-    | "/defi"
-    | "/cadeias"
-    | "/casos"
-    | "/aprender"
-    | "/ferramentas"
-    | "/mesa";
-  key:
-    | "now"
-    | "market"
-    | "flows"
-    | "defi"
-    | "chains"
-    | "cases"
-    | "learn"
-    | "tools"
-    | "desk";
+  href: "/" | "/mercado" | "/defi" | "/aprender" | "/ferramentas";
+  key: "now" | "market" | "defi" | "learn" | "tools";
 }[] = [
   { href: "/", key: "now" },
   { href: "/mercado", key: "market" },
-  { href: "/fluxos", key: "flows" },
   { href: "/defi", key: "defi" },
-  { href: "/cadeias", key: "chains" },
-  { href: "/casos", key: "cases" },
   { href: "/aprender", key: "learn" },
   { href: "/ferramentas", key: "tools" },
-  { href: "/mesa", key: "desk" },
 ];
 
 /** Relógio de Lisboa no header (F2) — mono 11, actualiza ao minuto. */
@@ -85,12 +62,10 @@ function LisbonClock() {
 /** Links da nav — sentence case 13px (F2b; sem uppercase eyebrow). */
 function NavLinks({
   pathname,
-  level,
   t,
   mobile = false,
 }: {
   pathname: string;
-  level: string;
   t: ReturnType<typeof useTranslations>;
   mobile?: boolean;
 }) {
@@ -107,13 +82,11 @@ function NavLinks({
             href={link.href}
             transitionTypes={[link.href === "/" ? "nav-back" : "nav-forward"]}
             className={cn(
-              "shrink-0 text-[0.8125rem] transition",
-              mobile ? "px-3 py-2" : "px-2 py-1",
+              "shrink-0 rounded-md text-[0.8125rem] transition",
+              mobile ? "px-3 py-2" : "px-2.5 py-1",
               active
-                ? "text-accent underline underline-offset-4"
-                : link.key === "desk" && level === "analyst"
-                  ? "text-accent"
-                  : "text-faint hover:text-muted",
+                ? "bg-[color-mix(in_srgb,var(--ink)_10%,transparent)] font-medium text-ink"
+                : "text-faint hover:text-ink",
             )}
           >
             {t(link.key)}
@@ -128,7 +101,6 @@ export function SiteHeader() {
   const t = useTranslations("nav");
   const meta = useTranslations("meta");
   const pathname = usePathname();
-  const { level } = useExpertise();
 
   /* --header-h medido — a Sala encaixa no ecrã sem scroll (F2). */
   const headerRef = useRef<HTMLElement>(null);
@@ -149,7 +121,10 @@ export function SiteHeader() {
   return (
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 w-full bg-bg-elevated print:hidden"
+      className={cn(
+        "sticky top-0 z-40 w-full print:hidden",
+        pathname === "/" ? "cl-site-header" : "bg-bg-elevated",
+      )}
       style={{ viewTransitionName: "site-header" }}
     >
       {/* F2b — uma linha de 52px: marca, nav centrada, dial+tema+locale.
@@ -160,10 +135,10 @@ export function SiteHeader() {
           href="/"
           transitionTypes={["nav-back"]}
           title={meta("tagline")}
-          className="flex shrink-0 items-center gap-2"
+          className="group flex shrink-0 items-center gap-2.5"
         >
-          <LogoMark className="h-6 w-6 shrink-0" />
-          <span className="font-display text-[1.05rem] font-semibold tracking-tight text-ink">
+          <LogoMark className="h-7 w-7 shrink-0 transition-transform duration-200 group-hover:scale-[1.04]" />
+          <span className="font-display text-[0.98rem] font-bold tracking-[0.09em] text-ink">
             CLAREZA
           </span>
         </Link>
@@ -171,11 +146,11 @@ export function SiteHeader() {
           className="hidden items-center gap-1 min-[900px]:flex"
           aria-label={t("aria")}
         >
-          <NavLinks pathname={pathname} level={level} t={t} />
+          <NavLinks pathname={pathname} t={t} />
         </nav>
         <div className="flex shrink-0 items-center gap-1.5">
           <LisbonClock />
-          <ExpertiseDial compact />
+          {pathname !== "/" && <ExpertiseDial compact />}
           <ThemeToggle />
           <LanguageToggle />
         </div>
@@ -184,7 +159,7 @@ export function SiteHeader() {
         className="scroll-x nav-fade flex gap-0 border-t border-line section-pad min-[900px]:hidden"
         aria-label={t("aria")}
       >
-        <NavLinks pathname={pathname} level={level} t={t} mobile />
+        <NavLinks pathname={pathname} t={t} mobile />
       </nav>
       <div className="rule-double" aria-hidden />
     </header>

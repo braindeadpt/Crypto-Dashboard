@@ -550,7 +550,9 @@ test.describe("E8 · structural audit", () => {
         const dir = el.getAttribute("data-dir");
         if (dir === "flat") continue;
         const label = el.getAttribute("aria-label") ?? "";
-        const num = label.match(/[−+\-]?\s?\d+[,.]?\d*/);
+        // O token tem de ser a percentagem — dígitos no nome do activo
+        // (USD1, 1INCH) não podem ser confundidos com o sinal do número.
+        const num = label.match(/[−+\-]?\s?\d+(?:[,.]\d+)?\s?%/);
         if (!num) continue;
         const neg = /[−\-]/.test(num[0]);
         if ((dir === "down") !== neg) out.push(`${label} → ${dir}`);

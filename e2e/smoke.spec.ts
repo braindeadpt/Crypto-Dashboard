@@ -16,6 +16,8 @@ const DESTINATIONS = [
 ] as const;
 
 const LEGACY_REDIRECTS = [
+  // Frente promovida à frontpage
+  { from: "/pt/frente", to: /\/pt\/?$/ },
   // IA v2 renames
   { from: "/pt/mundo", to: /\/pt\/casos/ },
   { from: "/pt/contexto", to: /\/pt\/aprender/ },
@@ -110,55 +112,38 @@ test.describe("smoke · market map layers (R4)", () => {
   });
 });
 
-test.describe("smoke · verifiable headline (R5)", () => {
-  test("each claim opens its source-metric receipt", async ({ page }) => {
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    const h1 = page.getByRole("heading", { level: 1 });
-    await expect(h1, "hero headline must render").toBeVisible({
-      timeout: 45_000,
-    });
-    const claim = h1.getByRole("button").first();
-    await expect(claim, "headline claims must be clickable").toBeVisible();
-    const receipt = page.getByTestId("claim-receipt");
-    // Retry loop: a click dispatched before hydration is dropped — re-click
-    // until the receipt opens, then assert it carries the methodology link.
-    await expect(async () => {
-      if (!(await receipt.isVisible())) await claim.click();
-      await expect(receipt).toBeVisible({ timeout: 1_500 });
-    }).toPass({ timeout: 20_000 });
-    await expect(
-      receipt.getByRole("link", { name: /metodologia|methodology/i }),
-    ).toBeVisible();
-    // Segundo clique fecha o recibo.
-    await claim.click();
-    await expect(receipt).toBeHidden();
-  });
-});
-
-test.describe("smoke · essential mode (R8)", () => {
-  test("citizen home is hero + map + readings, nothing dense", async ({
+test.describe("smoke · warzone frontpage", () => {
+  test("renders Warzone board with 5 coins, 3 modes, kill feed, and full-height live wire", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem("clareza-expertise", "citizen");
-    });
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    const h1 = page.getByRole("heading", { level: 1 });
-    await expect(h1, "hero headline must render").toBeVisible({
+    await expect(page.getByTestId("frente-board")).toBeVisible({
       timeout: 45_000,
     });
-    // Essencial = hero + mapa + leituras — briefing e lista ficam no Operador.
-    await expect(page.locator("#ritual")).toBeHidden();
-    await expect(
-      page.getByRole("heading", { name: /A tua lista|Your list/i }),
-    ).toBeHidden();
-    await expect(
-      page.getByRole("group", { name: /Camada de cor|colour layer/i }),
-    ).toBeVisible();
-    // A nota honesta diz onde ficou o resto — nada desaparece em silêncio.
-    await expect(
-      page.getByText(/Modo Essencial|Essential mode/i),
-    ).toBeVisible();
+    const coinTabs = page.getByRole("tablist").first();
+    for (const coin of ["BTC", "ETH", "HYPE", "SOL", "XMR"]) {
+      await expect(coinTabs.getByRole("tab", { name: new RegExp(coin) })).toBeVisible();
+    }
+    await expect(page.getByTestId("liquidation-tape")).toBeVisible();
+    await expect(page.getByTestId("live-wire")).toBeVisible();
+
+    // Switch through all 4 original CLAREZA views
+    await page.getByRole("tab", { name: "Fluxo & Pressão" }).click();
+    await expect(page.getByTestId("orderflow-stage")).toBeVisible();
+    await page.getByRole("tab", { name: "Pulso Mercado" }).click();
+    await expect(page.getByTestId("intel-stage")).toBeVisible();
+    await page.getByRole("tab", { name: "Baleias & Opções" }).click();
+    await expect(page.getByTestId("whales-stage")).toBeVisible();
+    await page.getByRole("tab", { name: "Topologia" }).click();
+
+    // Switch to HYPE and verify tab state updates
+    const hypeTab = coinTabs.getByRole("tab", { name: /HYPE/i });
+    await expect(async () => {
+      await hypeTab.click();
+      await expect(hypeTab).toHaveAttribute("aria-selected", "true", {
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 15_000 });
   });
 });
 
@@ -167,21 +152,19 @@ test.describe("smoke · i18n + nav", () => {
     const response = await page.goto("/en", { waitUntil: "domcontentloaded" });
     expect(response?.status() ?? 500).toBeLessThan(500);
     await assertShell(page);
-    // F2b — a tagline saiu do cabeçalho (vive no title da marca); a prova
-    // de chrome em EN é a nav traduzida.
     await expect(
       page.getByRole("navigation", { name: "Primary navigation" }).first(),
     ).toBeVisible();
   });
 
-  test("primary nav reaches Casos", async ({ page }) => {
+  test("primary nav reaches DeFi", async ({ page }) => {
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
     await assertShell(page);
     await page
       .getByRole("navigation", { name: /Navegação/i })
-      .getByRole("link", { name: /Casos/i })
+      .getByRole("link", { name: /DeFi/i })
       .click();
-    await expect(page).toHaveURL(/\/pt\/casos/);
+    await expect(page).toHaveURL(/\/pt\/defi/);
     await assertShell(page);
   });
 });
@@ -189,24 +172,15 @@ test.describe("smoke · i18n + nav", () => {
 test.describe("polish · mobile 375", () => {
   test.use({ viewport: { width: 375, height: 812 } });
 
-  test("no body horizontal scroll; ritual in /brief, pulso in /mesa", async ({
+  test("no body horizontal scroll; warzone stacks cleanly", async ({
     page,
   }) => {
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
     await assertShell(page);
 
-    // F2 — a Sala é a entrada; ritual e radar vivem em /brief e /mesa.
-    const instruments = page.locator(".instrumento");
-    const marketError = page.getByText(
-      /Não foi possível obter dados|Could not fetch market/i,
-    );
-    await expect(instruments.first().or(marketError)).toBeVisible({
+    await expect(page.getByTestId("frente-board")).toBeVisible({
       timeout: 45_000,
     });
-    await expect(
-      instruments.first(),
-      "home must render the Sala (market snapshot fallback if APIs fail)",
-    ).toBeVisible();
 
     const overflow = await page.evaluate(() => {
       const el = document.documentElement;
@@ -241,7 +215,7 @@ test.describe("polish · a11y keyboard + reduced motion", () => {
   });
 
   test("expertise dial is keyboard operable", async ({ page }) => {
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
+    await page.goto("/pt/mercado", { waitUntil: "domcontentloaded" });
     const dial = page.getByRole("radiogroup", { name: /Densidade|Density/i });
     await expect(dial).toBeVisible();
     const radios = dial.getByRole("radio");
@@ -271,8 +245,7 @@ test.describe("polish · a11y keyboard + reduced motion", () => {
 
 test.describe("polish · theme toggle", () => {
   test("PAPEL switch actually changes computed colors", async ({ page }) => {
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.waitForLoadState("networkidle");
+    await page.goto("/pt/mercado", { waitUntil: "domcontentloaded" });
     const bgOf = () =>
       page.evaluate(() =>
         getComputedStyle(document.documentElement)

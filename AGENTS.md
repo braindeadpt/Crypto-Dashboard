@@ -39,11 +39,13 @@ the live canonical slugs. IA-v2 renames carry 308s (`mundo`→casos,
 `contexto`→aprender, `instrumento`→mesa, `carteira`→ferramentas) plus the
 historical aliases.
 
-- `/` **Agora** — the market in seconds: hero (verifiable headline — each
-  claim opens its source metric), vitals + live prices + regime-reactive
-  AmbientField, market treemap, Pulso radar (operator+), three readings,
-  5-slot briefing (operator+). Each datum appears **once**. Essencial =
-  hero + map + readings only; the dial reveals briefing + watchlist.
+- `/` **Warzone** — live animated command center (`BTC`, `ETH`, `HYPE`,
+  `SOL`, `XMR`): real-time liquidation heatmap, horizontal leverage profile,
+  luminous orderbook walls, armed clusters, orderflow gunfire tracers,
+  liquidation explosions + cascade shake, Kill Feed, Live News & Tweets
+  Wire (`/api/wire`), CVD/taker pressure panel, and animated physical
+  Market Vitals gauges (Fear & Greed, Dominance, Market Cap/Vol, Funding/OI/ETF).
+  `/frente` permanently 308-redirects to `/`.
 - `/mercado` — the full market: vitals strip, MarketMap treemap with
   switchable colour layer (price 1h/24h/7d, perp funding, volume vs median,
   sector rotation), gainers/losers, top-40 table with 7d sparklines.
@@ -167,3 +169,13 @@ push/PR to `master`. Wallet E2E hits real Bitcoin + EVM APIs.
 - Generated audit/perf output (`data/audit/`, `data/perf/`,
   `audit-shots/`, `test-results/`) is gitignored — never commit it.
 - `git config` is off-limits; no force-push; no `-i` flags.
+
+## Windows + Git Bash gotchas
+
+- NEVER redirect output to `NUL` in Git Bash (`cmd > NUL`) — bash creates a
+  literal file named `NUL` in the cwd. Windows then resolves that path to the
+  DOS device, and Tailwind/Turbopack crash scanning it
+  (`os error 1`). Use `> /dev/null` or a real log file.
+- If a `NUL`/`CON`/`PRN`/`AUX` file ever appears, delete it with the `\?\`
+  prefix (Python: build the path with chr(92) to survive bash escaping),
+  then `rm -rf .next` — Turbopack's persistent cache memorizes the path.

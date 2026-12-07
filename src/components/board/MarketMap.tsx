@@ -401,7 +401,10 @@ export function MarketMap({
         text: formatPct(v, 1, isPt),
         bg: divergingBg(v, FUNDING_CLAMP),
         fg: Math.abs(v) >= FUNDING_CLAMP * 0.6 ? "strong" : "weak",
-        dir: Math.sign(v),
+        // direcção coerente com o display (1 dígito): abaixo de meia
+        // unidade exibida arredonda a zero sem sinal — é flat, nunca
+        // contradição entre cor e número.
+        dir: Math.abs(v) < 0.05 ? 0 : Math.sign(v),
       };
     }
     if (layer === "volume") {
@@ -424,7 +427,7 @@ export function MarketMap({
         text: `${v >= 0 ? "+" : ""}${v.toFixed(2)}pp`,
         bg: divergingBg(v, SECTOR_CLAMP),
         fg: Math.abs(v) >= SECTOR_CLAMP * 0.6 ? "strong" : "weak",
-        dir: Math.sign(v),
+        dir: Math.abs(v) < 0.005 ? 0 : Math.sign(v),
       };
     }
     const v = windowChange(a, win);
@@ -432,7 +435,8 @@ export function MarketMap({
       text: formatPct(v, 2, isPt),
       bg: divergingBg(v, CHANGE_CLAMP),
       fg: Math.abs(v) >= 3.5 ? "strong" : "weak",
-      dir: Math.sign(v),
+      // 2 dígitos no display — sub-0.005 arredonda a «0,00 %» sem sinal.
+      dir: Math.abs(v) < 0.005 ? 0 : Math.sign(v),
     };
   }
 

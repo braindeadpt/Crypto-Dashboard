@@ -1,0 +1,1482 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { formatNumber, type FormatLocale } from "@/lib/format";
+import { useMotion } from "@/lib/motion/useMotion";
+import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
+import type { FrenteCandle } from "@/lib/frente/candles";
+import type { HeatmapData } from "@/lib/frente/heatmapTypes";
+import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
+
+/**
+ * CLAREZA TOPOLOGIA DE LIQUIDEZ — Visualização 100% original.
+ * - Vista "Curva Temporal": fita de preço preenchida em área gradiente luminosa
+ *   (ticks reais ao segundo), campo topográfico de liquidez com isolinhas,
+ *   etiquetas flutuantes arredondadas para muralhas e ímanes de liquidação,
+ *   choques de liquidações em tempo real e onda de pulso em espelho na base.
+ * - Vista "Perfil de Preço": distribuição por preço + áreas cumulativas suaves
+ *   (Longs em esmeralda à esquerda, Shorts em carmesim à direita) + picos etiquetados.
+ */
+
+type SpawnLiq = {
+  id: string;
+  ts: number;
+  p: number;
+  usd: number;
+  side: "long" | "short";
+  venue?: string;
+  est?: boolean;
+};
+
+type Particle = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  size: number;
+  color: string;
+};
+
+type Ring = { x: number; y: number; r1: number; life: number; max: number; color: string };
+type FloatText = {
+  x: number;
+  y: number;
+  txt: string;
+  sub?: string;
+  color: string;
+  life: number;
+  max: number;
+};
+type Spark = {
+  x: number;
+  y: number;
+  vy: number;
+  vx: number;
+  len: number;
+  life: number;
+  max: number;
+  color: string;
+  label?: string;
+};
+type Layers = { heat: boolean; sparks: boolean; walls: boolean; clusters: boolean; options: boolean };
+type ViewMode = "curve" | "profile";
+
+const WINDOWS = [
+  { key: "LIVE", ms: 5 * 60_000 },
+  { key: "15M", ms: 15 * 60_000 },
+  { key: "1H", ms: 60 * 60_000 },
+  { key: "4H", ms: 4 * 60 * 60_000 },
+  { key: "24H", ms: 24 * 60 * 60_000 },
+] as const;
+
+const ZOOMS = [
+  { key: "Auto", pct: 0 },
+  { key: "±2%", pct: 0.02 },
+  { key: "±5%", pct: 0.05 },
+  { key: "±10%", pct: 0.1 },
+  { key: "±15%", pct: 0.15 },
+] as const;
+
+// Espectro térmico topográfico sóbrio (Carbono → Ardósia → Cobre → Âmbar → Platina quente)
+const HEAT_STOPS: [number, [number, number, number]][] = [
+  [0, [11, 14, 19]],
+  [0.24, [38, 28, 34]],
+  [0.52, [122, 56, 34]],
+  [0.78, [212, 128, 52]],
+  [1, [252, 232, 192]],
+];
+
+function heatRGB(t: number): readonly [number, number, number] {
+  const x = Math.max(0, Math.min(1, t));
+  let i = 0;
+  while (i < HEAT_STOPS.length - 2 && x > HEAT_STOPS[i + 1][0]) i++;
+  const [t0, a] = HEAT_STOPS[i];
+  const [t1, b] = HEAT_STOPS[i + 1];
+  const f = (x - t0) / Math.max(1e-4, t1 - t0);
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * f),
+    Math.round(a[1] + (b[1] - a[1]) * f),
+    Math.round(a[2] + (b[2] - a[2]) * f),
+  ] as const;
+}
+
+function hexA(hex: string, a: number): string {
+  const m = hex.trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function clamp(v: number, lo: number, hi: number) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function niceStep(range: number): number {
+  const target = range / 6;
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.max(target, 1e-9))));
+  for (const mult of [1, 2, 2.5, 5, 10]) if (mag * mult >= target) return mag * mult;
+  return mag * 10;
+}
+
+function drawRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+export function FrontlineChart({
+  coin,
+  battle,
+  candles,
+  heatmap,
+  livePrice,
+  liquidations,
+  calmMode = false,
+}: {
+  coin: FrenteCoin;
+  battle: LqBattleState;
+  candles: FrenteCandle[];
+  heatmap: HeatmapData | null;
+  livePrice: number | null;
+  liquidations: SpawnLiq[];
+  calmMode?: boolean;
+}) {
+  const t = useTranslations("frente");
+  const locale = useLocale();
+  const fl: FormatLocale = locale === "pt" ? "pt" : "en";
+  const motion = useMotion();
+
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("curve");
+  const [winIdx, setWinIdx] = useState(0); // LIVE (5m 1s smooth ribbon)
+  const [zoomIdx, setZoomIdx] = useState(1); // ±2%
+  const [layers, setLayers] = useState<Layers>({
+    heat: true,
+    sparks: true,
+    walls: true,
+    clusters: true,
+    options: false,
+  });
+
+  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations });
+  const modeRef = useRef(viewMode);
+  const winRef = useRef(winIdx);
+  const zoomRef = useRef(zoomIdx);
+  const layersRef = useRef(layers);
+  const heatBmpRef = useRef<HTMLCanvasElement | null>(null);
+  const heatMetaRef = useRef<{ colMs: number; t0: number; priceTop: number } | null>(null);
+  const seenRef = useRef<Set<string> | null>(null);
+  const lastFlowAtRef = useRef<number>(0);
+  const queueRef = useRef<SpawnLiq[]>([]);
+  const particlesRef = useRef<Particle[]>([]);
+  const ringsRef = useRef<Ring[]>([]);
+  const textsRef = useRef<FloatText[]>([]);
+  const sparksRef = useRef<Spark[]>([]);
+  const shakeRef = useRef({ mag: 0, flash: 0, flashColor: "#f43f5e" });
+  const mouseRef = useRef<{ x: number; y: number } | null>(null);
+
+  const cfg = FRENTE_COIN_CONFIG[coin];
+  const decimals = cfg.priceDecimals;
+  const subdued = motion.subdued || calmMode;
+
+  const latestAlert = battle.battleEvents.find(
+    (ev) => ev.kind === "wall_pulled" || ev.kind === "skirmish" || ev.kind === "cascade",
+  );
+
+  useEffect(() => {
+    dataRef.current = { battle, candles, heatmap, livePrice, liquidations };
+    if (seenRef.current == null) {
+      seenRef.current = new Set(liquidations.map((e) => e.id));
+      return;
+    }
+    const seen = seenRef.current;
+    for (const e of liquidations) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      queueRef.current.push(e);
+    }
+  }, [battle, candles, heatmap, livePrice, liquidations]);
+
+  useEffect(() => {
+    modeRef.current = viewMode;
+  }, [viewMode]);
+  useEffect(() => {
+    winRef.current = winIdx;
+  }, [winIdx]);
+  useEffect(() => {
+    zoomRef.current = zoomIdx;
+  }, [zoomIdx]);
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  useEffect(() => {
+    seenRef.current = null;
+    lastFlowAtRef.current = 0;
+    queueRef.current = [];
+    particlesRef.current = [];
+    ringsRef.current = [];
+    textsRef.current = [];
+    sparksRef.current = [];
+    shakeRef.current = { mag: 0, flash: 0, flashColor: "#f43f5e" };
+  }, [coin]);
+
+  // Bitmap offscreen do campo topográfico de liquidez
+  useEffect(() => {
+    if (!heatmap || !heatmap.strips.length) {
+      heatBmpRef.current = null;
+      heatMetaRef.current = null;
+      return;
+    }
+    const cols = heatmap.strips.length;
+    const rows = heatmap.binCount;
+    const cv = document.createElement("canvas");
+    cv.width = cols;
+    cv.height = rows;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    const img = ctx.createImageData(cols, rows);
+    let maxV = 0;
+    for (const s of heatmap.strips) {
+      for (let i = 0; i < rows; i++) {
+        const v = (s.longs[i] || 0) + (s.shorts[i] || 0);
+        if (v > maxV) maxV = v;
+      }
+    }
+    if (!(maxV > 0)) return;
+    const raw = new Float32Array(cols * rows);
+    for (let c = 0; c < cols; c++) {
+      const strip = heatmap.strips[c];
+      for (let i = 0; i < rows; i++) {
+        raw[i * cols + c] = (strip.longs[i] || 0) + (strip.shorts[i] || 0);
+      }
+    }
+    const blur1d = (src: Float32Array, radius: number, horizontal: boolean) => {
+      const out = new Float32Array(src.length);
+      const b = horizontal ? cols : rows;
+      const n = horizontal ? rows : cols;
+      for (let line = 0; line < n; line++) {
+        for (let i = 0; i < b; i++) {
+          let sum = 0;
+          let cnt = 0;
+          for (let k2 = -radius; k2 <= radius; k2++) {
+            const j = i + k2;
+            if (j < 0 || j >= b) continue;
+            const idx = horizontal ? line * cols + j : j * cols + line;
+            sum += src[idx];
+            cnt++;
+          }
+          const idx = horizontal ? line * cols + i : i * cols + line;
+          out[idx] = sum / cnt;
+        }
+      }
+      return out;
+    };
+    const smooth = blur1d(blur1d(raw, 1, false), 1, true);
+    let maxS = 0;
+    for (let i = 0; i < smooth.length; i++) if (smooth[i] > maxS) maxS = smooth[i];
+    if (!(maxS > 0)) return;
+    for (let c = 0; c < cols; c++) {
+      for (let i = 0; i < rows; i++) {
+        const v = smooth[i * cols + c];
+        const k = Math.pow(clamp((v / maxS - 0.04) / 0.96, 0, 1), 1.25);
+        const row = rows - 1 - i;
+        const [r, g, b] = heatRGB(k);
+        const o = (row * cols + c) * 4;
+        img.data[o] = r;
+        img.data[o + 1] = g;
+        img.data[o + 2] = b;
+        img.data[o + 3] = Math.round(k * 185);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const t0 = heatmap.strips[0].time * 1000;
+    const t1 = heatmap.strips[cols - 1].time * 1000;
+    heatBmpRef.current = cv;
+    heatMetaRef.current = {
+      colMs: cols > 1 ? (t1 - t0) / (cols - 1) : 300_000,
+      t0,
+      priceTop: heatmap.priceMin + (rows - 1) * heatmap.binSize,
+    };
+  }, [heatmap]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const maybeCtx = canvas.getContext("2d");
+    if (!maybeCtx) return;
+    const ctx = maybeCtx;
+
+    const readC = () => {
+      const light = document.documentElement.getAttribute("data-theme") === "light";
+      return light
+        ? {
+            bg: "#fbfaf7",
+            panel: "#ffffff",
+            border: "#cbd5e1",
+            grid: "#475569",
+            ink: "#0f172a",
+            muted: "#475569",
+            faint: "#64748b",
+            amber: "#b45309",
+            up: "#047857",
+            down: "#be123c",
+          }
+        : {
+            bg: "#0b0e13",
+            panel: "#11161f",
+            border: "#232b38",
+            grid: "#94a3b8",
+            ink: "#f1f5f9",
+            muted: "#8b95a5",
+            faint: "#556072",
+            amber: "#f59e0b",
+            up: "#10d98e",
+            down: "#f43f5e",
+          };
+    };
+    let C = readC();
+    const themeObs = new MutationObserver(() => {
+      C = readC();
+    });
+    themeObs.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+
+    let width = 0;
+    let height = 0;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resize = () => {
+      const rect = wrap.getBoundingClientRect();
+      width = Math.max(260, rect.width);
+      height = Math.max(240, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(wrap);
+
+    const onMove = (ev: MouseEvent) => {
+      const rect = wrap.getBoundingClientRect();
+      mouseRef.current = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+    };
+    const onLeave = () => {
+      mouseRef.current = null;
+    };
+    wrap.addEventListener("mousemove", onMove);
+    wrap.addEventListener("mouseleave", onLeave);
+
+    const staticMode = subdued;
+
+    const spawnPop = (e: SpawnLiq, x: number, y: number) => {
+      if (staticMode) return;
+      const color = e.side === "long" ? C.down : C.up;
+      const mag = clamp(Math.log10(Math.max(e.usd, 1000)) - 3, 0.35, 4.5);
+      if (!(e.est && e.usd < 10_000)) {
+        ringsRef.current.push({ x, y, r1: 12 + mag * mag * 4.2, life: 0.85, max: 0.85, color });
+      }
+      const n = Math.round(4 + mag * 4);
+      for (let i = 0; i < n && particlesRef.current.length < 320; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 24 + Math.random() * (32 + mag * 26);
+        particlesRef.current.push({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0.4 + Math.random() * 0.45,
+          max: 0.85,
+          size: 1.2 + Math.random() * (1 + mag * 0.3),
+          color: Math.random() < 0.25 ? C.ink : color,
+        });
+      }
+      if (e.usd >= 40_000) {
+        textsRef.current.push({
+          x,
+          y: y - 14,
+          txt: `${e.est ? "~" : ""}${formatNumber(e.usd, fl, {
+            compact: true,
+            currency: "USD",
+            decimals: e.usd >= 1_000_000 ? 1 : 0,
+          })}`,
+          sub: e.venue,
+          color,
+          life: 2.6,
+          max: 2.6,
+        });
+      }
+      if (e.usd >= 250_000) {
+        const impact = clamp(Math.log10(e.usd / 100_000) * 1.8, 1, 3.2);
+        shakeRef.current.mag = Math.max(shakeRef.current.mag, impact);
+        shakeRef.current.flash = Math.max(shakeRef.current.flash, 0.18);
+        shakeRef.current.flashColor = color;
+      }
+    };
+
+    const spawnSparks = (nowX: number, py: number, frames: LqBattleState["flowFrames"]) => {
+      if (staticMode || !layersRef.current.sparks || !frames.length) return;
+      for (const f of frames) {
+        if (f.at <= lastFlowAtRef.current) continue;
+        lastFlowAtRef.current = f.at;
+        // Whale trades ($100K+) → plasma projectile luminoso etiquetado
+        for (const big of f.big) {
+          if (sparksRef.current.length >= 90) break;
+          const up = big.side === "buy";
+          sparksRef.current.push({
+            x: nowX + (Math.random() - 0.5) * 18,
+            y: py,
+            vx: (Math.random() - 0.5) * 28,
+            vy: up ? -(190 + Math.random() * 120) : 190 + Math.random() * 120,
+            len: 28 + clamp(Math.log10(Math.max(big.usd, 10_000)) * 5.5, 10, 38),
+            life: 0.85,
+            max: 0.85,
+            color: up ? C.up : C.down,
+            label:
+              big.usd >= 100_000
+                ? formatNumber(big.usd, fl, { compact: true, currency: "USD", decimals: 0 })
+                : undefined,
+          });
+        }
+        // Rajada contínua proporcional ao volume real do frame (nunca morto)
+        const buyVol = f.b || 0;
+        const sellVol = f.s || 0;
+        const buyCount = buyVol > 5_000 ? clamp(Math.ceil(Math.log10(buyVol) - 3), 1, 3) : 0;
+        const sellCount = sellVol > 5_000 ? clamp(Math.ceil(Math.log10(sellVol) - 3), 1, 3) : 0;
+        for (let i = 0; i < buyCount && sparksRef.current.length < 90; i++) {
+          sparksRef.current.push({
+            x: nowX + (Math.random() - 0.5) * 22,
+            y: py,
+            vx: (Math.random() - 0.5) * 22,
+            vy: -(110 + Math.random() * 120),
+            len: 12 + clamp(Math.log10(Math.max(buyVol, 1000)) * 2.5, 4, 24),
+            life: 0.5 + Math.random() * 0.25,
+            max: 0.75,
+            color: C.up,
+          });
+        }
+        for (let i = 0; i < sellCount && sparksRef.current.length < 90; i++) {
+          sparksRef.current.push({
+            x: nowX + (Math.random() - 0.5) * 22,
+            y: py,
+            vx: (Math.random() - 0.5) * 22,
+            vy: 110 + Math.random() * 120,
+            len: 12 + clamp(Math.log10(Math.max(sellVol, 1000)) * 2.5, 4, 24),
+            life: 0.5 + Math.random() * 0.25,
+            max: 0.75,
+            color: C.down,
+          });
+        }
+      }
+    };
+
+    const drawMirroredWave = (ml: number, plotW: number, yBase: number, waveH: number) => {
+      const tl = dataRef.current.battle.timeline24h;
+      const mid = yBase + waveH / 2;
+      ctx.strokeStyle = hexA(C.grid, 0.12);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ml, mid);
+      ctx.lineTo(ml + plotW, mid);
+      ctx.stroke();
+
+      if (!tl.length) return;
+      const bw = plotW / tl.length;
+      const maxT = Math.max(...tl.map((b) => Math.max(b.l, b.s)), 1);
+      for (let i = 0; i < tl.length; i++) {
+        const b = tl[i];
+        const bx = ml + i * bw;
+        if (b.s > 0) {
+          const sh = clamp(Math.pow(b.s / maxT, 0.52) * (waveH * 0.46), 1, waveH * 0.46);
+          ctx.fillStyle = hexA(C.up, 0.78);
+          ctx.fillRect(bx, mid - sh, Math.max(1, bw - 0.6), sh);
+        }
+        if (b.l > 0) {
+          const lh = clamp(Math.pow(b.l / maxT, 0.52) * (waveH * 0.46), 1, waveH * 0.46);
+          ctx.fillStyle = hexA(C.down, 0.78);
+          ctx.fillRect(bx, mid, Math.max(1, bw - 0.6), lh);
+        }
+      }
+    };
+
+    const drawProfile = (price: number) => {
+      const d = dataRef.current;
+      const liveHeat = d.battle.heat;
+      const ML = 56;
+      const MR = 56;
+      const MT = 56;
+      const WAVE_H = 34;
+      const MB = 30 + WAVE_H;
+      const plotW = Math.max(140, width - ML - MR);
+      const plotH = Math.max(100, height - MT - MB);
+
+      const zoomPct = ZOOMS[zoomRef.current].pct || 0.03;
+      const pLo = price * (1 - zoomPct);
+      const pHi = price * (1 + zoomPct);
+      const px = (p: number) => ML + ((p - pLo) / (pHi - pLo)) * plotW;
+
+      // Grelha vertical limpa
+      const step = niceStep(pHi - pLo);
+      ctx.strokeStyle = hexA(C.grid, 0.06);
+      ctx.fillStyle = C.muted;
+      ctx.font = "10px 'Martian Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
+        const gx = Math.round(px(p)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(gx, MT);
+        ctx.lineTo(gx, MT + plotH);
+        ctx.stroke();
+        ctx.fillText(formatNumber(p, fl, { decimals }), gx, MT + plotH + 8);
+      }
+
+      if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
+        const { pTop, step: hStep, n, unit } = liveHeat.grid;
+        const scale = hStep / Math.max(1, unit || 100);
+        const bins: { p: number; usd: number }[] = [];
+        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
+          const p = pTop - r * hStep;
+          if (p < pLo || p > pHi) continue;
+          bins.push({ p, usd: (liveHeat.live[r] || 0) * scale });
+        }
+        bins.sort((a, b) => a.p - b.p);
+        const maxBar = Math.max(...bins.map((b) => b.usd), 1);
+
+        const longsBins = bins.filter((b) => b.p <= price).reverse();
+        const shortsBins = bins.filter((b) => b.p > price);
+        let accL = 0;
+        const cumL = longsBins.map((b) => ({ p: b.p, cum: (accL += b.usd) }));
+        let accS = 0;
+        const cumS = shortsBins.map((b) => ({ p: b.p, cum: (accS += b.usd) }));
+        const maxCum = Math.max(accL, accS, 1);
+
+        // Áreas cumulativas preenchidas com gradiente suave (original CLAREZA!)
+        const drawAreaCurve = (pts2: { p: number; cum: number }[], col: string) => {
+          if (pts2.length < 2) return;
+          ctx.beginPath();
+          pts2.forEach((pt, idx) => {
+            const cx = px(pt.p);
+            const cy = MT + plotH - (pt.cum / maxCum) * (plotH * 0.85);
+            if (idx === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          });
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.lineTo(px(pts2[pts2.length - 1].p), MT + plotH);
+          ctx.lineTo(px(pts2[0].p), MT + plotH);
+          ctx.closePath();
+          const g = ctx.createLinearGradient(0, MT, 0, MT + plotH);
+          g.addColorStop(0, hexA(col, 0.2));
+          g.addColorStop(1, hexA(col, 0.01));
+          ctx.fillStyle = g;
+          ctx.fill();
+        };
+        drawAreaCurve(cumL, C.up);
+        drawAreaCurve(cumS, C.down);
+
+        // Barras arredondadas por nível de preço
+        const barW = Math.max(2.5, (hStep / (pHi - pLo)) * plotW - 1.5);
+        for (const b of bins) {
+          if (b.usd <= 0) continue;
+          const bh = (b.usd / maxBar) * (plotH * 0.68);
+          const bx = px(b.p) - barW / 2;
+          ctx.fillStyle = hexA(b.p <= price ? C.up : C.down, 0.68);
+          drawRoundRect(ctx, bx, MT + plotH - bh, barW, bh, 2);
+          ctx.fill();
+        }
+
+        // Etiquetas arredondadas dos maiores ímanes de liquidez
+        const peaks = [...bins].filter((b) => b.usd > maxBar * 0.28).sort((a, b) => b.usd - a.usd);
+        const placedX: number[] = [];
+        for (const pk of peaks) {
+          if (placedX.length >= 6) break;
+          const bx = px(pk.p);
+          if (placedX.some((ox) => Math.abs(ox - bx) < 78)) continue;
+          placedX.push(bx);
+          const bh = (pk.usd / maxBar) * (plotH * 0.68);
+          const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
+          const col = pk.p <= price ? C.up : C.down;
+          const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
+          ctx.font = "600 9.5px 'Martian Mono', monospace";
+          const lw = ctx.measureText(lbl).width + 12;
+          drawRoundRect(ctx, bx - lw / 2, by, lw, 18, 5);
+          ctx.fillStyle = hexA(C.panel, 0.95);
+          ctx.fill();
+          ctx.strokeStyle = hexA(col, 0.6);
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(lbl, bx, by + 9);
+        }
+
+        ctx.fillStyle = C.muted;
+        ctx.font = "600 10px 'IBM Plex Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(
+          `Longs abaixo · ${formatNumber(accL, fl, { compact: true, currency: "USD", decimals: 1 })}`,
+          ML + 6,
+          MT + 6,
+        );
+        ctx.textAlign = "right";
+        ctx.fillText(
+          `Shorts acima · ${formatNumber(accS, fl, { compact: true, currency: "USD", decimals: 1 })}`,
+          width - MR - 6,
+          MT + 6,
+        );
+      }
+
+      // Marcador central do preço actual
+      const cx = px(price);
+      ctx.strokeStyle = hexA(C.ink, 0.5);
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, MT);
+      ctx.lineTo(cx, MT + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const tag = formatNumber(price, fl, { decimals });
+      ctx.font = "700 10.5px 'Martian Mono', monospace";
+      const tw = ctx.measureText(tag).width + 16;
+      drawRoundRect(ctx, cx - tw / 2, MT - 24, tw, 20, 6);
+      ctx.fillStyle = C.ink;
+      ctx.fill();
+      ctx.fillStyle = C.bg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tag, cx, MT - 14);
+
+      drawMirroredWave(ML, plotW, height - WAVE_H - 4, WAVE_H);
+
+      // Hover forense no Perfil de Preço (mostra nível + acumulado até ao cursor)
+      const m = mouseRef.current;
+      if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH && liveHeat?.grid) {
+        const hoverP = pLo + ((m.x - ML) / plotW) * (pHi - pLo);
+        const { pTop, step: hStep, n, unit } = liveHeat.grid;
+        const scale = hStep / Math.max(1, unit || 100);
+        const row = Math.round((pTop - hoverP) / hStep);
+        const atLevel = row >= 0 && row < Math.min(n, liveHeat.live.length) ? (liveHeat.live[row] || 0) * scale : 0;
+        let cumToHere = 0;
+        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
+          const rp = pTop - r * hStep;
+          if ((hoverP >= price && rp > price && rp <= hoverP) || (hoverP < price && rp < price && rp >= hoverP)) {
+            cumToHere += (liveHeat.live[r] || 0) * scale;
+          }
+        }
+        ctx.strokeStyle = hexA(C.ink, 0.3);
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(m.x, MT);
+        ctx.lineTo(m.x, MT + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const sideTxt = hoverP >= price ? "Shorts" : "Longs";
+        const l1 = `${formatNumber(hoverP, fl, { decimals })} · ${sideTxt}`;
+        const l2 = `Nível ${formatNumber(atLevel, fl, { compact: true, currency: "USD", decimals: 1 })} · Acum. ${formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 })}`;
+        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        const tipW = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18;
+        const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
+        const tipY = clamp(m.y - 36, MT + 6, MT + plotH - 38);
+        drawRoundRect(ctx, tipX, tipY, tipW, 34, 6);
+        ctx.fillStyle = hexA(C.panel, 0.96);
+        ctx.fill();
+        ctx.strokeStyle = C.border;
+        ctx.stroke();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = hoverP >= price ? C.down : C.up;
+        ctx.fillText(l1, tipX + 9, tipY + 11);
+        ctx.fillStyle = C.ink;
+        ctx.fillText(l2, tipX + 9, tipY + 24);
+      }
+    };
+
+    const draw = (nowMs: number, dt: number) => {
+      const d = dataRef.current;
+      const price = d.livePrice ?? d.battle.price;
+      const ly = layersRef.current;
+
+      let sxOff = 0;
+      let syOff = 0;
+      if (shakeRef.current.mag > 0.05 && !staticMode) {
+        sxOff = (Math.random() - 0.5) * 2 * shakeRef.current.mag;
+        syOff = (Math.random() - 0.5) * 2 * shakeRef.current.mag;
+        shakeRef.current.mag *= Math.pow(0.04, dt);
+      } else {
+        shakeRef.current.mag = 0;
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = C.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      if (!price) {
+        ctx.fillStyle = C.muted;
+        ctx.font = "12px 'IBM Plex Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(t("canvasWaiting"), width / 2, height / 2);
+        return;
+      }
+
+      if (modeRef.current === "profile") {
+        drawProfile(price);
+        return;
+      }
+
+      ctx.save();
+      ctx.translate(sxOff, syOff);
+
+      const ML = 14;
+      const MR = 86;
+      const MT = 48;
+      const WAVE_H = 34;
+      const MB = 36 + WAVE_H;
+      const plotW = Math.max(120, width - ML - MR);
+      const plotH = Math.max(100, height - MT - MB);
+
+      const winMs = WINDOWS[winRef.current].ms;
+      const now = Date.now();
+      const tEnd = now + winMs * 0.06;
+      const t0w = tEnd - winMs;
+
+      type Pt = { t: number; p: number };
+      const pts: Pt[] = [];
+      const firstTickMs = d.battle.priceTrail.length ? d.battle.priceTrail[0].t : Infinity;
+      for (const c of d.candles) {
+        const ms = c.time * 1000;
+        if (ms >= t0w - 300_000 && ms < firstTickMs && ms <= tEnd) pts.push({ t: ms, p: c.close });
+      }
+      for (const p of d.battle.priceTrail) {
+        if (p.t >= t0w - 60_000 && p.t <= tEnd) pts.push(p);
+      }
+      if (!pts.length || pts[pts.length - 1].t < now - 1000) {
+        pts.push({ t: now, p: price });
+      }
+      pts.sort((a, b) => a.t - b.t);
+
+      const zoomPct = ZOOMS[zoomRef.current].pct;
+      let pLo = price * (1 - (zoomPct || 0.015));
+      let pHi = price * (1 + (zoomPct || 0.015));
+      if (zoomPct === 0) {
+        const vis = pts.filter((p) => p.t >= t0w);
+        if (vis.length) {
+          pLo = Math.min(...vis.map((p) => p.p), price);
+          pHi = Math.max(...vis.map((p) => p.p), price);
+        }
+        const pad = Math.max((pHi - pLo) * 0.45, price * 0.004);
+        pLo -= pad;
+        pHi += pad;
+      }
+
+      const x = (ms: number) => ML + ((ms - t0w) / (tEnd - t0w)) * plotW;
+      const y = (p: number) => MT + (1 - (p - pLo) / (pHi - pLo)) * plotH;
+      const py = y(price);
+      const nowX = x(now);
+
+      // 1. Campo topográfico de liquidez (contínuo até ao presente)
+      const bmp = heatBmpRef.current;
+      const meta = heatMetaRef.current;
+      if (ly.heat && bmp && meta && d.heatmap) {
+        const hm = d.heatmap;
+        const cols = hm.strips.length;
+        const heatEnd = meta.t0 + (cols - 1) * meta.colMs;
+        const pTop = meta.priceTop;
+        const sy = Math.max(0, (pTop - Math.min(pHi, pTop)) / hm.binSize);
+        const sy2 = Math.min(hm.binCount, (pTop - Math.max(pLo, hm.priceMin)) / hm.binSize);
+        const dy = y(Math.min(pHi, pTop));
+        const dh = y(Math.max(pLo, hm.priceMin)) - dy;
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha = 0.72;
+
+        const sx = Math.max(0, (t0w - meta.t0) / meta.colMs);
+        const sx2 = Math.min(cols - 1, (Math.min(tEnd, heatEnd) - meta.t0) / meta.colMs);
+        const dx = x(Math.max(t0w, meta.t0));
+        const dx2 = x(Math.min(tEnd, heatEnd));
+        if (sx2 > sx && dh > 0) {
+          ctx.drawImage(
+            bmp,
+            sx,
+            sy,
+            Math.max(1, sx2 - sx),
+            Math.max(1, sy2 - sy),
+            dx,
+            dy,
+            Math.max(1, dx2 - dx),
+            dh,
+          );
+        }
+        if (dx2 < width - MR && dh > 0) {
+          ctx.drawImage(
+            bmp,
+            cols - 1,
+            sy,
+            1,
+            Math.max(1, sy2 - sy),
+            Math.max(ML, dx2),
+            dy,
+            width - MR - Math.max(ML, dx2),
+            dh,
+          );
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // 1b. Varrimento Radar Térmico CLAREZA (feixe vertical subtil a cada 6,5s)
+      if (!staticMode) {
+        const sweepT = (nowMs % 6500) / 6500;
+        const sweepX = ML + sweepT * plotW;
+        const sweepG = ctx.createLinearGradient(sweepX - 72, 0, sweepX + 4, 0);
+        sweepG.addColorStop(0, hexA(C.ink, 0));
+        sweepG.addColorStop(0.85, hexA(C.ink, 0.045));
+        sweepG.addColorStop(1, hexA(C.ink, 0.14));
+        ctx.fillStyle = sweepG;
+        ctx.fillRect(Math.max(ML, sweepX - 72), MT, Math.min(76, sweepX - ML + 4), plotH);
+      }
+
+      // 2. Grelha horizontal subtil + eixo de preço à direita (limpo, moderno)
+      const step = niceStep(pHi - pLo);
+      ctx.strokeStyle = hexA(C.grid, 0.06);
+      ctx.fillStyle = C.muted;
+      ctx.lineWidth = 1;
+      ctx.font = "10px 'Martian Mono', monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
+        const gy = Math.round(y(p)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(ML, gy);
+        ctx.lineTo(width - MR, gy);
+        ctx.stroke();
+        ctx.fillText(
+          formatNumber(p, fl, { decimals: step >= 100 ? 0 : decimals + 1 }),
+          width - MR + 10,
+          gy,
+        );
+      }
+
+      // 3. Perfil de liquidez integrado discretamente na borda direita do gráfico
+      const liveHeat = d.battle.heat;
+      if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
+        const { pTop, step: hStep, n } = liveHeat.grid;
+        let maxBar = 0;
+        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
+          const p = pTop - r * hStep;
+          if (p >= pLo && p <= pHi && liveHeat.live[r] > maxBar) maxBar = liveHeat.live[r];
+        }
+        if (maxBar > 0) {
+          const maxW = Math.min(54, plotW * 0.09);
+          const barH = Math.max(1.8, (hStep / (pHi - pLo)) * plotH);
+          for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
+            const val = liveHeat.live[r];
+            if (!val) continue;
+            const p = pTop - r * hStep;
+            if (p < pLo || p > pHi) continue;
+            const ratio = Math.pow(val / maxBar, 0.68);
+            const bw = Math.max(2, ratio * maxW);
+            const by = y(p) - barH / 2;
+            ctx.fillStyle = hexA(p >= price ? C.down : C.up, 0.22 + ratio * 0.5);
+            ctx.fillRect(width - MR - bw, by, bw, Math.max(1.2, barH - 0.8));
+          }
+        }
+      }
+
+      // 4. Muralhas de livro como escudos de energia com brilho proporcional ao tamanho
+      if (ly.walls) {
+        const walls = [...d.battle.walls]
+          .filter((w) => w.p > pLo && w.p < pHi)
+          .sort((a, b) => b.usd - a.usd)
+          .slice(0, 5);
+        const maxWall = Math.max(...walls.map((w) => w.usd), 1);
+        const placedY: number[] = [];
+        for (const w of walls) {
+          const wy = y(w.p);
+          if (
+            wy < MT + 14 ||
+            wy > MT + plotH - 14 ||
+            placedY.some((prev) => Math.abs(prev - wy) < 26)
+          ) {
+            continue;
+          }
+          placedY.push(wy);
+          const isBid = w.side === "bid";
+          const col = isBid ? C.up : C.down;
+          const strength = clamp(w.usd / maxWall, 0.25, 1);
+          const shimmer = staticMode ? 0.65 : 0.55 + 0.45 * Math.sin(nowMs * 0.003 + wy * 0.04);
+
+          // Aura de escudo de energia (altura proporcional à força da muralha)
+          const shieldH = 5 + strength * 7;
+          const sg = ctx.createLinearGradient(0, wy - shieldH, 0, wy + shieldH);
+          sg.addColorStop(0, hexA(col, 0));
+          sg.addColorStop(0.5, hexA(col, (0.09 + strength * 0.12) * shimmer));
+          sg.addColorStop(1, hexA(col, 0));
+          ctx.fillStyle = sg;
+          ctx.fillRect(ML, wy - shieldH, plotW, shieldH * 2);
+
+          // Linha núcleo com onda de energia a correr
+          ctx.strokeStyle = hexA(col, 0.36 + strength * 0.28);
+          ctx.lineWidth = 1 + strength * 0.7;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = staticMode ? 0 : -(nowMs * 0.018 * (isBid ? 1 : -1));
+          ctx.beginPath();
+          ctx.moveTo(ML, wy);
+          ctx.lineTo(width - MR, wy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+
+          const ageTxt =
+            w.age != null && w.age >= 60
+              ? ` · ${Math.floor(w.age / 60)}m`
+              : w.age != null && w.age > 0
+                ? ` · ${Math.round(w.age)}s`
+                : "";
+          const movedTxt = w.moved ? " · movida" : "";
+          const lbl = `${isBid ? "Muralha Compra" : "Muralha Venda"} · ${formatNumber(w.usd, fl, {
+            compact: true,
+            currency: "USD",
+            decimals: 1,
+          })}${ageTxt}${movedTxt}`;
+          ctx.font = "500 9.5px 'IBM Plex Sans', sans-serif";
+          const tw = ctx.measureText(lbl).width + 18;
+          drawRoundRect(ctx, ML + 8, wy - 10, tw, 20, 6);
+          ctx.fillStyle = hexA(C.panel, 0.94);
+          ctx.fill();
+          ctx.strokeStyle = hexA(col, 0.52);
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(ML + 16, wy, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = C.ink;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(lbl, ML + 23, wy + 0.5);
+        }
+      }
+
+      // 4b. Camada opcional de Opções Deribit (Max Pain & Gamma Flip)
+      if (ly.options && d.battle.options) {
+        const optLines: { p: number; label: string; col: string }[] = [];
+        if (d.battle.options.pain) {
+          optLines.push({ p: d.battle.options.pain, label: "MAX PAIN", col: C.amber });
+        }
+        if (d.battle.options.flip) {
+          optLines.push({ p: d.battle.options.flip, label: "GAMMA FLIP", col: C.ink });
+        }
+        for (const ol of optLines) {
+          if (ol.p < pLo || ol.p > pHi) continue;
+          const oy = y(ol.p);
+          ctx.strokeStyle = hexA(ol.col, 0.55);
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(ML, oy);
+          ctx.lineTo(width - MR, oy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const tag2 = `${ol.label} · ${formatNumber(ol.p, fl, { decimals: 0 })}`;
+          ctx.font = "600 9px 'Martian Mono', monospace";
+          const tw2 = ctx.measureText(tag2).width + 14;
+          drawRoundRect(ctx, width / 2 - tw2 / 2, oy - 9, tw2, 18, 5);
+          ctx.fillStyle = hexA(C.panel, 0.94);
+          ctx.fill();
+          ctx.strokeStyle = hexA(ol.col, 0.65);
+          ctx.stroke();
+          ctx.fillStyle = ol.col;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tag2, width / 2, oy);
+        }
+      }
+
+      // 5. Ímanes de liquidação (clusters armados arredondados)
+      if (ly.clusters && liveHeat?.levels?.length) {
+        const visibleLevels = liveHeat.levels.filter((lv) => lv.p > pLo && lv.p < pHi && !lv.swept);
+        const topShorts = visibleLevels
+          .filter((lv) => lv.p > price)
+          .sort((a, b) => b.usd - a.usd)
+          .slice(0, 3);
+        const topLongs = visibleLevels
+          .filter((lv) => lv.p < price)
+          .sort((a, b) => b.usd - a.usd)
+          .slice(0, 3);
+        const pulse = 0.55 + 0.45 * Math.sin(nowMs * 0.008);
+        const clusterY: number[] = [];
+        for (const lv of [...topShorts, ...topLongs]) {
+          const cy = y(lv.p);
+          if (
+            cy < MT + 14 ||
+            cy > MT + plotH - 14 ||
+            Math.abs(cy - py) < 24 ||
+            clusterY.some((prev) => Math.abs(prev - cy) < 28)
+          ) {
+            continue;
+          }
+          clusterY.push(cy);
+          const distPct = ((lv.p - price) / price) * 100;
+          const armed = Math.abs(distPct) <= 0.5;
+          const isShort = lv.p > price;
+          const col = armed ? C.amber : isShort ? C.down : C.up;
+          const mainTxt = `${formatNumber(lv.usd, fl, {
+            compact: true,
+            currency: "USD",
+            decimals: 1,
+          })} ${armed ? "ARMADO" : isShort ? "Shorts" : "Longs"} · ${distPct >= 0 ? "+" : ""}${distPct.toFixed(1)}%`;
+          ctx.font = "600 9.5px 'Martian Mono', monospace";
+          const bw = ctx.measureText(mainTxt).width + 16;
+          const bx = width - MR - bw - 14;
+          drawRoundRect(ctx, bx, cy - 10, bw, 20, 6);
+          ctx.fillStyle = hexA(C.panel, 0.94);
+          ctx.fill();
+          ctx.strokeStyle = hexA(col, armed ? 0.55 + 0.45 * pulse : 0.65);
+          ctx.lineWidth = armed ? 1.4 : 1;
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(mainTxt, bx + 8, cy + 0.5);
+        }
+      }
+
+      // 6. Pontos históricos de liquidação
+      for (const e of d.liquidations) {
+        if (e.ts < t0w || e.ts > now) continue;
+        if (e.est && e.usd < 10_000) continue;
+        const ex = x(e.ts);
+        const ey = y(e.p);
+        if (ex < ML || ex > width - MR || ey < MT || ey > MT + plotH) continue;
+        ctx.fillStyle = hexA(e.side === "long" ? C.down : C.up, e.est ? 0.32 : 0.65);
+        const r = clamp(Math.sqrt(e.usd) / 260, 1.5, 4.6);
+        ctx.beginPath();
+        ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      while (queueRef.current.length) {
+        const e = queueRef.current.shift();
+        if (e && e.ts >= t0w) spawnPop(e, x(e.ts), y(e.p));
+      }
+
+      // 7. Fita de preço preenchida em área gradiente luminosa (assinatura original CLAREZA!)
+      if (pts.length > 1) {
+        const visPts = pts.filter((p) => x(p.t) >= ML);
+        if (visPts.length > 1) {
+          const firstX = x(visPts[0].t);
+          const lastX = x(visPts[visPts.length - 1].t);
+          const trendUp = visPts[visPts.length - 1].p >= visPts[0].p;
+          const tint = trendUp ? C.up : C.down;
+
+          ctx.beginPath();
+          visPts.forEach((p, idx) => {
+            const px2 = x(p.t);
+            const py2 = y(p.p);
+            if (idx === 0) ctx.moveTo(px2, py2);
+            else ctx.lineTo(px2, py2);
+          });
+          // Glow sob a curva
+          ctx.strokeStyle = hexA(tint, 0.22);
+          ctx.lineWidth = 6;
+          ctx.stroke();
+          // Linha principal nítida em platina
+          ctx.strokeStyle = C.ink;
+          ctx.lineWidth = 1.9;
+          ctx.stroke();
+
+          // Preenchimento em área gradiente suave
+          ctx.lineTo(lastX, MT + plotH);
+          ctx.lineTo(firstX, MT + plotH);
+          ctx.closePath();
+          const areaG = ctx.createLinearGradient(0, py - 80, 0, MT + plotH);
+          areaG.addColorStop(0, hexA(tint, 0.16));
+          areaG.addColorStop(0.55, hexA(tint, 0.04));
+          areaG.addColorStop(1, hexA(C.bg, 0));
+          ctx.fillStyle = areaG;
+          ctx.fill();
+        }
+      }
+
+      // 8. Pulso sonar na cabeça do preço vivo + pill arredondada no eixo direito
+      spawnSparks(nowX, py, d.battle.flowFrames);
+      const beacon = staticMode ? 0.5 : (nowMs % 2000) / 2000;
+      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.45);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(nowX, py, 4 + beacon * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexA(C.ink, 0.25);
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(nowX, py);
+      ctx.lineTo(width - MR, py);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = C.ink;
+      ctx.beginPath();
+      ctx.arc(nowX, py, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const priceTxt = formatNumber(price, fl, { decimals });
+      ctx.font = "700 10.5px 'Martian Mono', monospace";
+      const pillW = Math.max(MR - 12, ctx.measureText(priceTxt).width + 14);
+      drawRoundRect(ctx, width - MR + 4, py - 11, pillW, 22, 6);
+      ctx.fillStyle = C.ink;
+      ctx.fill();
+      ctx.fillStyle = C.bg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(priceTxt, width - MR + 4 + pillW / 2, py + 0.5);
+
+      // 9. Faíscas de fluxo, ondas de choque & partículas
+      ctx.globalCompositeOperation = "lighter";
+      if (ly.sparks) {
+        for (const sp of sparksRef.current) {
+          sp.life -= dt;
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          const alpha = clamp(sp.life / sp.max, 0, 1);
+          const dir = sp.vy < 0 ? 1 : -1;
+          ctx.strokeStyle = hexA(sp.color, 0.82 * alpha);
+          ctx.lineWidth = sp.label ? 2.1 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(sp.x, sp.y);
+          ctx.lineTo(sp.x, sp.y + dir * sp.len);
+          ctx.stroke();
+          if (sp.label && alpha > 0.25) {
+            ctx.font = "600 9px 'Martian Mono', monospace";
+            ctx.fillStyle = hexA(sp.color, alpha);
+            ctx.textAlign = "center";
+            ctx.fillText(sp.label, sp.x, sp.y - dir * 6);
+          }
+        }
+        sparksRef.current = sparksRef.current.filter((sp) => sp.life > 0);
+      }
+      for (const r of ringsRef.current) {
+        r.life -= dt;
+        const q = clamp(1 - r.life / r.max, 0, 1);
+        const rad = 3 + (r.r1 - 3) * (1 - Math.pow(1 - q, 3));
+        ctx.strokeStyle = hexA(r.color, 0.85 * (r.life / r.max));
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        // Segundo anel de choque em eco para explosões grandes
+        if (r.r1 > 28) {
+          ctx.strokeStyle = hexA(r.color, 0.42 * (r.life / r.max));
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(r.x, r.y, rad * 0.62, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ringsRef.current = ringsRef.current.filter((r) => r.life > 0);
+      for (const p of particlesRef.current) {
+        p.life -= dt;
+        p.vx *= Math.pow(0.28, dt);
+        p.vy = p.vy * Math.pow(0.28, dt) + 22 * dt; // leve gravidade + drag físico
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        ctx.fillStyle = hexA(p.color, 0.92 * clamp(p.life / p.max, 0, 1));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      particlesRef.current = particlesRef.current.filter((p) => p.life > 0);
+      ctx.globalCompositeOperation = "source-over";
+
+      ctx.textAlign = "center";
+      ctx.lineJoin = "round";
+      for (const txt of textsRef.current) {
+        txt.life -= dt;
+        txt.y -= 11 * dt;
+        const a = clamp(txt.life / txt.max, 0, 1);
+        ctx.font = "700 10.5px 'Martian Mono', monospace";
+        ctx.strokeStyle = hexA(C.bg, 0.92 * a);
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(txt.txt, txt.x, txt.y);
+        ctx.fillStyle = hexA(txt.color, a);
+        ctx.fillText(txt.txt, txt.x, txt.y);
+        if (txt.sub) {
+          ctx.font = "500 8.5px 'IBM Plex Sans', sans-serif";
+          ctx.strokeText(txt.sub, txt.x, txt.y + 11);
+          ctx.fillStyle = hexA(C.ink, 0.75 * a);
+          ctx.fillText(txt.sub, txt.x, txt.y + 11);
+        }
+      }
+      textsRef.current = textsRef.current.filter((x2) => x2.life > 0);
+
+      // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.font = "9.5px 'Martian Mono', monospace";
+      for (let i = 0; i <= 5; i++) {
+        const ms = t0w + ((tEnd - t0w) * i) / 5;
+        const tx = x(ms);
+        const label = new Date(ms).toLocaleTimeString(fl, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          timeZone: "Europe/Lisbon",
+        });
+        ctx.fillStyle = C.faint;
+        ctx.fillText(label, clamp(tx, ML + 20, width - MR - 20), MT + plotH + 8);
+      }
+      drawMirroredWave(ML, plotW, height - WAVE_H - 4, WAVE_H);
+
+      // 11. Crosshair forense arredondado (inclui liquidez estimada no cursor + onda 24h)
+      const m = mouseRef.current;
+      const waveTop = height - WAVE_H - 4;
+      if (m && m.x >= ML && m.x <= width - MR && m.y >= waveTop && m.y <= height - 4 && d.battle.timeline24h.length) {
+        const idx = clamp(
+          Math.floor(((m.x - ML) / plotW) * d.battle.timeline24h.length),
+          0,
+          d.battle.timeline24h.length - 1,
+        );
+        const bk = d.battle.timeline24h[idx];
+        const ts = new Date(bk.t).toLocaleTimeString(fl, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          timeZone: "Europe/Lisbon",
+        });
+        const wTip = `${ts} · Longs ${formatNumber(bk.l, fl, { compact: true, currency: "USD", decimals: 1 })} · Shorts ${formatNumber(bk.s, fl, { compact: true, currency: "USD", decimals: 1 })}`;
+        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        const tw = ctx.measureText(wTip).width + 16;
+        const tx = clamp(m.x - tw / 2, ML, width - MR - tw);
+        drawRoundRect(ctx, tx, waveTop - 24, tw, 20, 6);
+        ctx.fillStyle = hexA(C.panel, 0.96);
+        ctx.fill();
+        ctx.strokeStyle = C.border;
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(wTip, tx + 8, waveTop - 14);
+      } else if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH) {
+        const hoverPrice = pLo + (1 - (m.y - MT) / plotH) * (pHi - pLo);
+        const hoverMs = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
+        ctx.strokeStyle = hexA(C.ink, 0.22);
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ML, m.y);
+        ctx.lineTo(width - MR, m.y);
+        ctx.moveTo(m.x, MT);
+        ctx.lineTo(m.x, MT + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const distPct = ((hoverPrice - price) / price) * 100;
+        const timeStr = new Date(hoverMs).toLocaleTimeString(fl, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+          timeZone: "Europe/Lisbon",
+        });
+
+        let heatLine = "";
+        if (liveHeat?.grid && liveHeat.live.length) {
+          const row = Math.round((liveHeat.grid.pTop - hoverPrice) / liveHeat.grid.step);
+          if (row >= 0 && row < Math.min(liveHeat.grid.n, liveHeat.live.length)) {
+            const usd = (liveHeat.live[row] || 0) * (liveHeat.grid.step / Math.max(1, liveHeat.grid.unit || 100));
+            if (usd > 1000) {
+              heatLine = `${hoverPrice >= price ? "Shorts" : "Longs"} em risco: ${formatNumber(usd, fl, { compact: true, currency: "USD", decimals: 1 })}`;
+            }
+          }
+        }
+
+        const tip = `${formatNumber(hoverPrice, fl, { decimals })} (${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%) · ${timeStr}`;
+        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        const tipW = Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18;
+        const tipH = heatLine ? 34 : 20;
+        const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
+        const tipY = clamp(m.y - tipH - 6, MT + 4, MT + plotH - tipH - 4);
+        drawRoundRect(ctx, tipX, tipY, tipW, tipH, 6);
+        ctx.fillStyle = hexA(C.panel, 0.96);
+        ctx.fill();
+        ctx.strokeStyle = C.border;
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tip, tipX + 9, tipY + 10);
+        if (heatLine) {
+          ctx.fillStyle = hoverPrice >= price ? C.down : C.up;
+          ctx.fillText(heatLine, tipX + 9, tipY + 24);
+        }
+      }
+
+      ctx.restore();
+    };
+
+    let raf = 0;
+    let last = 0;
+    const loop = (ms: number) => {
+      const dt = Math.min((ms - (last || ms)) / 1000, 0.05);
+      last = ms;
+      draw(ms, dt);
+      if (!staticMode) raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    const timer = staticMode ? setInterval(() => draw(performance.now(), 0), 1500) : null;
+
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) clearInterval(timer);
+      ro.disconnect();
+      themeObs.disconnect();
+      wrap.removeEventListener("mousemove", onMove);
+      wrap.removeEventListener("mouseleave", onLeave);
+    };
+  }, [coin, subdued, t, fl, decimals]);
+
+  const toggleLayer = (k: keyof Layers) =>
+    setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
+
+  return (
+    <div className="frontline-wrap relative h-full w-full overflow-hidden">
+      <div
+        ref={wrapRef}
+        className="absolute inset-0 cursor-crosshair"
+        role="img"
+        aria-label={t("frontlineAria", { coin })}
+      >
+        <canvas ref={canvasRef} className="block" />
+      </div>
+
+      {/* Controlos superiores esquerdos — estado + janela temporal + zoom */}
+      <div className="cl-hud cl-hud-tl">
+        <span className="cl-live-badge">
+          <i
+            className={battle.connection === "live" ? "is-live" : "is-warn"}
+            aria-hidden="true"
+          />
+          {battle.supported
+            ? t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
+            : t("battleUnsupported")}
+        </span>
+        {viewMode === "curve" && (
+          <div className="cl-seg" role="group" aria-label={t("windowAria")}>
+            {WINDOWS.map((w, i) => (
+              <button
+                key={w.key}
+                type="button"
+                onClick={() => setWinIdx(i)}
+                aria-pressed={i === winIdx}
+                className={i === winIdx ? "is-active" : ""}
+              >
+                {w.key}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="cl-seg cl-hud-zoom" role="group" aria-label={t("zoomAria")}>
+          {ZOOMS.map((z, i) => (
+            <button
+              key={z.key}
+              type="button"
+              onClick={() => setZoomIdx(i)}
+              aria-pressed={i === zoomIdx}
+              className={i === zoomIdx ? "is-active" : ""}
+            >
+              {z.key}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Controlos superiores direitos — Curva Temporal / Perfil de Preço + Camadas */}
+      <div className="cl-hud cl-hud-tr">
+        <div className="cl-seg" role="group" aria-label="Modo de visualização">
+          <button
+            type="button"
+            aria-pressed={viewMode === "curve"}
+            onClick={() => setViewMode("curve")}
+            className={viewMode === "curve" ? "is-active" : ""}
+          >
+            Curva Temporal
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === "profile"}
+            onClick={() => setViewMode("profile")}
+            className={viewMode === "profile" ? "is-active" : ""}
+          >
+            Perfil de Preço
+          </button>
+        </div>
+        {viewMode === "curve" && (
+          <div className="cl-seg cl-hud-layers" role="group" aria-label={t("layersAria")}>
+            {(
+              [
+                ["heat", t("layerHeat")],
+                ["sparks", "Fluxo"],
+                ["walls", t("layerWalls")],
+                ["clusters", t("layerClusters")],
+                ["options", "Opções"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={layers[key]}
+                onClick={() => toggleLayer(key)}
+                className={layers[key] ? "is-active" : ""}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Alerta discreto de evento relevante (apenas na curva temporal) */}
+      {viewMode === "curve" && latestAlert && latestAlert.usd && (
+        <div className="cl-event-pill" aria-live="polite">
+          <span className="cl-event-dot" aria-hidden="true" />
+          <span>
+            {latestAlert.kind === "wall_pulled"
+              ? "Muralha retirada"
+              : latestAlert.kind === "cascade"
+                ? "Cascata"
+                : "Escaramuça"}
+          </span>
+          <strong>
+            {formatNumber(latestAlert.usd, fl, { compact: true, currency: "USD", decimals: 1 })}
+          </strong>
+          {latestAlert.p != null && (
+            <em>@ {formatNumber(latestAlert.p, fl, { decimals })}</em>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

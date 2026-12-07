@@ -52,7 +52,8 @@ export type DensitySection =
   | "atlasFull"
   | "contextoPortugal"
   | "contextoSeguranca"
-  | "methodSources";
+  | "methodSources"
+  | "frenteDepth";
 
 const RULES: Record<
   DensitySection,
@@ -70,6 +71,7 @@ const RULES: Record<
   contextoPortugal: {}, // orientação legal/fiscal serve todos os níveis
   contextoSeguranca: { min: "operator" },
   methodSources: { min: "analyst" },
+  frenteDepth: { min: "operator" },
 };
 
 export function showDensity(

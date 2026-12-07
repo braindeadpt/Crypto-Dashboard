@@ -3,9 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { wss } from "@/lib/data/sources";
 
+export type ForceLiqSymbol =
+  | "BTCUSDT"
+  | "ETHUSDT"
+  | "SOLUSDT"
+  | "HYPEUSDT"
+  | "XMRUSDT"
+  | "AVAXUSDT";
+
 export type ForceLiqEvent = {
   id: string;
-  symbol: "BTCUSDT" | "ETHUSDT" | "SOLUSDT";
+  symbol: ForceLiqSymbol;
   /** Liquidated side: long = SELL force order, short = BUY force order */
   side: "long" | "short";
   price: number;
@@ -29,12 +37,22 @@ export type ForceLiqWindow = {
   lastEventAt: number | null;
 };
 
-/** All-market liquidations — denser than per-symbol; we filter to majors. */
-const WS_URL = `${wss("binance_ws_futures")}/ws/!forceOrder@arr`;
-const ALLOWED = new Set(["BTCUSDT", "ETHUSDT", "SOLUSDT"]);
+/** All-market liquidations — denser than per-symbol; we filter to majors.
+ * O stream viaja combinado com um canário `markPrice@1s`: liquidações podem
+ * estar legitimamente em silêncio (mercado calmo), mas o markPrice dispara
+ * a cada segundo. Se nem o canário chega, o pipe está morto (firewall a
+ * filtrar WS) e o UI tem de o admitir — nunca dizer «em direto» às cegas. */
+const WS_URL = `${wss("binance_ws_futures")}/stream?streams=!forceOrder@arr/btcusdt@markPrice@1s`;
+const DEFAULT_SYMBOLS: readonly ForceLiqSymbol[] = [
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT",
+];
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_EVENTS = 200;
 const MAX_BACKOFF_MS = 30_000;
+/** Silêncio total (nem canário) que declara o pipe morto. */
+const PIPE_DEAD_MS = 12_000;
 
 type RawForce = {
   e?: string;
@@ -54,12 +72,12 @@ type RawMsg = RawForce & {
   data?: RawForce;
 };
 
-function parseEvent(raw: RawMsg): ForceLiqEvent | null {
+function parseEvent(raw: RawMsg, allowed: ReadonlySet<string>): ForceLiqEvent | null {
   const payload = raw.data?.o ? raw.data : raw;
   const o = payload.o;
   if (!o?.s || !o.S) return null;
   const symbol = o.s.toUpperCase();
-  if (!ALLOWED.has(symbol)) return null;
+  if (!allowed.has(symbol)) return null;
   const price = Number(o.ap || o.p);
   const qty = Number(o.z || o.q);
   if (!Number.isFinite(price) || !Number.isFinite(qty) || qty <= 0) return null;
@@ -120,8 +138,10 @@ const EMPTY: ForceLiqWindow = {
  * Live Binance USD-M forceOrder stream (public, no API key).
  * Sliding 60-minute window of real liquidations for BTC/ETH/SOL.
  */
-export function useForceLiquidations(opts: { enabled?: boolean } = {}): ForceLiqWindow {
-  const { enabled = true } = opts;
+export function useForceLiquidations(
+  opts: { enabled?: boolean; symbols?: readonly ForceLiqSymbol[] } = {},
+): ForceLiqWindow {
+  const { enabled = true, symbols = DEFAULT_SYMBOLS } = opts;
   const [state, setState] = useState<ForceLiqWindow>(EMPTY);
   const eventsRef = useRef<ForceLiqEvent[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
@@ -132,9 +152,13 @@ export function useForceLiquidations(opts: { enabled?: boolean } = {}): ForceLiq
   const stoppedRef = useRef(false);
   /** Prevents intentional close()/Strict Mode cleanup from scheduling reconnect. */
   const skipCloseReconnectRef = useRef(false);
+  /** Epoch da última frame recebida (0 = ainda nenhuma neste socket). */
+  const lastFrameAt = useRef(0);
+  const watchdogTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     stoppedRef.current = false;
+    const allowed = new Set<string>(symbols);
 
     const publish = (connection: ForceLiqConnection) => {
       connRef.current = connection;
@@ -189,12 +213,17 @@ export function useForceLiquidations(opts: { enabled?: boolean } = {}): ForceLiq
           return;
         }
         backoffRef.current = 1000;
-        publish("live");
+        // «live» só se declara quando chega a PRIMEIRA frame — um handshake
+        // aberto sem dados (firewall a filtrar) não é uma ligação viva.
+        lastFrameAt.current = 0;
       };
 
       ws.onmessage = (ev) => {
+        // Qualquer frame — canário ou liquidação — prova o pipe vivo.
+        lastFrameAt.current = Date.now();
+        if (connRef.current !== "live") publish("live");
         try {
-          const parsed = parseEvent(JSON.parse(String(ev.data)) as RawMsg);
+          const parsed = parseEvent(JSON.parse(String(ev.data)) as RawMsg, allowed);
           if (!parsed) return;
           eventsRef.current = [...eventsRef.current, parsed];
           publish("live");
@@ -236,14 +265,39 @@ export function useForceLiquidations(opts: { enabled?: boolean } = {}): ForceLiq
       publish(connRef.current);
     }, 30_000);
 
+    // Watchdog do pipe — se o socket está aberto mas nem o canário de 1s
+    // chega, a rede está a filtrar frames: fechar, admitir e retentar com
+    // backoff em vez de mentir «em direto» sobre um tubo vazio.
+    watchdogTimer.current = setInterval(() => {
+      if (stoppedRef.current || !wsRef.current) return;
+      const silent =
+        lastFrameAt.current === 0 ||
+        Date.now() - lastFrameAt.current > PIPE_DEAD_MS;
+      if (!silent) return;
+      const ws = wsRef.current;
+      wsRef.current = null;
+      publish("reconnecting");
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      const wait = backoffRef.current;
+      backoffRef.current = Math.min(MAX_BACKOFF_MS, wait * 2);
+      clearReconnect();
+      reconnectTimer.current = setTimeout(connect, wait);
+    }, 4_000);
+
     return () => {
       stoppedRef.current = true;
       clearReconnect();
       if (pruneTimer.current) clearInterval(pruneTimer.current);
+      if (watchdogTimer.current) clearInterval(watchdogTimer.current);
       document.removeEventListener("visibilitychange", onVisibility);
       disposeSocket();
     };
-  }, [enabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- symbols é identidade estável por serialize
+  }, [enabled, symbols.join(",")]);
 
   return state;
 }

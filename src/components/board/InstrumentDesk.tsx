@@ -1,6 +1,7 @@
 "use client";
 
 import { LiveLiquidations } from "@/components/board/LiveLiquidations";
+import { FrenteTeaser } from "@/components/frente/FrenteTeaser";
 import {
   ActHead,
   EtfMini,
@@ -581,6 +582,7 @@ export function InstrumentDesk({
             </Panel>
 
             <LiveLiquidations compact />
+            <div className="px-4 pb-2"><FrenteTeaser /></div>
           </div>
         </div>
       </div>

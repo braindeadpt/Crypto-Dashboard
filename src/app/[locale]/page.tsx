@@ -1,12 +1,15 @@
-import { Sala } from "@/components/board/Sala";
+import { FrenteDesk } from "@/components/frente/FrenteDesk";
 import { getFrontPageData } from "@/lib/data/bundle";
-import { fetchBtcEur } from "@/lib/data/coingecko";
 import { fetchDerivativesSnapshot } from "@/lib/data/derivatives";
 import { fetchEtfSnapshot } from "@/lib/data/etf";
-import { readHealth } from "@/lib/data/health";
-import { fetchLiquiditySnapshot } from "@/lib/data/liquidity";
-import { getConcordancia } from "@/lib/history/concordancia";
-import { getHistoryPoints } from "@/lib/history/points";
+import { fetchHlAssetCtx } from "@/lib/data/hyperliquid";
+import { fetchWireFeed } from "@/lib/data/wire";
+import { fetchFrenteCandles } from "@/lib/frente/candles";
+import { isFrenteCoin, type FrenteCoin } from "@/lib/frente/coins";
+import { fetchHeatmap } from "@/lib/frente/heatmap";
+import { fetchLqHeatmap } from "@/lib/frente/lqfun";
+import { fetchOrderflowSeed } from "@/lib/frente/orderflow";
+import { buildFrenteSeeds } from "@/lib/frente/seeds";
 import { setRequestLocale } from "next-intl/server";
 import { Suspense } from "react";
 import BoardLoading from "./loading";
@@ -16,27 +19,37 @@ export const revalidate = 60;
 
 export default async function HomePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ moeda?: string }>;
 }) {
   const { locale } = await params;
+  const sp = await searchParams;
   setRequestLocale(locale);
+
+  const initialCoin: FrenteCoin =
+    sp.moeda && isFrenteCoin(sp.moeda.toUpperCase())
+      ? (sp.moeda.toUpperCase() as FrenteCoin)
+      : "BTC";
 
   return (
     <Suspense fallback={<BoardLoading />}>
-      <HomeBoard locale={locale} />
+      <HomeWarzone initialCoin={initialCoin} />
     </Suspense>
   );
 }
 
-/** Fim-de-semana é normal — a janela honesta são 36h sobre o último ponto
- *  publicado (F2). Fora do componente para não contar como impuro em render. */
 async function fetchEtfWithFreshness() {
   try {
     const snap = await fetchEtfSnapshot();
     if (snap == null) return null;
+    const btcM = snap.btc?.latest?.totalUsdM ?? null;
+    const ethM = snap.eth?.latest?.totalUsdM ?? null;
+    const netM = btcM == null && ethM == null ? null : (btcM ?? 0) + (ethM ?? 0);
     return {
-      snap,
+      netM,
+      lastDay: snap.btc?.latest?.date ?? snap.eth?.latest?.date ?? null,
       stale36h: Date.now() - Date.parse(snap.updatedAt) > 36 * 60 * 60_000,
     };
   } catch {
@@ -44,70 +57,61 @@ async function fetchEtfWithFreshness() {
   }
 }
 
-async function HomeBoard({ locale }: { locale: string }) {
-  /* Cada fonte falha em isolamento — o instrumento respectivo mostra
-   * state "down" em vez de derrubar a Sala inteira (F2/F0). */
-  const [
-    data,
-    concordancia,
-    etf,
-    liquidity,
-    derivs,
-    tvlSeries,
-    btcHourly,
-    btcEur,
-    healthSeed,
-  ] = await Promise.all([
-    getFrontPageData(),
-    getConcordancia().catch(() => null),
-    fetchEtfWithFreshness(),
-    fetchLiquiditySnapshot().catch(() => null),
-    fetchDerivativesSnapshot().catch(() => null),
-    getHistoryPoints("tvl").catch(() => ({ points: [], updatedAt: null })),
-    getHistoryPoints("price_btc_1h").catch(() => ({
-      points: [],
-      updatedAt: null,
-    })),
-    fetchBtcEur().catch(() => null),
-    readHealth().catch(() => null),
-  ]).catch(() => [null, null, null, null, null, null, null, null, null] as const);
+async function HomeWarzone({ initialCoin }: { initialCoin: FrenteCoin }) {
+  const [front, derivs, hlCtx, orderflow, candles, heatmap, wire, etf] =
+    await Promise.all([
+      getFrontPageData().catch(() => null),
+      fetchDerivativesSnapshot().catch(() => null),
+      fetchHlAssetCtx("HYPE").catch(() => null),
+      fetchOrderflowSeed(initialCoin).catch(() => ({
+        buckets: [],
+        coverage: "none" as const,
+      })),
+      fetchFrenteCandles(initialCoin, "5m", 288).catch(() => []),
+      fetchLqHeatmap(initialCoin)
+        .then((h) => h ?? fetchHeatmap(initialCoin).catch(() => null))
+        .catch(() => fetchHeatmap(initialCoin).catch(() => null)),
+      fetchWireFeed().catch(() => null),
+      fetchEtfWithFreshness(),
+    ]);
 
-  if (!data) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-20 text-center">
-        <h1 className="text-display">
-          CLAREZA <span className="text-accent">Crypto</span>
-        </h1>
-        <p className="mt-3 text-muted">
-          {locale === "pt"
-            ? "Não foi possível obter dados de mercado. Tenta novamente em breve."
-            : "Could not fetch market data. Please try again shortly."}
-        </p>
-      </div>
-    );
-  }
+  const seeds = buildFrenteSeeds({
+    derivs,
+    hlCtx,
+    market: front?.market ?? null,
+  });
+
+  const sentiment = front?.sentiment ?? null;
+  const market = front?.market ?? null;
 
   return (
-    <Sala
-        market={data.market}
-        regime={data.regime}
-        readings={data.readings}
-        asOf={data.asOf}
-        regimeHistory={data.regimeHistory}
-        mapLayers={data.mapLayers}
-        concordancia={concordancia}
-        defi={data.defi}
-        etf={etf?.snap ?? null}
-        etfStale={etf?.stale36h ?? false}
-        liquidity={liquidity}
-        derivs={derivs}
-        tvlPoints={tvlSeries.points}
-        tvlAt={tvlSeries.updatedAt}
-        btcEur={btcEur}
-        btcHourly={btcHourly.points.slice(-48)}
-        healthSeed={healthSeed}
-        seededAt={new Date().toISOString()}
-        volRealizedPct={data.volRealizedPct}
+    <FrenteDesk
+      initialCoin={initialCoin}
+      seeds={seeds}
+      context={{
+        fearGreedValue: sentiment?.fearGreed.value ?? null,
+        fearGreedClassification: sentiment?.fearGreed.classification ?? null,
+        fearGreedDelta: null,
+        btcDominance: market?.global.btcDominance ?? null,
+        ethDominance: market?.global.ethDominance ?? null,
+        totalMarketCap: market?.global.totalMarketCap ?? null,
+        marketCapChange24h: market?.global.marketCapChange24h ?? null,
+        totalVolume24h: market?.global.totalVolume ?? null,
+        etfNetFlowUsdM: etf?.netM ?? null,
+        etfLastDay: etf?.lastDay ?? null,
+        etfStale: etf?.stale36h ?? false,
+        sentimentUpdatedAt: sentiment?.updatedAt ?? null,
+        sentimentStale: sentiment?.stale ?? false,
+        marketUpdatedAt: market?.updatedAt ?? null,
+        marketStale: market?.stale ?? false,
+      }}
+      initialOrderflow={orderflow}
+      initialCandles={candles}
+      initialHeatmap={heatmap}
+      initialWire={wire}
+      readings={front?.readings ?? null}
+      volRealizedPct={front?.volRealizedPct ?? null}
+      updatedAt={sentiment?.updatedAt ?? market?.updatedAt ?? null}
     />
   );
 }
