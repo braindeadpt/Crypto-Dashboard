@@ -1816,6 +1816,8 @@ header.cl-site-header {
   font-variant-numeric: tabular-nums;
   transition: color 260ms ease;
 }
+.cl-hero-price,
+.cl-asset-px { transition: color 450ms cubic-bezier(0.16, 1, 0.3, 1); }
 .is-tick-up { color: var(--wz-up) !important; }
 .is-tick-down { color: var(--wz-down) !important; }
 

@@ -194,19 +194,30 @@ export function FrenteDesk({
       : (prices.ticks[coin]?.price ?? seed.price);
   const livePrice = battle.price ?? venueLivePrice;
 
+  // Realce do preço: no máximo um por segundo. O regresso à cor normal é agendado
+  // num ref e nunca cancelado pelo tique seguinte (antes ficava preso a vermelho).
+  const heroFlashAtRef = useRef(0);
+  const heroFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (livePrice == null) return;
     const prev = prevHeroRef.current;
     prevHeroRef.current = livePrice;
     if (prev == null || prev === livePrice) return;
+    const at = performance.now();
+    if (at - heroFlashAtRef.current < 1000) return;
+    heroFlashAtRef.current = at;
     const dir = livePrice > prev ? "up" : "down";
     const raf = requestAnimationFrame(() => setHeroFlash(dir));
-    const tId = setTimeout(() => setHeroFlash(null), 360);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(tId);
-    };
+    if (heroFlashTimerRef.current) clearTimeout(heroFlashTimerRef.current);
+    heroFlashTimerRef.current = setTimeout(() => setHeroFlash(null), 450);
+    return () => cancelAnimationFrame(raf);
   }, [livePrice]);
+  useEffect(
+    () => () => {
+      if (heroFlashTimerRef.current) clearTimeout(heroFlashTimerRef.current);
+    },
+    [],
+  );
 
   const rawTroopsFunding = battle.troops?.funding;
   const liveFunding =

@@ -56,16 +56,27 @@ export function AssetRibbon({
 
   const prevRef = useRef<Partial<Record<FrenteCoin, number>>>({});
   const [flash, setFlash] = useState<Partial<Record<FrenteCoin, "up" | "down">>>({});
+  // no máximo um realce por moeda por segundo; o regresso à cor nunca é cancelado
+  const lastFlashRef = useRef<Partial<Record<FrenteCoin, number>>>({});
+  const timersRef = useRef<Partial<Record<FrenteCoin, ReturnType<typeof setTimeout>>>>({});
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const id of Object.values(timers)) if (id) clearTimeout(id);
+    };
+  }, []);
 
   useEffect(() => {
     const changed: Partial<Record<FrenteCoin, "up" | "down">> = {};
     let hasChange = false;
+    const at = performance.now();
     for (const c of FRENTE_COINS) {
       const cur = c === activeCoin ? (activeLivePrice ?? livePrices[c]) : livePrices[c];
       const prev = prevRef.current[c];
       if (cur != null) {
-        if (prev != null && cur !== prev) {
+        if (prev != null && cur !== prev && at - (lastFlashRef.current[c] ?? 0) >= 1000) {
           changed[c] = cur > prev ? "up" : "down";
+          lastFlashRef.current[c] = at;
           hasChange = true;
         }
         prevRef.current[c] = cur;
@@ -73,17 +84,18 @@ export function AssetRibbon({
     }
     if (!hasChange) return;
     const raf = requestAnimationFrame(() => setFlash((f) => ({ ...f, ...changed })));
-    const timer = setTimeout(() => {
-      setFlash((f) => {
-        const next = { ...f };
-        for (const k of Object.keys(changed) as FrenteCoin[]) delete next[k];
-        return next;
-      });
-    }, 360);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(timer);
-    };
+    for (const k of Object.keys(changed) as FrenteCoin[]) {
+      const old = timersRef.current[k];
+      if (old) clearTimeout(old);
+      timersRef.current[k] = setTimeout(() => {
+        setFlash((f) => {
+          const next = { ...f };
+          delete next[k];
+          return next;
+        });
+      }, 450);
+    }
+    return () => cancelAnimationFrame(raf);
   }, [activeCoin, activeLivePrice, livePrices]);
 
   return (

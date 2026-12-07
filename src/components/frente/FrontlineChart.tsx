@@ -41,6 +41,7 @@ type Particle = {
 };
 
 type Ring = { x: number; y: number; r1: number; life: number; max: number; color: string };
+type Flash = { x: number; y: number; r: number; life: number; max: number; color: string };
 type FloatText = {
   x: number;
   y: number;
@@ -188,7 +189,9 @@ export function FrontlineChart({
   const ringsRef = useRef<Ring[]>([]);
   const textsRef = useRef<FloatText[]>([]);
   const sparksRef = useRef<Spark[]>([]);
-  const shakeRef = useRef({ mag: 0, flash: 0, flashColor: "#f43f5e" });
+  const flashesRef = useRef<Flash[]>([]);
+  const shakeRef = useRef({ y: 0, v: 0 });
+  const agitRef = useRef(motion.agitation);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const cfg = FRENTE_COIN_CONFIG[coin];
@@ -225,6 +228,9 @@ export function FrontlineChart({
   useEffect(() => {
     layersRef.current = layers;
   }, [layers]);
+  useEffect(() => {
+    agitRef.current = motion.agitation;
+  }, [motion.agitation]);
 
   useEffect(() => {
     seenRef.current = null;
@@ -234,7 +240,8 @@ export function FrontlineChart({
     ringsRef.current = [];
     textsRef.current = [];
     sparksRef.current = [];
-    shakeRef.current = { mag: 0, flash: 0, flashColor: "#f43f5e" };
+    flashesRef.current = [];
+    shakeRef.current = { y: 0, v: 0 };
   }, [coin]);
 
   // Bitmap offscreen do campo topográfico de liquidez
@@ -390,48 +397,40 @@ export function FrontlineChart({
 
     const staticMode = subdued;
 
+    // Explosão com direcção: um long liquidado é uma venda forçada → os estilhaços caem (▼ rosa);
+    // um short liquidado é uma compra forçada → sobem (▲ verde). Depois fica a brasa (secção 6).
     const spawnPop = (e: SpawnLiq, x: number, y: number) => {
-      if (staticMode) return;
+      if (staticMode || e.usd < 10_000) return; // as pequenas ficam só como brasa
       const color = e.side === "long" ? C.down : C.up;
-      const mag = clamp(Math.log10(Math.max(e.usd, 1000)) - 3, 0.35, 4.5);
-      if (!(e.est && e.usd < 10_000)) {
-        ringsRef.current.push({ x, y, r1: 12 + mag * mag * 4.2, life: 0.85, max: 0.85, color });
-      }
-      const n = Math.round(4 + mag * 4);
-      for (let i = 0; i < n && particlesRef.current.length < 320; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 24 + Math.random() * (32 + mag * 26);
+      const dirY = e.side === "long" ? 1 : -1;
+      const tier = e.usd >= 1_000_000 ? 3 : e.usd >= 100_000 ? 2 : 1;
+      const mag = clamp(Math.log10(e.usd) - 4, 0, 2.6); // 10 mil → 0, 1 M → 2
+      const life = 0.32 + tier * 0.08;
+      flashesRef.current.push({ x, y, r: 7 + mag * 9, life, max: life, color });
+      const n = tier === 1 ? 9 : tier === 2 ? 18 : 32;
+      for (let i = 0; i < n && particlesRef.current.length < 360; i++) {
+        const debris = i % 5 === 4; // um em cinco é estilhaço solto, em qualquer direcção
+        const a = debris
+          ? Math.random() * Math.PI * 2
+          : (Math.PI / 2) * dirY + (Math.random() - 0.5) * 1.9; // cone de ±55°
+        const sp = (debris ? 60 : 150) + Math.random() * (110 + mag * 140);
         particlesRef.current.push({
           x,
           y,
           vx: Math.cos(a) * sp,
           vy: Math.sin(a) * sp,
-          life: 0.4 + Math.random() * 0.45,
-          max: 0.85,
-          size: 1.2 + Math.random() * (1 + mag * 0.3),
-          color: Math.random() < 0.25 ? C.ink : color,
+          life: 0.55 + Math.random() * 0.45 + tier * 0.08,
+          max: 1.1,
+          size: debris ? 1.2 : 1.6 + mag * 0.6,
+          color: Math.random() < 0.18 ? C.ink : color,
         });
       }
-      if (e.usd >= 40_000) {
-        textsRef.current.push({
-          x,
-          y: y - 14,
-          txt: `${e.est ? "~" : ""}${formatNumber(e.usd, fl, {
-            compact: true,
-            currency: "USD",
-            decimals: e.usd >= 1_000_000 ? 1 : 0,
-          })}`,
-          sub: e.venue,
-          color,
-          life: 2.6,
-          max: 2.6,
-        });
-      }
-      if (e.usd >= 250_000) {
-        const impact = clamp(Math.log10(e.usd / 100_000) * 1.8, 1, 3.2);
-        shakeRef.current.mag = Math.max(shakeRef.current.mag, impact);
-        shakeRef.current.flash = Math.max(shakeRef.current.flash, 0.18);
-        shakeRef.current.flashColor = color;
+      if (tier >= 2) ringsRef.current.push({ x, y, r1: 26 + mag * 18, life: 0.75, max: 0.75, color });
+      if (tier === 3) ringsRef.current.push({ x, y, r1: 56 + mag * 22, life: 1.05, max: 1.05, color });
+      if (tier >= 2) {
+        // um único empurrão na direcção da ordem forçada (mola amortecida, tecto de 2px),
+        // mais forte quando o mercado está agitado — nunca tremor aleatório
+        shakeRef.current.v += dirY * 60 * (tier === 3 ? 1 : 0.55) * (0.5 + agitRef.current);
       }
     };
 
@@ -723,15 +722,18 @@ export function FrontlineChart({
       const price = d.livePrice ?? d.battle.price;
       const ly = layersRef.current;
 
-      let sxOff = 0;
-      let syOff = 0;
-      if (shakeRef.current.mag > 0.05 && !staticMode) {
-        sxOff = (Math.random() - 0.5) * 2 * shakeRef.current.mag;
-        syOff = (Math.random() - 0.5) * 2 * shakeRef.current.mag;
-        shakeRef.current.mag *= Math.pow(0.04, dt);
+      // mola crítica: o empurrão de uma liquidação grande volta ao sítio sem oscilar
+      const sh = shakeRef.current;
+      if (staticMode) {
+        sh.y = 0;
+        sh.v = 0;
       } else {
-        shakeRef.current.mag = 0;
+        const k = 320;
+        sh.v += (-k * sh.y - 2 * Math.sqrt(k) * sh.v) * dt;
+        sh.y = clamp(sh.y + sh.v * dt, -2, 2);
       }
+      const sxOff = 0;
+      const syOff = sh.y;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
@@ -1066,24 +1068,6 @@ export function FrontlineChart({
         }
       }
 
-      // 6. Pontos históricos de liquidação
-      for (const e of d.liquidations) {
-        if (e.ts < t0w || e.ts > now) continue;
-        if (e.est && e.usd < 10_000) continue;
-        const ex = x(e.ts);
-        const ey = y(e.p);
-        if (ex < ML || ex > width - MR || ey < MT || ey > MT + plotH) continue;
-        ctx.fillStyle = hexA(e.side === "long" ? C.down : C.up, e.est ? 0.32 : 0.65);
-        const r = clamp(Math.sqrt(e.usd) / 260, 1.5, 4.6);
-        ctx.beginPath();
-        ctx.arc(ex, ey, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      while (queueRef.current.length) {
-        const e = queueRef.current.shift();
-        if (e && e.ts >= t0w) spawnPop(e, x(e.ts), y(e.p));
-      }
-
       // 7. Fita de preço preenchida em área gradiente luminosa (assinatura original CLAREZA!)
       if (pts.length > 1) {
         const visPts = pts.filter((p) => x(p.t) >= ML);
@@ -1100,13 +1084,18 @@ export function FrontlineChart({
             if (idx === 0) ctx.moveTo(px2, py2);
             else ctx.lineTo(px2, py2);
           });
+          // Margem escura: a linha separa-se das bandas de calor e das brasas
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = hexA(C.bg, 0.8);
+          ctx.lineWidth = 7;
+          ctx.stroke();
           // Glow sob a curva
-          ctx.strokeStyle = hexA(tint, 0.22);
-          ctx.lineWidth = 6;
+          ctx.strokeStyle = hexA(tint, 0.28);
+          ctx.lineWidth = 4;
           ctx.stroke();
           // Linha principal nítida em platina
           ctx.strokeStyle = C.ink;
-          ctx.lineWidth = 1.9;
+          ctx.lineWidth = 2.2;
           ctx.stroke();
 
           // Preenchimento em área gradiente suave
@@ -1120,6 +1109,76 @@ export function FrontlineChart({
           ctx.fillStyle = areaG;
           ctx.fill();
         }
+      }
+
+      // 7b. Brasas (desenhadas depois da linha do preço, que as tapava: cada liquidação acontece
+      //     ao preço desse instante). Cada liquidação fica onde aconteceu (hora × preço) e anda com o gráfico.
+      //    Nasce incandescente e arrefece em ~25 s; o tamanho segue o valor; as 4 maiores
+      //    da janela levam o valor escrito, do lado para onde empurraram o preço.
+      const embers: { x: number; y: number; usd: number; side: "long" | "short"; est?: boolean; age: number }[] = [];
+      for (const e of d.liquidations) {
+        if (e.ts < t0w || e.ts > now) continue;
+        if (e.usd < 5_000 || (e.est && e.usd < 10_000)) continue; // abaixo de 5 mil $ é ruído na linha
+        const ex = x(e.ts);
+        const ey = y(e.p);
+        if (ex < ML || ex > width - MR || ey < MT || ey > MT + plotH) continue;
+        embers.push({ x: ex, y: ey, usd: e.usd, side: e.side, est: e.est, age: (now - e.ts) / 1000 });
+      }
+      for (const em of embers) {
+        const col = em.side === "long" ? C.down : C.up;
+        const heat = staticMode ? 0 : clamp(1 - em.age / 25, 0, 1);
+        const r = clamp(1.6 + (Math.log10(Math.max(em.usd, 1000)) - 3) * 1.2, 2.2, 6.5);
+        if (heat > 0.05) {
+          const g = ctx.createRadialGradient(em.x, em.y, 0, em.x, em.y, r * 3.2);
+          g.addColorStop(0, hexA(col, 0.4 * heat));
+          g.addColorStop(1, hexA(col, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(em.x, em.y, r * 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = hexA(col, em.est ? 0.35 : 0.6 + 0.35 * heat);
+        ctx.beginPath();
+        ctx.arc(em.x, em.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        if (heat > 0.5) {
+          ctx.fillStyle = hexA(C.ink, (heat - 0.5) * 1.6);
+          ctx.beginPath();
+          ctx.arc(em.x, em.y, r * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      {
+        const big = embers
+          .filter((em) => em.usd >= 100_000 && !em.est)
+          .sort((a, b) => b.usd - a.usd)
+          .slice(0, 4);
+        ctx.font = "700 10.5px 'Martian Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const placed: { x: number; y: number; w: number }[] = [];
+        for (const em of big) {
+          const txt = `${em.side === "long" ? "▼" : "▲"} ${formatNumber(em.usd, fl, {
+            compact: true,
+            currency: "USD",
+            decimals: em.usd >= 1_000_000 ? 1 : 0,
+          })}`;
+          const w = ctx.measureText(txt).width + 10;
+          const ly2 = em.side === "long" ? em.y + 14 : em.y - 14;
+          const lx = clamp(em.x, ML + w / 2, width - MR - w / 2);
+          if (placed.some((p) => Math.abs(p.x - lx) < (p.w + w) / 2 && Math.abs(p.y - ly2) < 16)) continue;
+          placed.push({ x: lx, y: ly2, w });
+          drawRoundRect(ctx, lx - w / 2, ly2 - 8, w, 16, 4);
+          ctx.fillStyle = hexA(C.bg, 0.86);
+          ctx.fill();
+          ctx.fillStyle = em.side === "long" ? C.down : C.up;
+          ctx.fillText(txt, lx, ly2 + 0.5);
+        }
+      }
+      // explosões das liquidações novas: no máximo duas por frame, para as cascatas se encadearem
+      for (let spawned = 0; queueRef.current.length && spawned < 2; spawned++) {
+        const e = queueRef.current.shift();
+        if (e && e.ts >= Math.max(t0w, now - 4000)) spawnPop(e, x(e.ts), y(e.p));
       }
 
       // 8. Pulso sonar na cabeça do preço vivo + pill arredondada no eixo direito
@@ -1179,6 +1238,23 @@ export function FrontlineChart({
         }
         sparksRef.current = sparksRef.current.filter((sp) => sp.life > 0);
       }
+      // núcleo branco-quente que acende e arrefece para a cor do lado
+      for (const f of flashesRef.current) {
+        f.life -= dt;
+        const q = clamp(1 - f.life / f.max, 0, 1);
+        const rad = f.r * (q < 0.25 ? q / 0.25 : 1 - (q - 0.25) * 0.6) * 2.2;
+        if (rad > 0.5) {
+          const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rad);
+          g.addColorStop(0, hexA(C.ink, 0.95 * (1 - q)));
+          g.addColorStop(0.35, hexA(f.color, 0.75 * (1 - q)));
+          g.addColorStop(1, hexA(f.color, 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      flashesRef.current = flashesRef.current.filter((f) => f.life > 0);
       for (const r of ringsRef.current) {
         r.life -= dt;
         const q = clamp(1 - r.life / r.max, 0, 1);
@@ -1198,16 +1274,21 @@ export function FrontlineChart({
         }
       }
       ringsRef.current = ringsRef.current.filter((r) => r.life > 0);
+      // estilhaços em traço curto: o rasto mostra a velocidade e abranda com o atrito
+      ctx.lineCap = "round";
       for (const p of particlesRef.current) {
         p.life -= dt;
-        p.vx *= Math.pow(0.28, dt);
-        p.vy = p.vy * Math.pow(0.28, dt) + 22 * dt; // leve gravidade + drag físico
+        const drag = Math.pow(0.08, dt);
+        p.vx *= drag;
+        p.vy *= drag;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        ctx.fillStyle = hexA(p.color, 0.92 * clamp(p.life / p.max, 0, 1));
+        ctx.strokeStyle = hexA(p.color, 0.95 * clamp(p.life / p.max, 0, 1));
+        ctx.lineWidth = p.size;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * 0.65, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(p.x - p.vx * 0.06, p.y - p.vy * 0.06);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
       }
       particlesRef.current = particlesRef.current.filter((p) => p.life > 0);
       ctx.globalCompositeOperation = "source-over";
@@ -1233,6 +1314,7 @@ export function FrontlineChart({
       }
       textsRef.current = textsRef.current.filter((x2) => x2.life > 0);
 
+      ctx.translate(-sxOff, -syOff); // eixos e etiquetas não tremem
       // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
