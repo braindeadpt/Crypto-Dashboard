@@ -1279,7 +1279,13 @@
     "vitalLongs": "longs",
     "vitalShorts": "shorts",
     "guideColorsTitle": "Colours",
-    "guideColorsBody": "Green ▲ pushes price up (liquidated shorts, forced buys). Pink ▼ pushes it down (liquidated longs, forced sells). The same rule across the whole page."
+    "guideColorsBody": "Green ▲ pushes price up (liquidated shorts, forced buys). Pink ▼ pushes it down (liquidated longs, forced sells). The same rule across the whole page.",
+    "volLane": "Market volume",
+    "volBuy": "buys",
+    "volSell": "sells",
+    "volNet": "net",
+    "volSince": "collecting since {time}",
+    "volWaiting": "waiting for first flow"
   },
   "wire": {
     "title": "News & Tweets",

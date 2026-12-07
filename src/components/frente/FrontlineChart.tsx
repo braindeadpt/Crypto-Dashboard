@@ -760,7 +760,7 @@ export function FrontlineChart({
       const ML = 14;
       const MR = 86;
       const MT = 48;
-      const WAVE_H = 34;
+      const WAVE_H = 54; // faixa de volume a mercado
       const MB = 36 + WAVE_H;
       const plotW = Math.max(120, width - ML - MR);
       const plotH = Math.max(100, height - MT - MB);
@@ -1332,29 +1332,142 @@ export function FrontlineChart({
         ctx.fillStyle = C.faint;
         ctx.fillText(label, clamp(tx, ML + 20, width - MR - 20), MT + plotH + 8);
       }
-      drawMirroredWave(ML, plotW, height - WAVE_H - 4, WAVE_H);
+      // 10b. Volume a mercado no MESMO tempo do gráfico: compras ▲ verde para cima, vendas ▼ rosa
+      //      para baixo, linha = saldo acumulado. Altura = ritmo ($/s), para comparar barras de
+      //      larguras diferentes. Recente: fotogramas do fluxo; mais antigo: agregados por minuto.
+      //      Antes de a página abrir não há dados — diz-se, não se inventa.
+      const laneTop = height - WAVE_H - 4;
+      const frames = d.battle.flowFrames;
+      const oldestFrame = frames.length ? frames[0].at : Infinity;
+      const binMs = Math.max(winMs / Math.max(40, Math.floor(plotW / 5)), 5_000);
+      type VBin = { t: number; dur: number; b: number; s: number };
+      const vbins: VBin[] = [];
+      if (binMs < 60_000) {
+        const byIdx = new Map<number, VBin>();
+        for (const f of frames) {
+          if (f.at < t0w || f.at > now) continue;
+          const k = Math.floor(f.at / binMs);
+          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
+          bin.b += f.b;
+          bin.s += f.s;
+          byIdx.set(k, bin);
+        }
+        vbins.push(...byIdx.values());
+        for (const bk of d.battle.flowBuckets) {
+          const t = bk.time * 1000;
+          if (t + 60_000 > oldestFrame || t + 60_000 < t0w) continue; // sem contar duas vezes
+          vbins.push({ t, dur: 60_000, b: bk.buyUsd, s: bk.sellUsd });
+        }
+      } else {
+        const byIdx = new Map<number, VBin>();
+        for (const bk of d.battle.flowBuckets) {
+          const t = bk.time * 1000;
+          if (t < t0w - binMs || t > now) continue;
+          const k = Math.floor(t / binMs);
+          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
+          bin.b += bk.buyUsd;
+          bin.s += bk.sellUsd;
+          byIdx.set(k, bin);
+        }
+        vbins.push(...byIdx.values());
+      }
+      vbins.sort((a2, b2) => a2.t - b2.t);
+      {
+        const mid = laneTop + WAVE_H * 0.58;
+        const amp = WAVE_H * 0.38;
+        ctx.fillStyle = hexA(C.grid, 0.14);
+        ctx.fillRect(ML, mid, plotW, 1);
+        const maxRate = Math.max(1e-9, ...vbins.map((v) => Math.max(v.b, v.s) / v.dur));
+        let totB = 0;
+        let totS = 0;
+        let cum = 0;
+        const cumPts: [number, number][] = [];
+        for (const v of vbins) {
+          const x0 = Math.max(ML, x(v.t));
+          const x1 = Math.min(ML + plotW, x(v.t + v.dur));
+          if (x1 <= x0) continue;
+          const w = Math.max(1, x1 - x0 - 1);
+          const hb = (v.b / v.dur / maxRate) * amp;
+          const hs = (v.s / v.dur / maxRate) * amp;
+          ctx.fillStyle = hexA(C.up, 0.72);
+          ctx.fillRect(x0, mid - hb, w, hb);
+          ctx.fillStyle = hexA(C.down, 0.72);
+          ctx.fillRect(x0, mid + 1, w, hs);
+          totB += v.b;
+          totS += v.s;
+          cum += v.b - v.s;
+          cumPts.push([(x0 + x1) / 2, cum]);
+        }
+        const maxCum = Math.max(1e-9, ...cumPts.map(([, c]) => Math.abs(c)));
+        if (cumPts.length > 1) {
+          ctx.strokeStyle = hexA(C.ink, 0.85);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          cumPts.forEach(([cx, c], i) => {
+            const cy = mid - (c / maxCum) * amp * 0.9;
+            if (i === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          });
+          ctx.stroke();
+        }
+        const covStart = vbins.length ? vbins[0].t : null;
+        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
+        const sinceTxt =
+          covStart == null
+            ? t("volWaiting")
+            : covStart > t0w + binMs
+              ? ` · ${t("volSince", {
+                  time: new Date(covStart).toLocaleTimeString(fl, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hour12: false,
+                    timeZone: "Europe/Lisbon",
+                  }),
+                })}`
+              : "";
+        const head = `${t("volLane")}`;
+        const body =
+          covStart == null
+            ? ` · ${sinceTxt}`
+            : ` · ▲ ${fmtUsd(totB)} ${t("volBuy")} · ▼ ${fmtUsd(totS)} ${t("volSell")} · ${t("volNet")} ${
+                totB - totS >= 0 ? "▲" : "▼"
+              } ${fmtUsd(Math.abs(totB - totS))}${sinceTxt}`;
+        ctx.font = "600 10.5px 'IBM Plex Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const tw = ctx.measureText(head + body).width + 12;
+        ctx.fillStyle = hexA(C.bg, 0.82);
+        ctx.fillRect(ML, laneTop - 1, Math.min(tw, plotW), 15);
+        ctx.fillStyle = C.ink;
+        ctx.fillText(head, ML + 6, laneTop + 6.5);
+        ctx.fillStyle = C.muted;
+        ctx.fillText(body, ML + 6 + ctx.measureText(head).width, laneTop + 6.5);
+      }
 
       // 11. Crosshair forense arredondado (inclui liquidez estimada no cursor + onda 24h)
       const m = mouseRef.current;
-      const waveTop = height - WAVE_H - 4;
-      if (m && m.x >= ML && m.x <= width - MR && m.y >= waveTop && m.y <= height - 4 && d.battle.timeline24h.length) {
-        const idx = clamp(
-          Math.floor(((m.x - ML) / plotW) * d.battle.timeline24h.length),
-          0,
-          d.battle.timeline24h.length - 1,
-        );
-        const bk = d.battle.timeline24h[idx];
-        const ts = new Date(bk.t).toLocaleTimeString(fl, {
+      const waveTop = laneTop;
+      const hoverBin =
+        m && m.x >= ML && m.x <= width - MR && m.y >= waveTop && m.y <= height - 4
+          ? vbins.find((v) => {
+              const hm = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
+              return hm >= v.t && hm < v.t + v.dur;
+            })
+          : undefined;
+      if (m && hoverBin) {
+        const ts = new Date(hoverBin.t).toLocaleTimeString(fl, {
           hour: "2-digit",
           minute: "2-digit",
+          second: hoverBin.dur < 60_000 ? "2-digit" : undefined,
           hour12: false,
           timeZone: "Europe/Lisbon",
         });
-        const wTip = `${ts} · Longs ${formatNumber(bk.l, fl, { compact: true, currency: "USD", decimals: 1 })} · Shorts ${formatNumber(bk.s, fl, { compact: true, currency: "USD", decimals: 1 })}`;
-        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
+        const wTip = `${ts} · ▲ ${fmtUsd(hoverBin.b)} ${t("volBuy")} · ▼ ${fmtUsd(hoverBin.s)} ${t("volSell")}`;
+        ctx.font = "600 10.5px 'Martian Mono', monospace";
         const tw = ctx.measureText(wTip).width + 16;
         const tx = clamp(m.x - tw / 2, ML, width - MR - tw);
-        drawRoundRect(ctx, tx, waveTop - 24, tw, 20, 6);
+        drawRoundRect(ctx, tx, waveTop - 26, tw, 20, 6);
         ctx.fillStyle = hexA(C.panel, 0.96);
         ctx.fill();
         ctx.strokeStyle = C.border;
@@ -1362,7 +1475,7 @@ export function FrontlineChart({
         ctx.fillStyle = C.ink;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(wTip, tx + 8, waveTop - 14);
+        ctx.fillText(wTip, tx + 8, waveTop - 16);
       } else if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH) {
         const hoverPrice = pLo + (1 - (m.y - MT) / plotH) * (pHi - pLo);
         const hoverMs = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
