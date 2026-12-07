@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, type FormatLocale } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
+import { useExpertise } from "@/components/expertise/ExpertiseProvider";
+import type { ExpertiseLevel } from "@/lib/expertise";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
@@ -63,6 +65,16 @@ type Spark = {
   label?: string;
 };
 type Layers = { heat: boolean; sparks: boolean; walls: boolean; clusters: boolean; options: boolean };
+
+/** Densidade pelo dial: Essencial mostra só o que pesa, Analista mostra tudo. */
+const DENSITY: Record<
+  ExpertiseLevel,
+  { emberMin: number; burstMin: number; labels: number; walls: number; clustersPerSide: number }
+> = {
+  citizen: { emberMin: 100_000, burstMin: 100_000, labels: 3, walls: 2, clustersPerSide: 1 },
+  operator: { emberMin: 5_000, burstMin: 10_000, labels: 4, walls: 5, clustersPerSide: 3 },
+  analyst: { emberMin: 1_000, burstMin: 10_000, labels: 6, walls: 6, clustersPerSide: 4 },
+};
 type ViewMode = "curve" | "profile";
 
 const WINDOWS = [
@@ -163,6 +175,7 @@ export function FrontlineChart({
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const motion = useMotion();
+  const { level } = useExpertise();
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -194,6 +207,7 @@ export function FrontlineChart({
   const flashesRef = useRef<Flash[]>([]);
   const shakeRef = useRef({ y: 0, v: 0 });
   const agitRef = useRef(motion.agitation);
+  const levelRef = useRef<ExpertiseLevel>(level);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
 
   const cfg = FRENTE_COIN_CONFIG[coin];
@@ -233,6 +247,9 @@ export function FrontlineChart({
   useEffect(() => {
     agitRef.current = motion.agitation;
   }, [motion.agitation]);
+  useEffect(() => {
+    levelRef.current = level;
+  }, [level]);
 
   useEffect(() => {
     seenRef.current = null;
@@ -402,7 +419,7 @@ export function FrontlineChart({
     // Explosão com direcção: um long liquidado é uma venda forçada → os estilhaços caem (▼ rosa);
     // um short liquidado é uma compra forçada → sobem (▲ verde). Depois fica a brasa (secção 6).
     const spawnPop = (e: SpawnLiq, x: number, y: number) => {
-      if (staticMode || e.usd < 10_000) return; // as pequenas ficam só como brasa
+      if (staticMode || e.usd < DENSITY[levelRef.current].burstMin) return; // as pequenas ficam só como brasa
       const color = e.side === "long" ? C.down : C.up;
       const dirY = e.side === "long" ? 1 : -1;
       const tier = e.usd >= 1_000_000 ? 3 : e.usd >= 100_000 ? 2 : 1;
@@ -918,7 +935,7 @@ export function FrontlineChart({
         const walls = [...d.battle.walls]
           .filter((w) => w.p > pLo && w.p < pHi)
           .sort((a, b) => b.usd - a.usd)
-          .slice(0, 5);
+          .slice(0, DENSITY[levelRef.current].walls);
         const maxWall = Math.max(...walls.map((w) => w.usd), 1);
         const placedY: number[] = [];
         for (const w of walls) {
@@ -1028,11 +1045,11 @@ export function FrontlineChart({
         const topShorts = visibleLevels
           .filter((lv) => lv.p > price)
           .sort((a, b) => b.usd - a.usd)
-          .slice(0, 3);
+          .slice(0, DENSITY[levelRef.current].clustersPerSide);
         const topLongs = visibleLevels
           .filter((lv) => lv.p < price)
           .sort((a, b) => b.usd - a.usd)
-          .slice(0, 3);
+          .slice(0, DENSITY[levelRef.current].clustersPerSide);
         const pulse = 0.55 + 0.45 * Math.sin(nowMs * 0.008);
         const clusterY: number[] = [];
         for (const lv of [...topShorts, ...topLongs]) {
@@ -1121,7 +1138,7 @@ export function FrontlineChart({
       const embers: { x: number; y: number; usd: number; side: "long" | "short"; est?: boolean; age: number }[] = [];
       for (const e of d.liquidations) {
         if (e.ts < t0w || e.ts > now) continue;
-        if (e.usd < 5_000 || (e.est && e.usd < 10_000)) continue; // abaixo de 5 mil $ é ruído na linha
+        if (e.usd < DENSITY[levelRef.current].emberMin || (e.est && e.usd < 10_000)) continue; // pó na linha
         const ex = x(e.ts);
         const ey = y(e.p);
         if (ex < ML || ex > width - MR || ey < MT || ey > MT + plotH) continue;
@@ -1155,7 +1172,7 @@ export function FrontlineChart({
         const big = embers
           .filter((em) => em.usd >= 100_000 && !em.est)
           .sort((a, b) => b.usd - a.usd)
-          .slice(0, 4);
+          .slice(0, DENSITY[levelRef.current].labels);
         ctx.font = "700 10.5px 'Martian Mono', monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -1631,7 +1648,7 @@ export function FrontlineChart({
             Perfil de Preço
           </button>
         </div>
-        {viewMode === "curve" && (
+        {viewMode === "curve" && level !== "citizen" && (
           <div className="cl-seg cl-hud-layers" role="group" aria-label={t("layersAria")}>
             {(
               [

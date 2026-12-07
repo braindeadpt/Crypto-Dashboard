@@ -28,17 +28,20 @@ export function LiquidationTape({
   dispatches = [],
   aggregate,
   connectionLabel,
+  defaultFilter = "10k",
 }: {
   events: TapeEvent[];
   casualties: LqCasualties | null;
   dispatches?: LqBattleEvent[];
   aggregate: boolean;
   connectionLabel: string;
+  /** Filtro inicial (o dial escolhe: Essencial ≥100 mil, Analista todas). */
+  defaultFilter?: "all" | "10k" | "100k" | "1m";
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
-  const [filter, setFilter] = useState<Filter>("10k");
+  const [filter, setFilter] = useState<Filter>(defaultFilter);
 
   const filtered = useMemo(() => {
     const min =

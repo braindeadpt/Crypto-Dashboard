@@ -2093,10 +2093,14 @@ header.cl-site-header {
 .cl-vitals-bar {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.cl-vitals-bar.is-compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cl-vitals-bar {
   gap: 8px;
 }
 @media (max-width: 760px) {
-  .cl-vitals-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cl-vitals-bar,
+  .cl-vitals-bar.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .cl-vital-item {
   display: flex;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MotionProvider } from "@/lib/motion/useMotion";
+import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { formatNumber, type FormatLocale } from "@/lib/format";
 import type { ReadingSet } from "@/lib/reading";
 import type { FrenteCoin } from "@/lib/frente/coins";
@@ -62,7 +63,10 @@ export function FrenteDesk({
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const [coin, setCoin] = useState<FrenteCoin>(initialCoin);
-  const [stageMode, setStageMode] = useState<StageMode>("topology");
+  const [stageModeChosen, setStageMode] = useState<StageMode>("topology");
+  const { level } = useExpertise();
+  // Essencial: só o gráfico; os separadores de análise aparecem a partir de Operador
+  const stageMode: StageMode = level === "citizen" ? "topology" : stageModeChosen;
   const [railMode, setRailMode] = useState<RailMode>("split");
   const [calmMode, setCalmMode] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -418,6 +422,7 @@ export function FrenteDesk({
             </div>
 
             <div className="cl-stage-controls">
+              {level !== "citizen" && (
               <div className="cl-mode-seg" role="tablist" aria-label="Vistas do mercado">
                 {(
                   [
@@ -439,6 +444,7 @@ export function FrenteDesk({
                   </button>
                 ))}
               </div>
+              )}
               <button
                 type="button"
                 aria-expanded={guideOpen}
@@ -538,7 +544,7 @@ export function FrenteDesk({
           </div>
 
           {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}
-          <footer className="cl-vitals-bar" data-testid="market-vitals-bar">
+          <footer className={`cl-vitals-bar${level === "citizen" ? " is-compact" : ""}`} data-testid="market-vitals-bar">
             <div
               className="cl-vital-item"
               title="Posições alavancadas encerradas à força nas últimas 24 horas. Longs liquidados são vendas forçadas (▼); shorts liquidados são compras forçadas (▲)."
@@ -563,6 +569,7 @@ export function FrenteDesk({
               <span className="cl-vital-when" suppressHydrationWarning>{liqWhen}</span>
             </div>
 
+            {level !== "citizen" && (
             <div className="cl-vital-item" title={t("hintOi")}>
               <span className="cl-vital-k">{t("vitalOi")}</span>
               <div className="cl-vital-v">
@@ -583,6 +590,7 @@ export function FrenteDesk({
                 {oiScope} · {oiWhen}
               </span>
             </div>
+            )}
 
             <div
               className="cl-vital-item"
@@ -633,6 +641,7 @@ export function FrenteDesk({
               </span>
             </div>
 
+            {level !== "citizen" && (
             <div className="cl-vital-item">
               <span className="cl-vital-k">{t("vitalEtf")}</span>
               <div className="cl-vital-v">
@@ -655,6 +664,7 @@ export function FrenteDesk({
                 {context.etfStale ? ` · ${t("vitalStale")}` : ""}
               </span>
             </div>
+            )}
           </footer>
         </main>
 
@@ -690,6 +700,8 @@ export function FrenteDesk({
             {(railMode === "split" || railMode === "liqs") && (
               <div className="cl-rail-pane cl-rail-liqs">
                 <LiquidationTape
+                  key={level}
+                  defaultFilter={level === "citizen" ? "100k" : level === "analyst" ? "all" : "10k"}
                   events={tapeEvents}
                   casualties={battle.casualties}
                   dispatches={battle.battleEvents}
