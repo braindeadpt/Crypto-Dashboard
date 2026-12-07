@@ -81,13 +81,15 @@ const ZOOMS = [
   { key: "±15%", pct: 0.15 },
 ] as const;
 
-// Espectro térmico topográfico sóbrio (Carbono → Ardósia → Cobre → Âmbar → Platina quente)
+// Espectro térmico da casa (Índigo → Violeta CLAREZA → Azul → Ciano saturado). Fica de propósito
+// longe do verde/rosa, que são reservados ao efeito no preço, e longe das bandas âmbar/creme do
+// liquidate.fun. Sem branco no topo: em Papel o quente tem de continuar visível. A intensidade
+// vem do alfa (k × 200).
 const HEAT_STOPS: [number, [number, number, number]][] = [
-  [0, [11, 14, 19]],
-  [0.24, [38, 28, 34]],
-  [0.52, [122, 56, 34]],
-  [0.78, [212, 128, 52]],
-  [1, [252, 232, 192]],
+  [0, [52, 34, 128]],
+  [0.4, [112, 72, 228]],
+  [0.68, [72, 132, 255]],
+  [1, [0, 214, 255]],
 ];
 
 function heatRGB(t: number): readonly [number, number, number] {
@@ -302,14 +304,14 @@ export function FrontlineChart({
     for (let c = 0; c < cols; c++) {
       for (let i = 0; i < rows; i++) {
         const v = smooth[i * cols + c];
-        const k = Math.pow(clamp((v / maxS - 0.04) / 0.96, 0, 1), 1.25);
+        const k = Math.pow(clamp((v / maxS - 0.04) / 0.96, 0, 1), 1.6);
         const row = rows - 1 - i;
         const [r, g, b] = heatRGB(k);
         const o = (row * cols + c) * 4;
         img.data[o] = r;
         img.data[o + 1] = g;
         img.data[o + 2] = b;
-        img.data[o + 3] = Math.round(k * 185);
+        img.data[o + 3] = Math.round(k * 200);
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -817,7 +819,7 @@ export function FrontlineChart({
         const dy = y(Math.min(pHi, pTop));
         const dh = y(Math.max(pLo, hm.priceMin)) - dy;
         ctx.imageSmoothingEnabled = true;
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.82;
 
         const sx = Math.max(0, (t0w - meta.t0) / meta.colMs);
         const sx2 = Math.min(cols - 1, (Math.min(tEnd, heatEnd) - meta.t0) / meta.colMs);
