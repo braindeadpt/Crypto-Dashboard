@@ -1277,7 +1277,9 @@
     "srcLiquidate": "liquidate.fun",
     "vitalOiAgg": "multi-exchange aggregate",
     "vitalLongs": "longs",
-    "vitalShorts": "shorts"
+    "vitalShorts": "shorts",
+    "guideColorsTitle": "Colours",
+    "guideColorsBody": "Green ▲ pushes price up (liquidated shorts, forced buys). Pink ▼ pushes it down (liquidated longs, forced sells). The same rule across the whole page."
   },
   "wire": {
     "title": "News & Tweets",

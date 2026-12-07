@@ -2390,11 +2390,15 @@ header.cl-site-header {
 .liq-tape-totals > div + div { border-left: 1px solid var(--wz-border); }
 .liq-tape-totals span { display: block; font-family: var(--font-sans); font-size: 0.68rem; color: var(--wz-muted); }
 .liq-tape-totals strong { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.liq-tape-totals .is-long strong { color: var(--wz-up); }
-.liq-tape-totals .is-short strong { color: var(--wz-down); }
+/* rácio de contas long/short: posições, não liquidações → tons neutros */
+.wz-split-bar .is-ls-long { background: var(--wz-ink); opacity: 0.55; }
+.wz-split-bar .is-ls-short { background: var(--wz-muted); opacity: 0.3; }
+/* cor = efeito no preço: long liquidado = venda forçada (▼ rosa); short = compra forçada (▲ verde) */
+.liq-tape-totals .is-long strong { color: var(--wz-down); }
+.liq-tape-totals .is-short strong { color: var(--wz-up); }
 .liq-tape-balance { display: flex; height: 4px; width: 100%; background: var(--wz-bg); }
-.liq-tape-balance-long { background: var(--wz-up); transition: width 420ms ease; }
-.liq-tape-balance-short { background: var(--wz-down); transition: width 420ms ease; }
+.liq-tape-balance-long { background: var(--wz-down); transition: width 420ms ease; }
+.liq-tape-balance-short { background: var(--wz-up); transition: width 420ms ease; }
 .liq-stats-grid { display: flex; flex-direction: column; gap: 3px; padding: 7px 14px; border-bottom: 1px solid var(--wz-border); background: rgba(8, 10, 13, 0.35); }
 .liq-stat-row { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-sans); font-size: 0.7rem; color: var(--wz-muted); }
 .liq-stat-row strong { font-family: var(--font-mono); color: var(--wz-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -2412,9 +2416,9 @@ header.cl-site-header {
 .liq-tape-list li.is-mega { background: rgba(245, 158, 11, 0.08); }
 .liq-tape-side { font-family: var(--font-mono); font-size: 0.64rem; font-weight: 700; }
 .liq-tape-list .is-long .liq-tape-side,
-.liq-tape-list .is-long .liq-tape-amt { color: var(--wz-up); }
+.liq-tape-list .is-long .liq-tape-amt { color: var(--wz-down); }
 .liq-tape-list .is-short .liq-tape-side,
-.liq-tape-list .is-short .liq-tape-amt { color: var(--wz-down); }
+.liq-tape-list .is-short .liq-tape-amt { color: var(--wz-up); }
 .liq-tape-amt { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .liq-tape-list time { font-family: var(--font-mono); font-size: 0.64rem; color: var(--wz-faint); font-variant-numeric: tabular-nums; }
 .liq-tape-meta { grid-column: 1 / -1; font-family: var(--font-sans); font-size: 0.68rem; color: var(--wz-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

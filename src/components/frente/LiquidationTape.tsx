@@ -117,7 +117,7 @@ export function LiquidationTape({
           {casualties?.big24?.usd != null && (
             <div className="liq-stat-row">
               <span>Maior 24h</span>
-              <strong className={casualties.big24.side === "short" ? "is-down" : "is-up"}>
+              <strong className={casualties.big24.side === "short" ? "is-up" : "is-down"}>
                 {formatNumber(casualties.big24.usd, fl, {
                   compact: true,
                   currency: "USD",

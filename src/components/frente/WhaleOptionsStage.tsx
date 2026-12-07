@@ -256,7 +256,7 @@ export function WhaleOptionsStage({
         const by = padT + 18 + lane * (plotH - 36);
         const r = 5 + Math.sqrt(b.size / maxSize) * 16;
         const isDanger = Math.abs(b.distPct) <= 12;
-        const col = b.side === "long" ? C.up : C.down;
+        const col = b.side === "long" ? C.down : C.up; // efeito no preço se for liquidada
 
         if (isDanger && !motion.subdued) {
           const ringT = ((ms + idx * 240) % 1600) / 1600;
@@ -323,7 +323,7 @@ export function WhaleOptionsStage({
         ctx.strokeRect(tx, ty, tw, 36);
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = hw.side === "long" ? C.up : C.down;
+        ctx.fillStyle = hw.side === "long" ? C.down : C.up;
         ctx.fillText(l1, tx + 9, ty + 12);
         ctx.fillStyle = C.ink;
         ctx.fillText(l2, tx + 9, ty + 25);
@@ -361,11 +361,11 @@ export function WhaleOptionsStage({
             <h3>Radar de Baleias Hyperliquid · {coin}</h3>
             <span>
               {whaleSummary.count} posições ·{" "}
-              <b className="is-up">
+              <b className="is-down">
                 {formatNumber(whaleSummary.longUsd, fl, { compact: true, currency: "USD", decimals: 0 })} L
               </b>{" "}
               /{" "}
-              <b className="is-down">
+              <b className="is-up">
                 {formatNumber(whaleSummary.shortUsd, fl, { compact: true, currency: "USD", decimals: 0 })} S
               </b>
             </span>
@@ -385,7 +385,7 @@ export function WhaleOptionsStage({
               <li key={w.addr} className={Math.abs(w.distPct) <= 12 ? "is-danger" : ""}>
                 <div className="cl-whale-row-top">
                   <span className="cl-whale-name">
-                    <b className={w.side === "long" ? "is-up" : "is-down"}>
+                    <b className={w.side === "long" ? "is-down" : "is-up"}>
                       {w.side === "long" ? "L" : "S"} {w.lev}×
                     </b>{" "}
                     {w.name}

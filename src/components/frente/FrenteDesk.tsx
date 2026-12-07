@@ -438,6 +438,10 @@ export function FrenteDesk({
                   <p>Compara quem está a agredir o mercado agora (compradores em verde vs vendedores em vermelho) em cada exchange.</p>
                 </div>
                 <div>
+                  <b>{t("guideColorsTitle")}</b>
+                  <p>{t("guideColorsBody")}</p>
+                </div>
+                <div>
                   <b>Open Interest &amp; Funding</b>
                   <p>OI mede o total de contratos abertos; Funding positivo significa que os longs pagam aos shorts (mercado mais inclinado para alta).</p>
                 </div>

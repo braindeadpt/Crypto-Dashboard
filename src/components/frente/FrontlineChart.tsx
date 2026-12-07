@@ -593,8 +593,9 @@ export function FrontlineChart({
           ctx.fillStyle = g;
           ctx.fill();
         };
-        drawAreaCurve(cumL, C.up);
-        drawAreaCurve(cumS, C.down);
+        // cor = efeito no preço: longs liquidados vendem (▼ rosa), shorts compram (▲ verde)
+        drawAreaCurve(cumL, C.down);
+        drawAreaCurve(cumS, C.up);
 
         // Barras arredondadas por nível de preço
         const barW = Math.max(2.5, (hStep / (pHi - pLo)) * plotW - 1.5);
@@ -602,7 +603,7 @@ export function FrontlineChart({
           if (b.usd <= 0) continue;
           const bh = (b.usd / maxBar) * (plotH * 0.68);
           const bx = px(b.p) - barW / 2;
-          ctx.fillStyle = hexA(b.p <= price ? C.up : C.down, 0.68);
+          ctx.fillStyle = hexA(b.p <= price ? C.down : C.up, 0.68);
           drawRoundRect(ctx, bx, MT + plotH - bh, barW, bh, 2);
           ctx.fill();
         }
@@ -617,7 +618,7 @@ export function FrontlineChart({
           placedX.push(bx);
           const bh = (pk.usd / maxBar) * (plotH * 0.68);
           const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
-          const col = pk.p <= price ? C.up : C.down;
+          const col = pk.p <= price ? C.down : C.up;
           const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
           ctx.font = "600 9.5px 'Martian Mono', monospace";
           const lw = ctx.measureText(lbl).width + 12;
@@ -710,7 +711,7 @@ export function FrontlineChart({
         ctx.stroke();
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = hoverP >= price ? C.down : C.up;
+        ctx.fillStyle = hoverP >= price ? C.up : C.down;
         ctx.fillText(l1, tipX + 9, tipY + 11);
         ctx.fillStyle = C.ink;
         ctx.fillText(l2, tipX + 9, tipY + 24);
@@ -904,7 +905,7 @@ export function FrontlineChart({
             const ratio = Math.pow(val / maxBar, 0.68);
             const bw = Math.max(2, ratio * maxW);
             const by = y(p) - barH / 2;
-            ctx.fillStyle = hexA(p >= price ? C.down : C.up, 0.22 + ratio * 0.5);
+            ctx.fillStyle = hexA(p >= price ? C.up : C.down, 0.22 + ratio * 0.5);
             ctx.fillRect(width - MR - bw, by, bw, Math.max(1.2, barH - 0.8));
           }
         }
@@ -1046,7 +1047,7 @@ export function FrontlineChart({
           const distPct = ((lv.p - price) / price) * 100;
           const armed = Math.abs(distPct) <= 0.5;
           const isShort = lv.p > price;
-          const col = armed ? C.amber : isShort ? C.down : C.up;
+          const col = armed ? C.amber : isShort ? C.up : C.down;
           const mainTxt = `${formatNumber(lv.usd, fl, {
             compact: true,
             currency: "USD",

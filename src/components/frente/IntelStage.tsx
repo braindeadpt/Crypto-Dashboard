@@ -271,12 +271,12 @@ export function IntelStage({
           </strong>
         </div>
         <div className="wz-split-bar" style={{ marginTop: "0.45rem" }}>
-          <div className="is-up" style={{ width: `${longPct}%` }} />
-          <div className="is-down" style={{ width: `${100 - longPct}%` }} />
+          <div className="is-ls-long" style={{ width: `${longPct}%` }} />
+          <div className="is-ls-short" style={{ width: `${100 - longPct}%` }} />
         </div>
         <div className="wz-split-labels">
-          <span className="is-up">{longPct}% Long</span>
-          <span className="is-down">{100 - longPct}% Short</span>
+          <span>{longPct}% Long</span>
+          <span>{100 - longPct}% Short</span>
         </div>
         {lsVenues.length > 0 && (
           <div className="wz-lsby-grid">
@@ -396,11 +396,11 @@ export function IntelStage({
               <span className="wz-ladder-px">{formatNumber(lv.p, fl, { decimals: 0 })}</span>
               <div className="wz-ladder-track">
                 <div
-                  className={lv.side === "short" ? "is-down" : "is-up"}
+                  className={lv.side === "short" ? "is-up" : "is-down"}
                   style={{ width: `${Math.max(4, lv.pct)}%` }}
                 />
               </div>
-              <strong className={lv.side === "short" ? "is-down" : "is-up"}>
+              <strong className={lv.side === "short" ? "is-up" : "is-down"}>
                 {formatNumber(lv.usd, fl, { compact: true, currency: "USD", decimals: 1 })}
               </strong>
             </div>

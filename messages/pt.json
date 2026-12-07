@@ -1277,7 +1277,9 @@
     "srcLiquidate": "liquidate.fun",
     "vitalOiAgg": "agregado de várias bolsas",
     "vitalLongs": "longs",
-    "vitalShorts": "shorts"
+    "vitalShorts": "shorts",
+    "guideColorsTitle": "Cores",
+    "guideColorsBody": "Verde ▲ empurra o preço para cima (shorts liquidados, compras forçadas). Rosa ▼ empurra para baixo (longs liquidados, vendas forçadas). A mesma regra em toda a página."
   },
   "wire": {
     "title": "Notícias & Tweets",
