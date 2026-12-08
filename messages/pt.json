@@ -882,7 +882,7 @@
   },
   "carteira": {
     "eyebrow": "Read-only · sem custódia",
-    "title": "Ferramentas",
+    "title": "Carteira",
     "subtitle": "Cola um endereço público e vê saldo, tokens e actividade. Sem login, sem chaves privadas — um endereço público é só leitura.",
     "privacy": "Não guardamos nada no servidor: o endereço é consultado em tempo real e esquecido. Endereços guardados e a tua chave API ficam só neste navegador (localStorage).",
     "addressLabel": "Endereço público (0x…)",

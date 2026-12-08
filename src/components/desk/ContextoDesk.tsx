@@ -1,6 +1,6 @@
 "use client";
 
-import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
+import { useState } from "react";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { AtlasDiagram } from "@/components/atlas/AtlasDiagram";
 import { AtlasIndex } from "@/components/desk/AtlasIndex";
@@ -16,85 +16,103 @@ type Props = {
   cycle: CycleSnapshot | null;
 };
 
+type LearnTab = "portugal" | "cycle" | "atlas" | "security";
+
 /**
- * CONTEXTO — cycle, learning atlas, Portugal/regulation.
- * Educational bridge toward future Carteira (portfolio) — not built yet.
+ * APRENDER — Literacia Crypto + Enquadramento Legal & Fiscal Português.
+ * Organizado em 4 separadores limpos em Carbono Neutro + Platina para que
+ * o utilizador chegue à fiscalidade portuguesa, ciclo, Atlas ou segurança num clique.
  */
 export function ContextoDesk({ cycle }: Props) {
   const t = useTranslations("contexto");
   const locale = useLocale();
+  const isPt = locale === "pt";
   const { show } = useExpertise();
+  const [tab, setTab] = useState<LearnTab>("portugal");
+
+  const tabs: readonly { id: LearnTab; label: string }[] = [
+    { id: "portugal", label: isPt ? "Legal & Fiscal PT" : "Portugal Tax & Law" },
+    { id: "cycle", label: isPt ? "Ciclo BTC" : "BTC Cycle" },
+    { id: "atlas", label: "Atlas" },
+    { id: "security", label: isPt ? "Segurança" : "Security" },
+  ];
 
   return (
-    <div className="enter">
+    <div className="enter pb-16">
       <div className="obs-shell section-pad pt-6">
-        <header className="max-w-3xl">
-          <p className="text-label text-faint">{t("eyebrow")}</p>
-          <h1 className="mt-1 font-display text-display text-ink">{t("title")}</h1>
-          <ExpertiseGate section="readings">
-            <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
-          </ExpertiseGate>
-        </header>
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+          <header className="max-w-2xl">
+            <h1 className="font-display text-display text-ink">{t("title")}</h1>
+            <p className="mt-1.5 text-body text-muted">{t("subtitle")}</p>
+          </header>
 
-        <ExpertiseGate section="readings">
-          <p className="mt-4 max-w-2xl border border-line bg-surface p-3 text-meta text-muted">
-            {t("walletBridge")}
-          </p>
-        </ExpertiseGate>
+          <div
+            className="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1"
+            role="tablist"
+            aria-label={t("title")}
+          >
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                onClick={() => setTab(item.id)}
+                className={`rounded-lg px-3.5 py-1.5 text-[0.8125rem] font-medium transition ${
+                  tab === item.id
+                    ? "bg-ink text-bg"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {cycle ? (
-        <CycleDesk cycle={cycle} />
-      ) : (
-        <p className="section-pad pb-8 text-muted">{t("noCycle")}</p>
-      )}
+      {tab === "portugal" && <PortugalDesk />}
 
-      <div className="border-t border-line">
-        {show("atlasFull") ? (
+      {tab === "cycle" &&
+        (cycle ? (
+          <CycleDesk cycle={cycle} />
+        ) : (
+          <p className="obs-shell section-pad py-10 text-muted">{t("noCycle")}</p>
+        ))}
+
+      {tab === "atlas" &&
+        (show("atlasFull") ? (
           <AtlasIndex />
         ) : (
-          <div className="mx-auto max-w-6xl px-4 pb-16 pt-8 md:px-6">
+          <div className="obs-shell section-pad pt-8">
             <h2 className="font-display text-title text-ink">{t("atlasTitle")}</h2>
-            <ExpertiseGate section="readings">
-              <p className="mt-1 text-meta text-muted">{t("atlasHint")}</p>
-            </ExpertiseGate>
-            <ul className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+            <p className="mt-1 text-meta text-muted">{t("atlasHint")}</p>
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2 md:grid-cols-3">
               {ATLAS.filter((c) => c.level === "beginner")
                 .slice(0, 6)
                 .map((c) => {
-                  const title = locale === "pt" ? c.titlePt : c.titleEn;
+                  const title = isPt ? c.titlePt : c.titleEn;
                   return (
                     <li key={c.slug}>
                       <Link
                         href={`/atlas/${c.slug}`}
-                        className="block border border-line bg-surface p-3 hover:border-accent/40"
+                        className="block rounded-xl border border-line bg-surface p-4 transition hover:border-line-strong"
                       >
                         <AtlasDiagram
                           slug={c.slug}
                           title={title}
-                          className="mb-2 max-w-none"
+                          className="mb-3 max-w-none"
                         />
-                        <span className="font-medium">{title}</span>
+                        <span className="font-medium text-ink">{title}</span>
                       </Link>
                     </li>
                   );
                 })}
             </ul>
           </div>
-        )}
-      </div>
+        ))}
 
-      <ExpertiseGate section="contextoSeguranca">
-        <div className="border-t border-line">
-          <SegurancaDesk />
-        </div>
-      </ExpertiseGate>
-
-      <ExpertiseGate section="contextoPortugal">
-        <div className="border-t border-line">
-          <PortugalDesk />
-        </div>
-      </ExpertiseGate>
+      {tab === "security" && <SegurancaDesk />}
     </div>
   );
 }

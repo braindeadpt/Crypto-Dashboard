@@ -882,7 +882,7 @@
   },
   "carteira": {
     "eyebrow": "Read-only · no custody",
-    "title": "Tools",
+    "title": "Wallet",
     "subtitle": "Paste a public address and see balance, tokens and activity. No login, no private keys — a public address is read-only.",
     "privacy": "We store nothing server-side: the address is queried live and forgotten. Saved addresses and your API key live only in this browser (localStorage).",
     "addressLabel": "Public address (0x…)",

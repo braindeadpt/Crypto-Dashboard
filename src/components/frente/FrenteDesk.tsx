@@ -746,7 +746,7 @@ export function FrenteDesk({
             ))}
           </div>
 
-          <div className={`cl-rail-stack is-${railMode}`}>
+          <div className={`cl-rail-stack is-${railMode}${level === "analyst" ? " is-analyst" : ""}`}>
             {(railMode === "split" || railMode === "wire") && (
               <div className="cl-rail-pane cl-rail-wire">
                 <LiveWirePanel initialFeed={initialWire} activeCoin={coin} />

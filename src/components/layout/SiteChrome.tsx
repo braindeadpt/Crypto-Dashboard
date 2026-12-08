@@ -179,7 +179,8 @@ export function SiteFooter() {
         <div>
           <p className="flex items-center gap-2.5 font-display text-title text-ink">
             <LogoMark className="h-6 w-6" />
-            CLAREZA <span className="text-accent">Crypto</span>
+            <span className="tracking-[0.06em]">CLAREZA</span>{" "}
+            <span className="font-normal text-muted">Crypto</span>
           </p>
           <p className="mt-2 max-w-xl text-meta text-muted">{meta("disclaimer")}</p>
           <p className="mt-3 flex gap-4">

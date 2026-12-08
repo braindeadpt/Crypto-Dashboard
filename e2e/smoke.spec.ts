@@ -91,8 +91,10 @@ test.describe("smoke · legacy redirects", () => {
 });
 
 test.describe("smoke · market map layers (R4)", () => {
-  test("mercado map switches colour layer", async ({ page }) => {
+  test("mercado renders bubbles by default and switches treemap colour layer", async ({ page }) => {
     await page.goto("/pt/mercado", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("market-bubbles")).toBeVisible({ timeout: 45_000 });
+    await page.getByRole("button", { name: /^Mapa$|^Treemap$/i }).click();
     const group = page.getByRole("group", { name: /Camada de cor|colour layer/i });
     await expect(group, "map layer toggle must exist").toBeVisible({
       timeout: 45_000,

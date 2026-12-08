@@ -191,74 +191,107 @@ export function CarteiraDesk() {
     );
   }
 
+  const DEMO_ADDRESSES: readonly { label: string; address: string; chainId: WalletChainId }[] = [
+    {
+      label: "Vitalik (ETH)",
+      address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+      chainId: 1,
+    },
+    {
+      label: "Bitcoin (BTC público)",
+      address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
+      chainId: "btc",
+    },
+  ];
+  const isPt = locale === "pt";
+
   return (
-    <div className="obs-shell section-pad pt-6 enter">
+    <div className="obs-shell section-pad pb-16 pt-6 enter">
       <header className="max-w-3xl">
-        <p className="text-label text-faint">{t("eyebrow")}</p>
-        <h1 className="mt-1 font-display text-display text-ink">
-          {t("title")}
-        </h1>
+        <h1 className="font-display text-display text-ink">{t("title")}</h1>
         <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
-        <p className="mt-3 max-w-2xl border border-line bg-surface p-3 text-meta text-muted">
-          {t("privacy")}
-        </p>
       </header>
 
-      <div className="mt-6 max-w-3xl border border-line bg-surface p-5">
-        <label className="text-label text-faint">
-          {t("addressLabel")}
-        </label>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="0x…"
-            spellCheck={false}
-            autoComplete="off"
-            className="w-full border border-line bg-bg px-3 py-2 font-mono text-sm text-ink placeholder:text-faint"
-          />
-          <button
-            type="button"
-            disabled={!valid || status === "loading"}
-            onClick={() => lookup(trimmed, effectiveChain)}
-            className="shrink-0 border border-line bg-accent-dim px-4 py-2 text-label text-accent disabled:opacity-40"
-          >
-            {status === "loading" ? t("loading") : t("view")}
-          </button>
-          {!isBtc && (
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="rounded-xl border border-line bg-surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-label text-muted">{t("addressLabel")}</label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[0.6875rem] text-faint">
+                {isPt ? "Experimentar:" : "Try:"}
+              </span>
+              {DEMO_ADDRESSES.map((d) => (
+                <button
+                  key={d.address}
+                  type="button"
+                  onClick={() => {
+                    setInput(d.address);
+                    setChain(d.chainId);
+                    void lookup(d.address, d.chainId);
+                  }}
+                  className="rounded-md border border-line bg-bg px-2 py-0.5 font-mono text-[0.6875rem] text-muted transition hover:border-line-strong hover:text-ink"
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="0x… / bc1…"
+              spellCheck={false}
+              autoComplete="off"
+              className="w-full rounded-lg border border-line bg-bg px-3.5 py-2.5 font-mono text-sm text-ink placeholder:text-faint"
+            />
             <button
               type="button"
               disabled={!valid || status === "loading"}
-              onClick={() => scanAll(trimmed)}
-              className="shrink-0 border border-line px-4 py-2 text-label text-faint transition hover:text-muted disabled:opacity-40"
+              onClick={() => lookup(trimmed, effectiveChain)}
+              className="shrink-0 rounded-lg bg-ink px-4 py-2.5 text-label font-semibold text-bg transition hover:opacity-90 disabled:opacity-40"
             >
-              {t("scanAll")}
+              {status === "loading" ? t("loading") : t("view")}
             </button>
+            {!isBtc && (
+              <button
+                type="button"
+                disabled={!valid || status === "loading"}
+                onClick={() => scanAll(trimmed)}
+                className="shrink-0 rounded-lg border border-line bg-bg px-3.5 py-2.5 text-label text-muted transition hover:border-line-strong hover:text-ink disabled:opacity-40"
+              >
+                {t("scanAll")}
+              </button>
+            )}
+          </div>
+          {input && !valid && (
+            <p className="mt-1.5 text-xs text-down">{t("invalidAddress")}</p>
           )}
-        </div>
-        {input && !valid && (
-          <p className="mt-1 text-xs text-down">{t("invalidAddress")}</p>
-        )}
 
-        <div className="mt-3 flex flex-wrap gap-1" role="radiogroup">
-          {NETWORKS.map((c) => (
-            <button
-              key={c.chainId}
-              type="button"
-              role="radio"
-              aria-checked={effectiveChain === c.chainId}
-              onClick={() => setChain(c.chainId)}
-              className={cn(
-                "border border-line px-2.5 py-1 text-label transition",
-                effectiveChain === c.chainId
-                  ? "bg-accent-dim text-accent"
-                  : "text-faint hover:text-muted",
-              )}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
+          <div className="mt-3.5 flex flex-wrap gap-1.5" role="radiogroup">
+            {NETWORKS.map((c) => (
+              <button
+                key={c.chainId}
+                type="button"
+                role="radio"
+                aria-checked={effectiveChain === c.chainId}
+                onClick={() => setChain(c.chainId)}
+                className={cn(
+                  "rounded-lg border px-3 py-1 text-label transition",
+                  effectiveChain === c.chainId
+                    ? "border-line-strong bg-surface-2 font-medium text-ink"
+                    : "border-line text-faint hover:text-muted",
+                )}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-4 rounded-lg border border-line bg-bg px-3 py-2.5 text-[0.75rem] text-muted">
+            {t("privacy")}
+          </p>
 
         {saved.length > 0 && (
           <div className="mt-4">
@@ -343,7 +376,7 @@ export function CarteiraDesk() {
           {t("yourKey")}
         </button>
         {showKey && (
-          <div className="mt-2 border border-line bg-bg p-3">
+          <div className="mt-2 rounded-lg border border-line bg-bg p-3">
             <p className="text-xs text-muted">{t("keyHint")}</p>
             <input
               defaultValue={byok}
@@ -351,16 +384,98 @@ export function CarteiraDesk() {
               placeholder={t("keyPlaceholder")}
               spellCheck={false}
               autoComplete="off"
-              className="mt-2 w-full border border-line bg-surface px-3 py-2 font-mono text-xs text-ink placeholder:text-faint"
+              className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink placeholder:text-faint"
             />
           </div>
         )}
       </div>
 
+      {/* Painel lateral CLAREZA Pro (em desenvolvimento) */}
+      <aside className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5">
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-[1rem] font-semibold text-ink">
+              CLAREZA Pro
+            </h2>
+            <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[0.625rem] text-muted">
+              {isPt ? "Em desenvolvimento" : "In development"}
+            </span>
+          </div>
+          <p className="mt-2 text-[0.8125rem] leading-relaxed text-muted">
+            {isPt
+              ? "Análise avançada de portefólio read-only sem nunca pedir chaves privadas, preparada para investidores e contabilistas em Portugal."
+              : "Advanced read-only portfolio analytics without ever requesting private keys, tailored for investors and accountants."}
+          </p>
+          <ul className="mt-4 space-y-2 text-[0.78rem] text-muted">
+            <li className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
+              {isPt ? "Multi-carteira unificada (40+ redes via Bitquery)" : "Unified multi-wallet (40+ chains via Bitquery)"}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
+              {isPt ? "PnL histórico, custo médio e exposição por protocolo DeFi" : "Historical PnL, cost basis and DeFi exposure"}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
+              {isPt ? "Alertas de aprovações de risco e movimentos de carteira" : "Risky approval and wallet movement alerts"}
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
+              {isPt ? "Exportação CSV estruturada de apoio ao TOC (IRS)" : "Structured CSV export for Portuguese tax prep"}
+            </li>
+          </ul>
+        </div>
+        <p className="mt-5 border-t border-line pt-3 font-mono text-[0.6875rem] text-faint">
+          {isPt
+            ? "100% read-only · verificação gratuita já activa à esquerda"
+            : "100% read-only · free lookup active on the left"}
+        </p>
+      </aside>
+      </div>
+
       {status === "error" && (
-        <p className="mt-4 max-w-3xl border border-line bg-surface p-4 text-sm text-down">
+        <p className="mt-4 max-w-3xl rounded-xl border border-line bg-surface p-4 text-sm text-down">
           {errorMsg === "no api key" ? t("noKey") : errorMsg}
         </p>
+      )}
+
+      {/* Estado inicial rico: explica exactamente o que o utilizador vai obter (sem vazio preto) */}
+      {!view && status !== "loading" && (
+        <section className="mt-6 grid gap-4 md:grid-cols-3">
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <span className="font-mono text-[0.68rem] text-up">01 · SALDOS &amp; REDES</span>
+            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
+              {isPt ? "Visão multi-rede em segundos" : "Multi-chain overview in seconds"}
+            </h2>
+            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
+              {isPt
+                ? "Cola um endereço público (0x… ou bc1…) e consulta saldo nativo, estimativa em USD e tokens ERC-20 em Ethereum, Base, Arbitrum e Bitcoin — sem nunca ligar carteira nem assinar nada."
+                : "Paste any public address (0x… or bc1…) to inspect native balance, USD value and ERC-20 tokens across Ethereum, Base, Arbitrum and Bitcoin — zero wallet connect required."}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <span className="font-mono text-[0.68rem] text-up">02 · ACTIVIDADE ON-CHAIN</span>
+            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
+              {isPt ? "Histórico e fluxos verificáveis" : "Verifiable activity & flows"}
+            </h2>
+            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
+              {isPt
+                ? "Vê as transacções recentes com direcção (entrada/saída), contraparte, gráfico temporal de movimentos e ligação directa ao Etherscan ou mempool.space."
+                : "Inspect recent transactions with inflow/outflow direction, counterparties, activity timeline and direct links to Etherscan or mempool.space."}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <span className="font-mono text-[0.68rem] text-up">03 · EXPORTAÇÃO FISCAL</span>
+            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
+              {isPt ? "CSV pronto para o teu TOC" : "CSV ready for your accountant"}
+            </h2>
+            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
+              {isPt
+                ? "Guarda endereços localmente no navegador para somar saldos de várias carteiras e descarrega um CSV limpo com datas, montantes e hashes para preparar o IRS em Portugal."
+                : "Save addresses locally in your browser to aggregate multiple wallets and export a clean CSV with dates, amounts and hashes."}
+            </p>
+          </div>
+        </section>
       )}
 
       {allViews && allViews.length > 1 && (

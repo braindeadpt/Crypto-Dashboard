@@ -327,14 +327,14 @@ export function FrontlineChart({
     for (let c = 0; c < cols; c++) {
       for (let i = 0; i < rows; i++) {
         const v = smooth[i * cols + c];
-        const k = Math.pow(clamp((v / maxS - 0.04) / 0.96, 0, 1), 1.6);
+        const k = Math.pow(clamp((v / maxS - 0.03) / 0.97, 0, 1), 1.05);
         const row = rows - 1 - i;
         const [r, g, b] = heatRGB(k);
         const o = (row * cols + c) * 4;
         img.data[o] = r;
         img.data[o + 1] = g;
         img.data[o + 2] = b;
-        img.data[o + 3] = Math.round(k * 200);
+        img.data[o + 3] = Math.round(k * 235);
       }
     }
     ctx.putImageData(img, 0, 0);
@@ -1022,8 +1022,8 @@ export function FrontlineChart({
         }
       }
 
-      // 4b. Camada opcional de Opções Deribit (Max Pain & Gamma Flip)
-      if (ly.options && d.battle.options) {
+      // 4b. Camada de Opções Deribit (activa por defeito em Analista ou pelo botão Opções)
+      if ((ly.options || levelRef.current === "analyst") && d.battle.options) {
         const optLines: { p: number; label: string; col: string }[] = [];
         if (d.battle.options.pain) {
           optLines.push({ p: d.battle.options.pain, label: "MAX PAIN", col: C.amber });
@@ -1203,7 +1203,8 @@ export function FrontlineChart({
           })}`;
           const w = ctx.measureText(txt).width + 10;
           const ly2 = em.side === "long" ? em.y + 14 : em.y - 14;
-          const lx = clamp(em.x, ML + w / 2, width - MR - w / 2);
+          // Evita a coluna dos cartões de clusters à direita (zero colisão visual)
+          const lx = clamp(em.x, ML + w / 2, Math.max(ML + w / 2, width - MR - 185 - w / 2));
           if (placed.some((p) => Math.abs(p.x - lx) < (p.w + w) / 2 && Math.abs(p.y - ly2) < 16)) continue;
           placed.push({ x: lx, y: ly2, w });
           drawRoundRect(ctx, lx - w / 2, ly2 - 8, w, 16, 4);
