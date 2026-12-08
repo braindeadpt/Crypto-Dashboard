@@ -108,6 +108,18 @@ test.describe("Warzone · página inicial", () => {
     await expect(page.locator(".liq-tape-filters .is-active")).toHaveText(/todas/i);
   });
 
+  test("dial no cabeçalho muda a densidade sem sair da página (Analista levava para /mesa)", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHome(page);
+    const dial = page.locator("header [role=radiogroup]");
+    for (const name of ["Essencial", "Analista", "Operador"]) {
+      await dial.getByRole("radio", { name }).click();
+      await expect(page, `continua na Warzone depois de ${name}`).toHaveURL(/\/pt\/?$/);
+      await expect(page.locator(".cl-canvas-card canvas")).toHaveCount(1);
+    }
+    await expect(page.locator("[data-testid=market-vitals-bar] .cl-vital-item")).toHaveCount(5);
+  });
+
   test("cores: longs liquidados a rosa (▼), shorts a verde (▲) na fita", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openHome(page);

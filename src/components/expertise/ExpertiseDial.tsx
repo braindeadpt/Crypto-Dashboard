@@ -1,20 +1,17 @@
 "use client";
 
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
-import { usePathname, useRouter } from "@/i18n/navigation";
 import { EXPERTISE_LEVELS, type ExpertiseLevel } from "@/lib/expertise";
 import { useTranslations } from "next-intl";
 
 /**
  * Expertise dial — changes real density across the product (not cosmetic).
- * Analista: atalho directo ao /instrumento (não redireccionamos todas as
- * visitas a Agora — o ritual e o E3 N1+N2 vivem lá).
+ * Muda a densidade na página onde estás e nunca muda de página: o antigo
+ * atalho Analista → /mesa tirava as pessoas da Warzone sem aviso.
  */
 export function ExpertiseDial({ compact = false }: { compact?: boolean }) {
   const t = useTranslations("expertise");
   const { level, setLevel } = useExpertise();
-  const router = useRouter();
-  const pathname = usePathname();
 
   const bars: Record<ExpertiseLevel, number> = {
     citizen: 1,
@@ -24,9 +21,6 @@ export function ExpertiseDial({ compact = false }: { compact?: boolean }) {
 
   function choose(id: ExpertiseLevel) {
     setLevel(id);
-    if (id === "analyst" && pathname !== "/mesa") {
-      router.push("/mesa");
-    }
   }
 
   return (
