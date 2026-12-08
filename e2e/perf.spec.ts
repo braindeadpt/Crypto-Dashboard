@@ -19,7 +19,10 @@ type VitalSample = {
 
 test.describe("perf · cold load vitals", () => {
   test("home reports LCP/CLS (and INP if available)", async ({ page }) => {
-    await page.goto("/pt", { waitUntil: "networkidle" });
+    await page.goto("/pt", { waitUntil: "load" });
+    // streams permanentes: sem networkidle; esperar pelo primeiro desenho do gráfico
+    await page.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
+    await page.waitForTimeout(1500);
 
     // Interact once so INP can register
     await page.mouse.move(40, 40);

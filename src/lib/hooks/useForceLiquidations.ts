@@ -42,7 +42,9 @@ export type ForceLiqWindow = {
  * estar legitimamente em silêncio (mercado calmo), mas o markPrice dispara
  * a cada segundo. Se nem o canário chega, o pipe está morto (firewall a
  * filtrar WS) e o UI tem de o admitir — nunca dizer «em direto» às cegas. */
-const WS_URL = `${wss("binance_ws_futures")}/stream?streams=!forceOrder@arr/btcusdt@markPrice@1s`;
+/* Binance USD-M: os streams de mercado passaram para /market/... — o caminho antigo
+   (/stream, /ws) abre a ligação mas não envia frames (verificado a 2026-12-08). */
+const WS_URL = `${wss("binance_ws_futures")}/market/stream?streams=!forceOrder@arr/btcusdt@markPrice@1s`;
 const DEFAULT_SYMBOLS: readonly ForceLiqSymbol[] = [
   "BTCUSDT",
   "ETHUSDT",

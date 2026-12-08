@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
@@ -162,6 +162,7 @@ export function FrontlineChart({
   livePrice,
   liquidations,
   calmMode = false,
+  fallbackSrc,
 }: {
   coin: FrenteCoin;
   battle: LqBattleState;
@@ -170,6 +171,8 @@ export function FrontlineChart({
   livePrice: number | null;
   liquidations: SpawnLiq[];
   calmMode?: boolean;
+  /** Fonte de reserva activa quando o stream principal caiu (ex.: "Binance"). */
+  fallbackSrc?: string;
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
@@ -205,6 +208,8 @@ export function FrontlineChart({
   const textsRef = useRef<FloatText[]>([]);
   const sparksRef = useRef<Spark[]>([]);
   const flashesRef = useRef<Flash[]>([]);
+  /** Rasto próprio do preço (1 ponto/s): cobre as falhas do rasto do stream (ex.: reserva activa). */
+  const ownTrailRef = useRef<{ t: number; p: number }[]>([]);
   const shakeRef = useRef({ y: 0, v: 0 });
   const agitRef = useRef(motion.agitation);
   const levelRef = useRef<ExpertiseLevel>(level);
@@ -261,6 +266,7 @@ export function FrontlineChart({
     sparksRef.current = [];
     flashesRef.current = [];
     shakeRef.current = { y: 0, v: 0 };
+    ownTrailRef.current = [];
   }, [coin]);
 
   // Bitmap offscreen do campo topográfico de liquidez
@@ -799,6 +805,18 @@ export function FrontlineChart({
       for (const p of d.battle.priceTrail) {
         if (p.t >= t0w - 60_000 && p.t <= tEnd) pts.push(p);
       }
+      // rasto próprio: amostra o preço vivo a cada segundo e preenche o que o stream não trouxe
+      const ot = ownTrailRef.current;
+      if (!ot.length || now - ot[ot.length - 1].t >= 1000) {
+        ot.push({ t: now, p: price });
+        if (ot.length > 4000) ot.splice(0, ot.length - 4000);
+      }
+      const lastStreamT = d.battle.priceTrail.length
+        ? d.battle.priceTrail[d.battle.priceTrail.length - 1].t
+        : -Infinity;
+      for (const q of ot) {
+        if (q.t > lastStreamT + 1500 && q.t >= t0w - 60_000) pts.push(q);
+      }
       if (!pts.length || pts[pts.length - 1].t < now - 1000) {
         pts.push({ t: now, p: price });
       }
@@ -1071,7 +1089,7 @@ export function FrontlineChart({
             compact: true,
             currency: "USD",
             decimals: 1,
-          })} ${armed ? "ARMADO" : isShort ? "Shorts" : "Longs"} · ${distPct >= 0 ? "+" : ""}${distPct.toFixed(1)}%`;
+          })} ${armed ? "ARMADO" : isShort ? "Shorts" : "Longs"} · ${formatPct(distPct, 1, fl)}`;
           ctx.font = "600 9.5px 'Martian Mono', monospace";
           const bw = ctx.measureText(mainTxt).width + 16;
           const bx = width - MR - bw - 14;
@@ -1528,7 +1546,7 @@ export function FrontlineChart({
           }
         }
 
-        const tip = `${formatNumber(hoverPrice, fl, { decimals })} (${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%) · ${timeStr}`;
+        const tip = `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)}) · ${timeStr}`;
         ctx.font = "600 9.5px 'Martian Mono', monospace";
         const tipW = Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18;
         const tipH = heatLine ? 34 : 20;
@@ -1591,12 +1609,14 @@ export function FrontlineChart({
       <div className="cl-hud cl-hud-tl">
         <span className="cl-live-badge">
           <i
-            className={battle.connection === "live" ? "is-live" : "is-warn"}
+            className={battle.connection === "live" && !fallbackSrc ? "is-live" : "is-warn"}
             aria-hidden="true"
           />
-          {battle.supported
-            ? t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
-            : t("battleUnsupported")}
+          {fallbackSrc
+            ? t("connFallback", { src: fallbackSrc })
+            : battle.supported
+              ? t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
+              : t("battleUnsupported")}
         </span>
         {viewMode === "curve" && (
           <div className="cl-seg" role="group" aria-label={t("windowAria")}>
@@ -1622,7 +1642,7 @@ export function FrontlineChart({
               aria-pressed={i === zoomIdx}
               className={i === zoomIdx ? "is-active" : ""}
             >
-              {z.key}
+              {fl === "pt" ? z.key.replace("%", " %") : z.key}
             </button>
           ))}
         </div>

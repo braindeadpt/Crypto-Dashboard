@@ -174,7 +174,8 @@ export function useOrderflow(
       const url =
         cfg.venue === "hyperliquid"
           ? `${wss("hyperliquid_ws")}/ws`
-          : `${wss("binance_ws_futures")}/ws/${cfg.binanceSymbol.toLowerCase()}@aggTrade`;
+          : // Binance USD-M: streams de mercado em /market/ws (o /ws antigo já não envia frames)
+            `${wss("binance_ws_futures")}/market/ws/${cfg.binanceSymbol.toLowerCase()}@aggTrade`;
 
       const ws = new WebSocket(url);
       wsRef.current = ws;

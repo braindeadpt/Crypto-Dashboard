@@ -27,7 +27,9 @@ const CEX_STREAMS = FRENTE_COINS.filter(
   (c) => FRENTE_COIN_CONFIG[c].venue === "binance",
 ).map((c) => `${FRENTE_COIN_CONFIG[c].binanceSymbol.toLowerCase()}@markPrice@1s`);
 
-const WS_URL = `${wss("binance_ws_futures")}/stream?streams=${CEX_STREAMS.join("/")}`;
+/* Binance USD-M: os streams de mercado passaram para /market/... — o caminho antigo
+   (/stream, /ws) abre a ligação mas não envia frames (verificado a 2026-12-08). */
+const WS_URL = `${wss("binance_ws_futures")}/market/stream?streams=${CEX_STREAMS.join("/")}`;
 const MAX_BACKOFF_MS = 30_000;
 /** Silêncio total de frames que declara o pipe morto (markPrice é a 1s). */
 const PIPE_DEAD_MS = 12_000;

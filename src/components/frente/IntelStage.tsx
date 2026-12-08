@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { FrenteContextSeed, FrentePerpSeed } from "@/lib/frente/seeds";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
 
@@ -30,7 +30,7 @@ function SemiDial({
   );
 }
 
-function SubBar({ label, value }: { label: string; value: number }) {
+function SubBar({ label, value, fl }: { label: string; value: number; fl: FormatLocale }) {
   const pct = Math.max(0, Math.min(100, ((value + 1) / 2) * 100));
   return (
     <div className="wz-subbar-row">
@@ -46,8 +46,7 @@ function SubBar({ label, value }: { label: string; value: number }) {
         />
       </div>
       <strong className={value >= 0 ? "is-up" : "is-down"}>
-        {value >= 0 ? "+" : ""}
-        {(value * 100).toFixed(0)}%
+        {formatPct(value * 100, 0, fl)}
       </strong>
     </div>
   );
@@ -219,9 +218,9 @@ export function IntelStage({
         </div>
         {pressure?.comp && (
           <div className="wz-subbars">
-            <SubBar label="Livro" value={pressure.comp.depth ?? 0} />
-            <SubBar label="Liquidações" value={pressure.comp.liq ?? 0} />
-            <SubBar label="Order Flow" value={pressure.comp.flow ?? 0} />
+            <SubBar label="Livro" value={pressure.comp.depth ?? 0} fl={fl} />
+            <SubBar label="Liquidações" value={pressure.comp.liq ?? 0} fl={fl} />
+            <SubBar label="Order Flow" value={pressure.comp.flow ?? 0} fl={fl} />
           </div>
         )}
         <div className="wz-fuel-wrap">
@@ -230,7 +229,7 @@ export function IntelStage({
               Combustível ±1%
               {pressure?.r?.liqN5 != null ? ` · ${pressure.r.liqN5} liqs/5m` : ""}
             </span>
-            <strong>{pressure ? `${Math.round(pressure.fuel * 100)}%` : "—"}</strong>
+            <strong>{pressure ? formatPct(Math.round(pressure.fuel * 100), 0, fl, false) : "—"}</strong>
           </div>
           <div className="wz-fuel-bar">
             <div style={{ width: `${pressure ? Math.round(pressure.fuel * 100) : 0}%` }} />
@@ -255,7 +254,7 @@ export function IntelStage({
           {oi1hPct != null && (
             <span className={`wz-tag ${oi1hPct >= 0 ? "is-up" : "is-down"}`}>
               {oi1hPct >= 0 ? "▲" : "▼"}
-              {Math.abs(oi1hPct * 100).toFixed(2)}% 1H
+              {formatPct(Math.abs(oi1hPct * 100), 2, fl, false)} 1H
             </span>
           )}
         </div>
@@ -267,7 +266,7 @@ export function IntelStage({
               : ""}
           </span>
           <strong className={funding != null && funding < 0 ? "is-down" : "is-up"}>
-            {funding != null ? `${funding >= 0 ? "+" : ""}${funding.toFixed(2)}%` : "—"}
+            {funding != null ? formatPct(funding, 2, fl) : "—"}
           </strong>
         </div>
         <div className="wz-split-bar" style={{ marginTop: "0.45rem" }}>
@@ -275,14 +274,14 @@ export function IntelStage({
           <div className="is-ls-short" style={{ width: `${100 - longPct}%` }} />
         </div>
         <div className="wz-split-labels">
-          <span>{longPct}% Long</span>
-          <span>{100 - longPct}% Short</span>
+          <span>{formatPct(longPct, 0, fl, false)} long</span>
+          <span>{formatPct(100 - longPct, 0, fl, false)} short</span>
         </div>
         {lsVenues.length > 0 && (
           <div className="wz-lsby-grid">
             {lsVenues.map(([vName, entry]) => (
               <span key={vName}>
-                {vName.slice(0, 6)} <b>{Math.round(entry.long)}%</b>
+                {vName.slice(0, 6)} <b>{formatPct(Math.round(entry.long), 0, fl, false)}</b>
               </span>
             ))}
           </div>
@@ -293,7 +292,7 @@ export function IntelStage({
       <article className="wz-card wz-intel-card">
         <header className="wz-card-head">
           <span className="wz-card-title">{t("fngTitle")} &amp; Macro</span>
-          <span className="wz-card-sub">BTC.D {btcDom?.toFixed(1) ?? "—"}%</span>
+          <span className="wz-card-sub">BTC.D {btcDom != null ? formatPct(btcDom, 1, fl, false) : "—"}</span>
         </header>
         <div className="wz-intel-dial-box" style={{ paddingBottom: "0.1rem" }}>
           <SemiDial ratio={fng != null ? fng / 100 : 0.5} />

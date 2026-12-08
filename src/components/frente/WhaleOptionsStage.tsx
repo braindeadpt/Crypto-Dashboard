@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { useLocale } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { LqBattleState, LqWhale } from "@/lib/hooks/useLiquidateBattle";
 import type { FrenteCoin } from "@/lib/frente/coins";
@@ -217,7 +217,7 @@ export function WhaleOptionsStage({
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
         ctx.fillStyle = pct === 0 ? C.ink : C.faint;
-        ctx.fillText(pct === 0 ? "PREÇO" : `${pct > 0 ? "+" : ""}${pct}%`, gx, padT + plotH + 7);
+        ctx.fillText(pct === 0 ? "PREÇO" : formatPct(pct, 0, fl), gx, padT + plotH + 7);
       }
 
       // Feixe radar horizontal subtil centrado no preço
@@ -312,7 +312,7 @@ export function WhaleOptionsStage({
         const hx = (hovered as { x: number }).x;
         const hy = (hovered as { y: number }).y;
         const l1 = `${hw.name} · ${hw.side.toUpperCase()} ${hw.lev}× · ${formatNumber(hw.size, fl, { compact: true, currency: "USD", decimals: 1 })}`;
-        const l2 = `Entrada ${formatNumber(hw.entry, fl, { decimals: 0, currency: "USD" })} · Liq ${formatNumber(hw.liq, fl, { decimals: 0, currency: "USD" })} (${hw.distPct >= 0 ? "+" : ""}${hw.distPct.toFixed(1)}%)`;
+        const l2 = `Entrada ${formatNumber(hw.entry, fl, { decimals: 0, currency: "USD" })} · Liq ${formatNumber(hw.liq, fl, { decimals: 0, currency: "USD" })} (${formatPct(hw.distPct, 1, fl)})`;
         ctx.font = "600 9.5px 'Martian Mono', monospace";
         const tw = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18;
         const tx = Math.max(8, Math.min(w - tw - 8, hx - tw / 2));
@@ -397,8 +397,7 @@ export function WhaleOptionsStage({
                 <div className="cl-whale-row-sub">
                   <span>Liq @ {formatNumber(w.liq, fl, { decimals: 0, currency: "USD" })}</span>
                   <span className={Math.abs(w.distPct) <= 12 ? "cl-amber" : ""}>
-                    {w.distPct >= 0 ? "+" : ""}
-                    {w.distPct.toFixed(1)}%
+                    {formatPct(w.distPct, 1, fl)}
                   </span>
                 </div>
               </li>

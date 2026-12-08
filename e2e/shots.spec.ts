@@ -29,8 +29,9 @@ test.describe("audit shots", () => {
       await page.addInitScript(() => {
         localStorage.setItem("clareza-expertise", "operator");
       });
-      await page.goto(path, { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
+      await page.goto(path, { waitUntil: "load" });
+      // a home tem streams permanentes (nunca há networkidle): dar tempo ao primeiro desenho
+      await page.waitForTimeout(2500);
       await page.screenshot({
         path: `audit-shots/desktop-${name(path)}.png`,
         fullPage: true,
@@ -44,8 +45,9 @@ test.describe("audit shots", () => {
       await page.addInitScript(() => {
         localStorage.setItem("clareza-expertise", "citizen");
       });
-      await page.goto(path, { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
+      await page.goto(path, { waitUntil: "load" });
+      // a home tem streams permanentes (nunca há networkidle): dar tempo ao primeiro desenho
+      await page.waitForTimeout(2500);
       await page.screenshot({
         path: `audit-shots/mobile-${name(path)}.png`,
         fullPage: true,
@@ -59,8 +61,9 @@ test.describe("audit shots", () => {
       await page.addInitScript((l) => {
         localStorage.setItem("clareza-expertise", l);
       }, lv);
-      await page.goto("/pt/aprender", { waitUntil: "networkidle" });
-      await page.waitForTimeout(800);
+      await page.goto("/pt/aprender", { waitUntil: "load" });
+      // a home tem streams permanentes (nunca há networkidle): dar tempo ao primeiro desenho
+      await page.waitForTimeout(2500);
       await page.screenshot({
         path: `audit-shots/aprender-${lv}.png`,
         fullPage: true,

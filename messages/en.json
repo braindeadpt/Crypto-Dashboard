@@ -1297,7 +1297,9 @@
     "hlMoveUp": "Consistent with the day's {pct}% rise.",
     "hlMoveDown": "Consistent with the day's {pct}% drop.",
     "hlRiskShorts": "An estimated {risk} of shorts sits within 2% above price.",
-    "hlRiskLongs": "An estimated {risk} of longs sits within 2% below price."
+    "hlRiskLongs": "An estimated {risk} of longs sits within 2% below price.",
+    "connFallback": "fallback: {src}",
+    "vitalLqDown": "liquidate.fun unavailable · tape on fallback (Binance)"
   },
   "wire": {
     "title": "News & Tweets",

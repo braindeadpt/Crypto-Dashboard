@@ -33,11 +33,13 @@ export function formatPct(
   value: number,
   digits = 2,
   locale?: FormatLocale,
+  /** false para valores sem direcção (quotas, dominância): sem "+". */
+  signed = true,
 ): string {
   if (!Number.isFinite(value)) return "—";
   const intl = locale === "pt" ? "pt-PT" : "en-US";
   const num = new Intl.NumberFormat(intl, {
-    signDisplay: "exceptZero",
+    signDisplay: signed ? "exceptZero" : "auto",
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value);

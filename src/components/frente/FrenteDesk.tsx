@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MotionProvider } from "@/lib/motion/useMotion";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { ReadingSet } from "@/lib/reading";
 import type { FrenteCoin } from "@/lib/frente/coins";
 import { FRENTE_COIN_CONFIG } from "@/lib/frente/coins";
@@ -14,6 +14,8 @@ import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
 import type { WireFeed } from "@/lib/data/wire";
 import { useLiquidateBattle } from "@/lib/hooks/useLiquidateBattle";
+import { useForceLiquidations, type ForceLiqSymbol } from "@/lib/hooks/useForceLiquidations";
+import { useOrderflow } from "@/lib/hooks/useOrderflow";
 import { LQFUN_COINS } from "@/lib/frente/lqfun";
 import { useFrentePrices } from "@/lib/hooks/useFrentePrices";
 import { useHyperliquidLive } from "@/lib/hooks/useHyperliquidLive";
@@ -36,6 +38,8 @@ type RailMode = "split" | "wire" | "liqs";
  *   (Topologia de Liquidez · Fluxo & Pressão · Pulso Mercado) + Barra de Vitais
  * - Coluna Direita: Feed versátil (Dividido Notícias+Liquidações · Só Notícias · Só Liquidações)
  */
+const NO_BUCKETS: FlowBucket[] = [];
+
 export function FrenteDesk({
   initialCoin,
   seeds,
@@ -163,6 +167,42 @@ export function FrenteDesk({
   const hl = useHyperliquidLive("HYPE", hlSeed);
   const battle = useLiquidateBattle(coin);
 
+  // Reserva se o liquidate.fun cair (ou não arrancar): liquidações pelo stream público
+  // forceOrder da Binance e volume pelos trades da Binance (Hyperliquid na HYPE) —
+  // fontes da lista aprovada. O calor já tem reserva própria (modelo OI × alavancagem).
+  const mountedAtRef = useRef<number | null>(null);
+  const [lqStalled, setLqStalled] = useState(false);
+  const lqConn = battle.connection;
+  const lqLastAt = battle.lastMessageAt;
+  useEffect(() => {
+    if (mountedAtRef.current == null) mountedAtRef.current = Date.now();
+    const check = () => {
+      const now = Date.now();
+      const since = mountedAtRef.current ?? now;
+      const dead =
+        lqConn === "offline" ||
+        lqConn === "unsupported" ||
+        (lqLastAt == null ? now - since > 20_000 : now - lqLastAt > 30_000);
+      setLqStalled(dead);
+    };
+    const id = setInterval(check, 5_000);
+    const first = setTimeout(check, 0);
+    return () => {
+      clearInterval(id);
+      clearTimeout(first);
+    };
+  }, [lqConn, lqLastAt]);
+  const fallbackOn = lqStalled;
+  const fbLiq = useForceLiquidations({
+    enabled: fallbackOn,
+    symbols: [FRENTE_COIN_CONFIG[coin].binanceSymbol as ForceLiqSymbol],
+  });
+  const fbFlow = useOrderflow(coin, NO_BUCKETS, { enabled: fallbackOn });
+  const chartBattle = useMemo(
+    () => (fallbackOn ? { ...battle, flowFrames: [], flowBuckets: fbFlow.buckets } : battle),
+    [fallbackOn, battle, fbFlow.buckets],
+  );
+
   useBoardRefresh({ intervalMs: 60_000 });
 
   useEffect(() => {
@@ -242,7 +282,18 @@ export function FrenteDesk({
 
   const tapeEvents = useMemo<TapeEvent[]>(
     () =>
-      battle.liquidations.map((e) => ({
+      fallbackOn
+        ? fbLiq.events.map((e) => ({
+            id: e.id,
+            ts: e.time,
+            side: e.side,
+            price: e.price,
+            usd: e.notional,
+            venue: "Binance",
+            symbol: e.symbol,
+            est: false,
+          }))
+        : battle.liquidations.map((e) => ({
         id: e.id,
         ts: e.ts,
         side: e.side,
@@ -252,7 +303,7 @@ export function FrenteDesk({
         symbol: e.sym,
         est: e.est,
       })),
-    [battle.liquidations],
+    [fallbackOn, fbLiq.events, battle.liquidations],
   );
 
   // Manchete do dia: veredicto curto + frase de suporte, sempre a partir de dados reais
@@ -343,7 +394,8 @@ export function FrenteDesk({
   const venueName = cfg.venue === "hyperliquid" ? "Hyperliquid" : "Binance";
   const liveAt = battle.lastMessageAt;
   const srcLq = t("srcLiquidate");
-  const venueTickLive = cfg.venue === "hyperliquid" ? hl.ctx?.price != null : prices.ticks[coin]?.price != null;
+  // "em directo" só com a ligação viva — o preço do servidor no arranque também é um preço
+  const venueTickLive = cfg.venue === "hyperliquid" ? hl.connection === "live" : prices.connection === "live";
   const priceSrc =
     battle.price != null
       ? t("vitalWhen", { src: srcLq, time: fmtTime(liveAt) })
@@ -352,7 +404,9 @@ export function FrenteDesk({
         : livePrice != null
           ? t("vitalWhenLoad", { src: venueName })
           : null;
-  const liqWhen = battle.casualties
+  const liqWhen = fallbackOn
+    ? t("vitalLqDown")
+    : battle.casualties
     ? t("vitalWhen", { src: srcLq, time: fmtTime(battle.casualties.countedAt ?? liveAt) })
     : battle.connection === "unsupported"
       ? t("vitalNoData")
@@ -405,8 +459,8 @@ export function FrenteDesk({
                 </h1>
                 {chg != null && (
                   <span className={`cl-chg-pill ${chg >= 0 ? "is-up" : "is-down"}`}>
-                    {chg >= 0 ? "▲ +" : "▼ "}
-                    {formatNumber(Math.abs(chg), fl, { decimals: 2 })}%
+                    {chg >= 0 ? "▲ " : "▼ "}
+                    {formatPct(chg, 2, fl)}
                   </span>
                 )}
               </div>
@@ -505,7 +559,8 @@ export function FrenteDesk({
                 {livePrice != null ? (
                   <FrontlineChart
                     coin={coin}
-                    battle={battle}
+                    battle={chartBattle}
+                    fallbackSrc={fallbackOn ? "Binance" : undefined}
                     candles={candles}
                     heatmap={heatmap}
                     livePrice={livePrice}
@@ -617,7 +672,7 @@ export function FrenteDesk({
               <div className="cl-vital-v">
                 <strong>
                   {context.btcDominance != null
-                    ? `${formatNumber(context.btcDominance, fl, { decimals: 1 })}%`
+                    ? formatPct(context.btcDominance, 1, fl, false)
                     : "—"}
                 </strong>
                 <span className="cl-vital-sub">
@@ -705,10 +760,12 @@ export function FrenteDesk({
                   events={tapeEvents}
                   casualties={battle.casualties}
                   dispatches={battle.battleEvents}
-                  aggregate
-                  connectionLabel={t(
-                    `conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`,
-                  )}
+                  aggregate={!fallbackOn}
+                  connectionLabel={
+                    fallbackOn
+                      ? t("connFallback", { src: "Binance" })
+                      : t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
+                  }
                 />
               </div>
             )}

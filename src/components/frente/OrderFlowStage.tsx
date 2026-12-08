@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
 import type { FrenteCoin } from "@/lib/frente/coins";
@@ -416,7 +416,7 @@ export function OrderFlowStage({
       ctx.textBaseline = "middle";
       ctx.font = "700 17px 'Sora', sans-serif";
       ctx.fillStyle = domCol;
-      ctx.fillText(`${Math.round(Math.max(buyPct, 1 - buyPct) * 100)}%`, cx, cy - 8);
+      ctx.fillText(formatPct(Math.round(Math.max(buyPct, 1 - buyPct) * 100), 0, fl, false), cx, cy - 8);
       ctx.font = "600 9.5px 'Martian Mono', monospace";
       ctx.fillStyle = C.ink;
       ctx.fillText(
@@ -511,8 +511,8 @@ export function OrderFlowStage({
             <div className="cl-flow-hero-pct">
               <strong className={buyPct >= 50 ? "is-up" : "is-down"}>
                 {buyPct >= 50
-                  ? `${buyPct.toFixed(0)}% Compradores`
-                  : `${(100 - buyPct).toFixed(0)}% Vendedores`}
+                  ? `${formatPct(buyPct, 0, fl, false)} compradores`
+                  : `${formatPct(100 - buyPct, 0, fl, false)} vendedores`}
               </strong>
               <span className={totals.net >= 0 ? "is-up" : "is-down"}>
                 {totals.net >= 0 ? "+" : "-"}
@@ -529,13 +529,13 @@ export function OrderFlowStage({
                 <b>{formatNumber(totals.total, fl, { compact: true, currency: "USD", decimals: 1 })}</b>
               </span>
               <span>
-                Spot: <b>{spotBuyPct.toFixed(0)}% compra</b>
+                Spot: <b>{formatPct(spotBuyPct, 0, fl, false)} compra</b>
               </span>
               <span>
                 Prémio Coinbase:{" "}
                 <b className={battle.premium != null && battle.premium >= 0 ? "is-up" : "is-down"}>
                   {battle.premium != null
-                    ? `${battle.premium >= 0 ? "+" : ""}${(battle.premium * 100).toFixed(3)}%`
+                    ? formatPct(battle.premium * 100, 3, fl)
                     : "—"}
                 </b>
               </span>

@@ -1297,7 +1297,9 @@
     "hlMoveUp": "Consistente com a subida de {pct} % no dia.",
     "hlMoveDown": "Consistente com a queda de {pct} % no dia.",
     "hlRiskShorts": "Estimam-se {risk} de shorts a menos de 2 % acima do preço.",
-    "hlRiskLongs": "Estimam-se {risk} de longs a menos de 2 % abaixo do preço."
+    "hlRiskLongs": "Estimam-se {risk} de longs a menos de 2 % abaixo do preço.",
+    "connFallback": "reserva: {src}",
+    "vitalLqDown": "liquidate.fun indisponível · fita em reserva (Binance)"
   },
   "wire": {
     "title": "Notícias & Tweets",

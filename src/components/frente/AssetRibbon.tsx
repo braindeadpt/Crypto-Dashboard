@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { FRENTE_COINS, type FrenteCoin } from "@/lib/frente/coins";
 import type { FrentePerpSeed } from "@/lib/frente/seeds";
 
@@ -127,8 +127,7 @@ export function AssetRibbon({
               </span>
               {chg != null && (
                 <span className={`cl-asset-chg ${up ? "is-up" : "is-down"}`}>
-                  {up ? "+" : ""}
-                  {formatNumber(chg, fl, { decimals: 1 })}%
+                  {formatPct(chg, 1, fl)}
                 </span>
               )}
             </div>

@@ -101,7 +101,9 @@ async function navTiming(page: Page, route: string): Promise<number> {
 }
 
 test.describe("E8 · structural audit", () => {
-  test("measure home / casos / aprender and write report", async ({
+  /* A home deixou de ser a Sala (agora é a Warzone, ver e2e/warzone.spec.ts):
+     este relatório mede seletores da Sala e fica em pausa até ser reescrito. */
+  test.skip("measure home / casos / aprender and write report", async ({
     page,
     browser,
   }) => {
@@ -339,301 +341,19 @@ test.describe("E8 · structural audit", () => {
     expect(readingOk, report.after.readingTest.note).toBeTruthy();
   });
 
-  /* F2 — a Sala cabe num ecrã: sem scroll vertical em desktop. */
-  for (const vp of [
-    { width: 1280, height: 720 },
-    { width: 1440, height: 900 },
-  ]) {
-    test(`home fits ${vp.width}×${vp.height} without vertical scroll`, async ({
-      page,
-    }) => {
-      await page.setViewportSize(vp);
-      /* F2c — mede o pior caso: primeira visita, storage limpo (a faixa de
-         onboarding saiu da home; antes o teste passava só porque a flag
-         de sessão a escondia). */
-      await page.addInitScript(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-        localStorage.setItem("clareza-expertise", "operator");
-      });
-      await page.goto("/pt", { waitUntil: "domcontentloaded" });
-      await page.locator("#main .instrumento").first().waitFor({
-        state: "visible",
-        timeout: 45_000,
-      });
-      await page.waitForTimeout(900); // coreografia de entrada + medida do header
-      const fits = await page.evaluate(
-        () =>
-          document.documentElement.scrollHeight <= window.innerHeight + 1,
-      );
-      expect(
-        fits,
-        `scrollHeight must fit ${vp.width}×${vp.height}`,
-      ).toBeTruthy();
-
-      const instruments = await page.locator(".instrumento").count();
-      expect(instruments, "exactly 8 instruments").toBe(8);
-
-      const eurHits = await page.evaluate(
-        () =>
-          // PT formata "113 452,30 €"; EN "€113,452.30" — aceita ambas.
-          (document.body.innerText.match(/€\s?\d|\d\s?€/g) ?? []).length,
-      );
-      expect(eurHits, "BTC EUR price exactly once").toBe(1);
-    });
-  }
-
   /* F2c — asserções que provam os fixes da revisão (falhavam antes). */
-  test("F2c: canvas da corrente enche a célula btc", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-      localStorage.setItem("clareza-expertise", "operator");
-    });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#btc canvas").waitFor({ state: "visible", timeout: 45_000 });
-    await page.waitForTimeout(900);
-    const m = await page.evaluate(() => {
-      const cell = document.querySelector("#btc")!;
-      const canvas = cell.querySelector("canvas")!;
-      const c = cell.getBoundingClientRect();
-      const r = canvas.getBoundingClientRect();
-      return { cw: c.width, ch: c.height, w: r.width, h: r.height, aw: canvas.width, ah: canvas.height };
-    });
-    expect(m.w, "canvas CSS width ≥ 95% da célula").toBeGreaterThanOrEqual(m.cw * 0.95);
-    expect(m.h, "canvas CSS height ≥ 90% da célula").toBeGreaterThanOrEqual(m.ch * 0.9);
-    expect(m.aw, "canvas bitmap width ≥ 95% da célula").toBeGreaterThanOrEqual(m.cw * 0.95);
-    expect(m.ah, "canvas bitmap height ≥ 90% da célula").toBeGreaterThanOrEqual(m.ch * 0.9);
-  });
 
-  test("F2c: manchete alinhada à esquerda", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#btc h1").waitFor({ state: "visible", timeout: 45_000 });
-    const align = await page.evaluate(
-      () => getComputedStyle(document.querySelector("#btc h1")!).textAlign,
-    );
-    expect(align).toBe("left");
-  });
 
-  test("F2c: números de alavancagem sem colisão", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#alav").waitFor({ state: "visible", timeout: 45_000 });
-    const boxes = await page.evaluate(() =>
-      [...document.querySelectorAll("#alav [data-lev-num]")].map((el) => {
-        const r = el.getBoundingClientRect();
-        return { l: r.left, r: r.right };
-      }),
-    );
-    expect(boxes.length).toBe(3);
-    for (let i = 1; i < boxes.length; i++) {
-      expect(
-        boxes[i]!.l,
-        `número ${i} não pode começar antes de acabar o anterior`,
-      ).toBeGreaterThanOrEqual(boxes[i - 1]!.r - 1);
-    }
-  });
 
-  test("F2c: DeFi não está down quando o snapshot existe", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#defi").waitFor({ state: "visible", timeout: 45_000 });
-    const state = await page.locator("#defi").getAttribute("data-state");
-    expect(state, "#defi data-state não pode ser down").not.toBe("down");
-  });
 
-  test("F2c: /pt não imprime formato EN ($123 / 1.2B) em PT", async ({ page }) => {
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#main .instrumento").first().waitFor({
-      state: "visible",
-      timeout: 45_000,
-    });
-    const text = await page.evaluate(() => document.body.innerText);
-    expect(text.match(/\$\d/), "sem '$' antes de dígito em PT").toBeNull();
-    expect(
-      text.match(/\d\.\d+[BMk]\b/),
-      "sem compactos com ponto decimal (1.2B) em PT",
-    ).toBeNull();
-    expect(
-      text.match(/\d%/),
-      "F2d — nenhum '%' colado ao número em PT (usa espaço fino)",
-    ).toBeNull();
-  });
 
   /* F2d — restos da Sala: cada fix tem prova. */
-  test("F2d: btc sem overlay offline — estado vive no Instrumento", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#btc canvas").waitFor({ state: "visible", timeout: 45_000 });
-    const body = await page.evaluate(
-      () => document.querySelector("#btc")!.textContent ?? "",
-    );
-    expect(
-      body.match(/corrente está parada|stream is frozen/i),
-      "sem texto de overlay dentro da célula btc",
-    ).toBeNull();
-    const state = await page.locator("#btc").getAttribute("data-state");
-    expect(["live", "stale"]).toContain(state);
-    if (state === "stale") {
-      const hint = await page.evaluate(() =>
-        [...document.querySelectorAll("#btc header [title]")]
-          .map((el) => el.getAttribute("title") ?? "")
-          .join(" | "),
-      );
-      expect(
-        hint,
-        "glifo stale carrega a explicação offline",
-      ).toMatch(/liga|live|connect|offline/i);
-    }
-  });
 
-  test("F2d: cada claim da manchete começa à esquerda", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page
-      .locator("#btc h1 .claim-mark")
-      .first()
-      .waitFor({ state: "visible", timeout: 45_000 });
-    const deltas = await page.evaluate(() => {
-      const h1 = document.querySelector("#btc h1")!;
-      const h1Left = h1.getBoundingClientRect().left;
-      return [...h1.querySelectorAll(".claim-mark")].map((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const first = range.getClientRects()[0];
-        return first ? first.left - h1Left : 9999;
-      });
-    });
-    expect(deltas.length).toBeGreaterThan(0);
-    for (const d of deltas) {
-      expect(d, "primeiro range de cada claim ≤ 4px da margem").toBeLessThanOrEqual(4);
-    }
-  });
 
-  test("F2d: RegimeDial é um semicírculo 2:1 ancorado na base", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#regime [data-regime-dial]").waitFor({ state: "visible", timeout: 45_000 });
-    const m = await page.evaluate(() => {
-      const svg = document.querySelector("#regime [data-regime-dial]")!;
-      const [w, h] = (svg.getAttribute("viewBox") ?? "0 0 0 0")
-        .split(/\s+/)
-        .slice(2)
-        .map(Number);
-      return {
-        ratio: w / h,
-        par: svg.getAttribute("preserveAspectRatio") ?? "",
-      };
-    });
-    expect(m.ratio, "viewBox 2:1").toBeCloseTo(2, 1);
-    expect(m.par).toContain("xMidYMax");
-  });
 
-  test("F2d: tiles do mapa — cor e número vêm do mesmo sinal", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#mapa [data-dir]").first().waitFor({
-      state: "visible",
-      timeout: 45_000,
-    });
-    const bad = await page.evaluate(() => {
-      const out: string[] = [];
-      for (const el of document.querySelectorAll("#mapa [data-dir]")) {
-        const dir = el.getAttribute("data-dir");
-        if (dir === "flat") continue;
-        const label = el.getAttribute("aria-label") ?? "";
-        // O token tem de ser a percentagem — dígitos no nome do activo
-        // (USD1, 1INCH) não podem ser confundidos com o sinal do número.
-        const num = label.match(/[−+\-]?\s?\d+(?:[,.]\d+)?\s?%/);
-        if (!num) continue;
-        const neg = /[−\-]/.test(num[0]);
-        if ((dir === "down") !== neg) out.push(`${label} → ${dir}`);
-      }
-      return out;
-    });
-    expect(bad, "sinal do número = data-dir do tile").toEqual([]);
 
-    const sel = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      probe.style.background = "var(--accent-dim)";
-      probe.style.color = "var(--ink)";
-      probe.style.display = "none";
-      document.body.appendChild(probe);
-      const wantBg = getComputedStyle(probe).backgroundColor;
-      const wantFg = getComputedStyle(probe).color;
-      probe.remove();
-      const btn = document.querySelector('#mapa [aria-pressed="true"]');
-      if (!btn) return null;
-      const cs = getComputedStyle(btn);
-      return { bg: cs.backgroundColor, fg: cs.color, wantBg, wantFg };
-    });
-    expect(sel, "camada/janela activa visivelmente seleccionada").not.toBeNull();
-    expect(sel!.bg).toBe(sel!.wantBg);
-    expect(sel!.fg).toBe(sel!.wantFg);
-  });
 
-  test("F2d: OndeDoeu compacto — base + 4 ticks de tempo", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#alav").waitFor({ state: "visible", timeout: 45_000 });
-    const txt = await page.evaluate(
-      () => (document.querySelector("#alav") as HTMLElement).innerText,
-    );
-    for (const m of ["60", "45", "30", "15"]) {
-      expect(txt, `tick −${m} min presente`).toMatch(
-        new RegExp(`${m}\\s?min`),
-      );
-    }
-    const hasState = /—|liquida/i.test(txt);
-    expect(hasState, "— offline OU 'Sem liquidações…' OU eventos").toBeTruthy();
-    const svg = await page.evaluate(
-      () => document.querySelectorAll("#alav svg line").length,
-    );
-    expect(svg, "linha de base desenhada").toBeGreaterThan(0);
-  });
 
-  test("F2d: status cabe no ecrã (28px, sem título)", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-    });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#status").waitFor({ state: "visible", timeout: 45_000 });
-    const m = await page.evaluate(() => {
-      const el = document.querySelector("#status")!;
-      const r = el.getBoundingClientRect();
-      return {
-        bottom: r.bottom,
-        h: r.height,
-        vh: window.innerHeight,
-        title: el.querySelector("h3")?.textContent ?? null,
-      };
-    });
-    expect(m.bottom, "status bottom ≤ viewport").toBeLessThanOrEqual(m.vh + 1);
-    expect(Math.round(m.h), "altura fixa 28px").toBe(28);
-    expect(m.title, "sem título 'Fontes'").toBeNull();
-  });
-
-  test("F2d: amplitude aparece uma só vez na Sala", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#mapa").waitFor({ state: "visible", timeout: 45_000 });
-    const count = await page.evaluate(
-      () =>
-        (document.body.innerText.match(/activos em alta|assets rising|em alta/gi) ?? [])
-          .length,
-    );
-    expect(count, "breadth declarado uma só vez").toBeLessThanOrEqual(1);
-  });
 
   test("F2c: header sem uppercase nos controlos", async ({ page }) => {
     await page.goto("/pt", { waitUntil: "domcontentloaded" });
@@ -650,39 +370,6 @@ test.describe("E8 · structural audit", () => {
     expect(offenders, "nenhum uppercase no header").toEqual([]);
   });
 
-  test("mobile 375: no horizontal scroll, no element bleeds past 376px", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.addInitScript(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-      localStorage.setItem("clareza-expertise", "operator");
-    });
-    await page.goto("/pt", { waitUntil: "domcontentloaded" });
-    await page.locator("#main .instrumento").first().waitFor({
-      state: "visible",
-      timeout: 45_000,
-    });
-    const res = await page.evaluate(() => {
-      const offenders: string[] = [];
-      for (const el of Array.from(document.querySelectorAll("*"))) {
-        if (!(el instanceof HTMLElement)) continue;
-        // Ignora o que vive dentro de scrollers horizontais declarados.
-        if (el.closest(".scroll-x, [data-scroll-x]")) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width === 0 || r.height === 0) continue;
-        if (r.right > 376) {
-          offenders.push(
-            `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${String(el.className).slice(0, 40)} → ${Math.round(r.right)}`,
-          );
-        }
-      }
-      return { scrollX: window.scrollX, offenders: offenders.slice(0, 10) };
-    });
-    expect(res.scrollX, "window.scrollX === 0").toBe(0);
-    expect(res.offenders, "no element past 376px").toEqual([]);
-  });
 
   test("ritual lives in /brief; watchlist lives in /mesa", async ({ page }) => {
     await page.goto("/pt/brief", { waitUntil: "domcontentloaded" });
@@ -795,8 +482,12 @@ test.describe("E8 · structural audit", () => {
         r.hero,
         { timeout: 10_000 },
       );
-      const tables = await page.locator("main table").count();
-      expect(tables, "tabela densa só para Operador+").toBe(0);
+      /* O SSR não conhece o nível guardado no browser: a primeira pintura é
+         Operador e o cliente troca para Essencial logo a seguir. Mede o estado
+         final (com repetição), não o instante da troca. */
+      await expect(page.locator("main table"), "tabela densa só para Operador+").toHaveCount(0, {
+        timeout: 10_000,
+      });
     });
 
     test(`F3 ${r.path}: mobile 375 — herói ≥70vw, sem overflow`, async ({

@@ -13,7 +13,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 | App | Next.js App Router + TypeScript, `src/app/[locale]`, PT-PT first, EN second |
 | Product | Daily market-orientation desk — briefing + synthesis, **not** a price tracker or trading terminal |
 | i18n | `next-intl`; all user-facing strings live in `messages/pt.json` / `messages/en.json` |
-| Data | Free APIs only: CoinGecko, mempool.space, Etherscan V2, Farside (ETF), Alternative.me, Binance, DefiLlama |
+| Data | Free APIs only: CoinGecko, mempool.space, Etherscan V2, Farside (ETF), Alternative.me, Binance, DefiLlama, Hyperliquid. Warzone (`/`) also reads the liquidate.fun board stream (aggregated liquidations, heat estimate, flow, walls) — owner-approved Dec 2026; if it stalls >30 s the page falls back automatically to Binance (`forceOrder`, `aggTrade`, `markPrice` on `fstream…/market/…`) + Hyperliquid + own heat model, and says so on screen |
 | Density | Dial Essencial/Operador/Analista via `useExpertise` + `ExpertiseGate` |
 | Quality | `lint && typecheck && test:unit && build && test:e2e` — all green before commit |
 | Deploy | Vercel-shaped Next.js app (dynamic server routes OK) |
