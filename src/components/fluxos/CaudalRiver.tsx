@@ -86,12 +86,22 @@ export function CaudalRiver({
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    // O poço é sempre escuro (#04060c) — a palete do rio é a da Noite,
-    // fixa, independentemente do tema da folha em redor.
-    const cUp = "#00f0a8";
-    const cDown = "#ff4d7d";
-    const cAccent = "#9b6cff";
-    const cLine = "rgba(226,230,244,0.35)";
+    // Palete por tema. Noite: luz sobre poço escuro. Papel: o poço é claro (antes era um
+    // bloco quase preto numa página clara) e a tinta escurece para ler sobre papel.
+    let cUp = "#00f0a8";
+    let cDown = "#ff4d7d";
+    let cAccent = "#9b6cff";
+    let cLine = "rgba(226,230,244,0.35)";
+    const pickPalette = () => {
+      const light = document.documentElement.getAttribute("data-theme") === "light";
+      cUp = light ? "#047857" : "#00f0a8";
+      cDown = light ? "#be123c" : "#ff4d7d";
+      cAccent = light ? "#5b2bd9" : "#9b6cff";
+      cLine = light ? "rgba(23,20,16,0.28)" : "rgba(226,230,244,0.35)";
+    };
+    pickPalette();
+    const themeObs = new MutationObserver(pickPalette);
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     function resize() {
@@ -184,9 +194,9 @@ export function CaudalRiver({
             ctx.lineTo(px, lane.cy + h / 2);
           }
           ctx.closePath();
-          ctx.fillStyle = withAlpha(cAccent, 0.08);
+          ctx.fillStyle = withAlpha(cAccent, 0.13);
           ctx.fill();
-          ctx.strokeStyle = withAlpha(cAccent, 0.35);
+          ctx.strokeStyle = withAlpha(cAccent, 0.55);
           ctx.lineWidth = 1;
           ctx.stroke();
         }
@@ -240,6 +250,7 @@ export function CaudalRiver({
       running = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      themeObs.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
   }, [isPt, compact]);

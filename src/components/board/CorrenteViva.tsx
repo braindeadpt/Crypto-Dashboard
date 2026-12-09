@@ -117,12 +117,22 @@ export function CorrenteViva({
     let running = true;
     let phase = 0;
 
-    // O poço é sempre escuro — a corrente usa a palete Noite fixa, mesmo
-    // em Papel (era por isto que a luz ficava lavada: lia as cores da folha).
-    const cUp = "#00f0a8";
-    const cDown = "#ff4d7d";
-    const cAccent = "#9b6cff";
-    const cAccent2 = "#22e6ff";
+    // Palete por tema. Noite: luz sobre poço escuro. Papel: o poço passa a claro
+    // (era um bloco quase preto numa página clara) e a tinta escurece para ler sobre papel.
+    let cUp = "#00f0a8";
+    let cDown = "#ff4d7d";
+    let cAccent = "#9b6cff";
+    let cAccent2 = "#22e6ff";
+    const pickPalette = () => {
+      const light = document.documentElement.getAttribute("data-theme") === "light";
+      cUp = light ? "#047857" : "#00f0a8";
+      cDown = light ? "#be123c" : "#ff4d7d";
+      cAccent = light ? "#5b2bd9" : "#9b6cff";
+      cAccent2 = light ? "#0a6f96" : "#22e6ff";
+    };
+    pickPalette();
+    const themeObs = new MutationObserver(pickPalette);
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     function resize() {
       if (!canvas) return;
@@ -277,6 +287,7 @@ export function CorrenteViva({
       running = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      themeObs.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);

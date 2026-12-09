@@ -203,6 +203,8 @@ export function FrontlineChart({
   const zoomRef = useRef(zoomIdx);
   const layersRef = useRef(layers);
   const heatBmpRef = useRef<HTMLCanvasElement | null>(null);
+  /** Versão Papel: as zonas frias ficam transparentes (no claro viravam um véu lilás). */
+  const heatBmpLightRef = useRef<HTMLCanvasElement | null>(null);
   const heatMetaRef = useRef<{ colMs: number; t0: number; priceTop: number } | null>(null);
   const seenRef = useRef<Set<string> | null>(null);
   const lastFlowAtRef = useRef<number>(0);
@@ -277,6 +279,7 @@ export function FrontlineChart({
   useEffect(() => {
     if (!heatmap || !heatmap.strips.length) {
       heatBmpRef.current = null;
+      heatBmpLightRef.current = null;
       heatMetaRef.current = null;
       return;
     }
@@ -288,6 +291,11 @@ export function FrontlineChart({
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     const img = ctx.createImageData(cols, rows);
+    const cvL = document.createElement("canvas");
+    cvL.width = cols;
+    cvL.height = rows;
+    const ctxL = cvL.getContext("2d");
+    const imgL = ctxL ? ctxL.createImageData(cols, rows) : null;
     let maxV = 0;
     for (const s of heatmap.strips) {
       for (let i = 0; i < rows; i++) {
@@ -339,9 +347,20 @@ export function FrontlineChart({
         img.data[o + 1] = g;
         img.data[o + 2] = b;
         img.data[o + 3] = Math.round(k * 235);
+        if (imgL) {
+          // Papel: alfa com curva mais forte — o frio desaparece, o quente mantém-se
+          imgL.data[o] = r;
+          imgL.data[o + 1] = g;
+          imgL.data[o + 2] = b;
+          imgL.data[o + 3] = Math.round(Math.pow(k, 2.2) * 245);
+        }
       }
     }
     ctx.putImageData(img, 0, 0);
+    if (ctxL && imgL) {
+      ctxL.putImageData(imgL, 0, 0);
+      heatBmpLightRef.current = cvL;
+    }
     const t0 = heatmap.strips[0].time * 1000;
     const t1 = heatmap.strips[cols - 1].time * 1000;
     heatBmpRef.current = cv;
@@ -846,7 +865,8 @@ export function FrontlineChart({
       const nowX = x(now);
 
       // 1. Campo topográfico de liquidez (contínuo até ao presente)
-      const bmp = heatBmpRef.current;
+      const isPapel = document.documentElement.getAttribute("data-theme") === "light";
+      const bmp = (isPapel ? heatBmpLightRef.current : null) ?? heatBmpRef.current;
       const meta = heatMetaRef.current;
       if (ly.heat && bmp && meta && d.heatmap) {
         const hm = d.heatmap;
@@ -858,7 +878,7 @@ export function FrontlineChart({
         const dy = y(Math.min(pHi, pTop));
         const dh = y(Math.max(pLo, hm.priceMin)) - dy;
         ctx.imageSmoothingEnabled = true;
-        ctx.globalAlpha = 0.82;
+        ctx.globalAlpha = isPapel ? 0.68 : 0.82; // no Papel o calor não pode competir com a linha do preço
 
         const sx = Math.max(0, (t0w - meta.t0) / meta.colMs);
         const sx2 = Math.min(cols - 1, (Math.min(tEnd, heatEnd) - meta.t0) / meta.colMs);

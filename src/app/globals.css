@@ -47,7 +47,7 @@
   /* V5 §2.2 — junta da grelha, texto "ao vivo", âmbar de desactualizado */
   --seam: oklch(88% 0.01 80);
   --phosphor: #0a6b4d;
-  --stale: #8a6d00;
+  --stale: #735900; /* Papel: #8a6d00 dava 4,36:1 sobre a folha, abaixo de AA */
 
   --focus: #5b2bd9;
   --crosshair: rgba(91, 43, 217, 0.45);
@@ -955,6 +955,18 @@ body::before {
 .corrente-well .text-warn {
   color: #ffb454;
 }
+/* Papel: o poço deixa de ser um bloco escuro na folha — fica um papel um tom abaixo */
+[data-theme="light"] .corrente-well {
+  background: #ece6d8;
+  background-image: radial-gradient(
+    ellipse 90% 70% at 50% 40%,
+    rgba(91, 43, 217, 0.06),
+    transparent 70%
+  );
+}
+[data-theme="light"] .corrente-well .text-faint { color: var(--faint); }
+[data-theme="light"] .corrente-well .text-accent-2 { color: #0a6f96; }
+[data-theme="light"] .corrente-well .text-warn { color: #8a5a00; }
 
 .corrente-edge-pulse {
   animation: corrente-edge-pulse 2.4s ease-in-out infinite;
@@ -2424,6 +2436,8 @@ header.cl-site-header {
 .live-wire-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wz-muted); }
 .live-wire-badge { padding: 1px 6px; border-radius: 4px; font-size: 0.6875rem; font-weight: 700; color: #080a0d; background: var(--wz-amber); }
 .live-wire-badge.is-new { background: var(--wz-up); }
+/* Papel: texto escuro sobre âmbar/verde escurecidos dava 3,95:1 — branco passa AA */
+[data-theme="light"] .live-wire-badge { color: #ffffff; }
 .live-wire-time { margin-left: auto; flex-shrink: 0; font-family: var(--font-mono); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
 .live-wire-title {
   margin: 4px 0 0;
