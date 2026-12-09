@@ -10,7 +10,16 @@ export type TokenizedAsset = AssetQuote & {
   ticker: string;
   issuer: string;
   assetClass: "stock" | "rwa";
+  /** Empresa não cotada em bolsa: o preço é o do token pré-IPO on-chain, não o de uma acção. */
+  privateCo?: boolean;
 };
+
+/** Empresas privadas que aparecem como "acções tokenizadas" via tokens pré-IPO. */
+const PRIVATE_COS = new Set(["SPACEX", "ANTHROP", "SECZ", "OPENAI", "XAI", "STRIPE", "KRAKEN", "DATABRICKS"]);
+const withPrivateFlag = (snap: TokenizedSnapshot): TokenizedSnapshot => ({
+  ...snap,
+  items: snap.items.map((x) => ({ ...x, privateCo: PRIVATE_COS.has(x.ticker) })),
+});
 
 export type TokenizedSnapshot = {
   items: TokenizedAsset[];
@@ -106,7 +115,7 @@ function normalizeUnderlying(name: string, symbol: string): { cleanName: string;
  */
 export async function fetchTokenizedStocks(): Promise<TokenizedSnapshot | null> {
   try {
-    return await cachedFetch("coingecko:tokenized:v2", 240_000, async () => {
+    const fresh = await cachedFetch("coingecko:tokenized:v2", 240_000, async () => {
       const res = await fetch(
         `${COINGECKO}/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=45&page=1&sparkline=true&price_change_percentage=1h,24h,7d`,
         { headers: cgHeaders(), signal: AbortSignal.timeout(9_000) },
@@ -153,12 +162,13 @@ export async function fetchTokenizedStocks(): Promise<TokenizedSnapshot | null> 
         .catch(() => undefined);
       return snap;
     });
+    return withPrivateFlag(fresh);
   } catch {
     const raw = await readFile(SNAP_PATH, "utf8").catch(() => null);
     if (!raw) return null;
     try {
       const disk = JSON.parse(raw) as TokenizedSnapshot;
-      return disk?.items?.length ? { ...disk, stale: true } : null;
+      return disk?.items?.length ? withPrivateFlag({ ...disk, stale: true }) : null;
     } catch {
       return null;
     }

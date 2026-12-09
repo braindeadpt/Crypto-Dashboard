@@ -427,7 +427,7 @@ export function CarteiraDesk() {
         </div>
         <p className="mt-5 border-t border-line pt-3 font-mono text-[0.6875rem] text-faint">
           {isPt
-            ? "100% read-only · verificação gratuita já activa à esquerda"
+            ? "100 % só de leitura · verificação gratuita já activa à esquerda"
             : "100% read-only · free lookup active on the left"}
         </p>
       </aside>

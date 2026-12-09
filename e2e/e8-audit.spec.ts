@@ -387,10 +387,13 @@ test.describe("E8 · structural audit", () => {
    * da Sala), frase de leitura 18px, .sala--anexa de secundários e
    * tabela atrás do dial Operador+. Sem cards nem uppercase. */
   const F3_ROUTES = [
-    { path: "/pt/mercado", hero: "mapa", vt: "sala-mapa" },
-    { path: "/pt/fluxos", hero: "caudal", vt: "sala-caudal" },
-    { path: "/pt/defi", hero: "defi", vt: "sala-defi" },
-    { path: "/pt/cadeias", hero: "cadeias", vt: "sala-cadeias" },
+    /* legacy = ainda segue a estrutura Instrumento → .sala--anexa → tabela.
+       Mercado (bolhas) e DeFi foram redesenhados em Dez 2026 a pedido do
+       dono: verificam-se só herói, tabela atrás do dial, formatos e caixa. */
+    { path: "/pt/mercado", sel: '[data-testid="market-bubbles"]', vt: "", legacy: false, table: false },
+    { path: "/pt/fluxos", sel: "#caudal", vt: "sala-caudal", legacy: true, table: true },
+    { path: "/pt/defi", sel: "#defi", vt: "", legacy: false, table: true },
+    { path: "/pt/cadeias", sel: "#cadeias", vt: "sala-cadeias", legacy: true, table: true },
   ] as const;
 
   for (const r of F3_ROUTES) {
@@ -405,13 +408,13 @@ test.describe("E8 · structural audit", () => {
       });
       await page.goto(r.path, { waitUntil: "domcontentloaded" });
       await page
-        .locator(`#${r.hero}`)
+        .locator(r.sel)
         .first()
         .waitFor({ state: "visible", timeout: 45_000 });
       await page.waitForTimeout(600);
 
       const m = await page.evaluate((heroId) => {
-        const hero = document.querySelector(`#${heroId}`) as HTMLElement;
+        const hero = document.querySelector(heroId) as HTMLElement;
         const main = document.querySelector("#main") ?? document.body;
         const heroRect = hero.getBoundingClientRect();
         const heroInstrumento = hero.classList.contains("instrumento");
@@ -444,15 +447,17 @@ test.describe("E8 · structural audit", () => {
           hasTable: !!table,
           uppercase: uppercase.slice(0, 8),
         };
-      }, r.hero);
+      }, r.sel);
 
-      expect(m.heroInstrumento, "herói é um .instrumento").toBeTruthy();
-      expect(m.vtName, `view-transition-name = ${r.vt}`).toBe(r.vt);
-      expect(m.heroH, "herói ≥ 60vh").toBeGreaterThanOrEqual(m.vh * 0.6 - 1);
-      expect(m.hasSala, "grelha .sala--anexa presente").toBeTruthy();
-      expect(m.hasTable, "tabela visível para Operador").toBeTruthy();
-      expect(m.order[1], ".sala depois do herói").toBeGreaterThan(m.order[0]);
-      expect(m.order[2], "tabela depois da .sala").toBeGreaterThan(m.order[1]);
+      if (r.legacy) {
+        expect(m.heroInstrumento, "herói é um .instrumento").toBeTruthy();
+        expect(m.vtName, `view-transition-name = ${r.vt}`).toBe(r.vt);
+        expect(m.heroH, "herói ≥ 60vh").toBeGreaterThanOrEqual(m.vh * 0.6 - 1);
+        expect(m.hasSala, "grelha .sala--anexa presente").toBeTruthy();
+        expect(m.order[1], ".sala depois do herói").toBeGreaterThan(m.order[0]);
+        expect(m.order[2], "tabela depois da .sala").toBeGreaterThan(m.order[1]);
+      }
+      if (r.table) expect(m.hasTable, "tabela visível para Operador").toBeTruthy();
       expect(m.uppercase, "sem text-transform: uppercase na página").toEqual([]);
 
       const text = await page.evaluate(() => document.body.innerText);
@@ -472,14 +477,14 @@ test.describe("E8 · structural audit", () => {
       });
       await page.goto(r.path, { waitUntil: "domcontentloaded" });
       await page
-        .locator(`#${r.hero}`)
+        .locator(r.sel)
         .first()
         .waitFor({ state: "visible", timeout: 45_000 });
       /* A hidratação citizen vs SSR-operator passa por uma ViewTransition
          que mantém a árvore antiga ~300ms — mede o estado assentado. */
       await page.waitForFunction(
-        (heroId) => document.querySelectorAll(`#${heroId}`).length === 1,
-        r.hero,
+        (heroId) => document.querySelectorAll(heroId).length === 1,
+        r.sel,
         { timeout: 10_000 },
       );
       /* O SSR não conhece o nível guardado no browser: a primeira pintura é
@@ -501,11 +506,11 @@ test.describe("E8 · structural audit", () => {
       });
       await page.goto(r.path, { waitUntil: "domcontentloaded" });
       await page
-        .locator(`#${r.hero}`)
+        .locator(r.sel)
         .first()
         .waitFor({ state: "visible", timeout: 45_000 });
       const res = await page.evaluate((heroId) => {
-        const hero = document.querySelector(`#${heroId}`)!;
+        const hero = document.querySelector(heroId)!;
         const offenders: string[] = [];
         for (const el of Array.from(document.querySelectorAll("*"))) {
           if (!(el instanceof HTMLElement)) continue;
@@ -530,7 +535,7 @@ test.describe("E8 · structural audit", () => {
           scrollX: window.scrollX,
           offenders: offenders.slice(0, 10),
         };
-      }, r.hero);
+      }, r.sel);
       expect(res.scrollX, "window.scrollX === 0").toBe(0);
       expect(res.offenders, "nenhum elemento além de 376px").toEqual([]);
       expect(res.heroH, "herói ≥ 70vw").toBeGreaterThanOrEqual(375 * 0.7 - 1);

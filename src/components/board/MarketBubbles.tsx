@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Sparkline } from "@/components/board/Sparkline";
-import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, priceDecimals, type FormatLocale } from "@/lib/format";
 import { isFrenteCoin } from "@/lib/frente/coins";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { AssetQuote } from "@/lib/types";
@@ -13,7 +13,15 @@ export type BubbleAsset = AssetQuote & {
   badge?: string;
   issuer?: string;
   assetClass?: "crypto" | "stock" | "rwa";
+  /** Empresa privada: preço de token pré-IPO, não de acção cotada. */
+  preIpo?: boolean;
 };
+
+/** Símbolo curto para caber na bolha sem cortar a meio (FIGR_HELOC → FIGR). */
+function shortSymbol(sym: string): string {
+  const s = sym.toUpperCase();
+  return s.length <= 7 ? s : s.split(/[_\-.]/)[0].slice(0, 7);
+}
 
 export type BubbleSizeBy = "change" | "mcap" | "volume";
 export type BubbleWindow = "1h" | "24h" | "7d";
@@ -361,7 +369,7 @@ export function MarketBubbles({
         const symSize = Math.max(9.5, Math.min(20, r * 0.33));
         ctx.font = `700 ${symSize}px 'Sora', sans-serif`;
         ctx.fillStyle = T.ink;
-        ctx.fillText(n.asset.symbol.toUpperCase().slice(0, 7), n.x, n.y - (r > 34 ? symSize * 0.35 : 4));
+        ctx.fillText(shortSymbol(n.asset.symbol), n.x, n.y - (r > 34 ? symSize * 0.35 : 4));
 
         const pctSize = Math.max(8.5, Math.min(13, r * 0.22));
         ctx.font = `600 ${pctSize}px 'Martian Mono', monospace`;
@@ -369,16 +377,22 @@ export function MarketBubbles({
         ctx.fillText(formatPct(d, 1, fl), n.x, n.y + (r > 34 ? pctSize * 0.6 : 7));
 
         if (r >= 52) {
-          ctx.font = `500 9px 'Martian Mono', monospace`;
+          ctx.font = `500 11px 'Martian Mono', monospace`;
           ctx.fillStyle = T.muted;
           ctx.fillText(
             formatNumber(n.asset.price, fl, {
               currency: "USD",
-              decimals: n.asset.price >= 1000 ? 0 : 2,
+              decimals: priceDecimals(n.asset.price),
             }),
             n.x,
             n.y + pctSize * 1.85,
           );
+        }
+        // empresa não cotada: o preço é de um token pré-IPO — diz-se na própria bolha
+        if (n.asset.preIpo && r >= 40) {
+          ctx.font = `600 11px 'Martian Mono', monospace`;
+          ctx.fillStyle = T.stockRing;
+          ctx.fillText(fl === "pt" ? "pré-IPO" : "pre-IPO", n.x, n.y + pctSize * (r >= 52 ? 3.1 : 1.9));
         }
       }
     };
@@ -403,10 +417,10 @@ export function MarketBubbles({
   }, [fl, isPt, motion.subdued]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden" data-testid="market-bubbles">
+    <div className="relative flex h-full w-full flex-col overflow-hidden" data-testid="market-bubbles">
       <div
         ref={wrapRef}
-        className="h-full w-full touch-none select-none"
+        className="min-h-0 w-full flex-1 touch-none select-none"
         role="img"
         aria-label={isPt ? "Mapa interactivo de bolhas do mercado" : "Interactive market bubbles map"}
       >
@@ -414,11 +428,14 @@ export function MarketBubbles({
       </div>
 
       {/* Legenda subtil */}
-      <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg border border-line bg-surface/90 px-3 py-1.5 font-mono text-[0.65rem] text-muted">
+      <div className="pointer-events-none flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-2 font-mono text-[0.6875rem] text-muted">
         <span>{isPt ? "Arrasta ou clica numa bolha para inspeccionar" : "Drag or click any bubble to inspect"}</span>
         <span className="hidden items-center gap-1.5 sm:inline-flex">
           <i className="inline-block h-2 w-2 rounded-full border border-warn" />
           {isPt ? "Anel âmbar = Acção Tokenizada / RWA" : "Amber ring = Tokenized Stock / RWA"}
+        </span>
+        <span className="hidden sm:inline">
+          {isPt ? "pré-IPO = empresa não cotada (preço do token)" : "pre-IPO = unlisted company (token price)"}
         </span>
       </div>
 
@@ -442,6 +459,13 @@ export function MarketBubbles({
                 )}
               </div>
               <p className="text-xs text-muted">{selected.name}</p>
+              {selected.preIpo && (
+                <p className="mt-1 text-[0.6875rem] text-warn">
+                  {isPt
+                    ? "Empresa não cotada: preço de um token pré-IPO on-chain, não de uma acção em bolsa."
+                    : "Unlisted company: on-chain pre-IPO token price, not an exchange-listed share."}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -457,7 +481,7 @@ export function MarketBubbles({
             <strong className="font-mono text-xl font-bold tabular-nums text-ink">
               {formatNumber(selected.price, fl, {
                 currency: "USD",
-                decimals: selected.price >= 1000 ? 0 : selected.price >= 1 ? 2 : 4,
+                decimals: priceDecimals(selected.price),
               })}
             </strong>
             <span

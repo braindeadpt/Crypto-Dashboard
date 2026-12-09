@@ -13,7 +13,7 @@ import {
 } from "@/components/board/MarketMap";
 import { Sparkline } from "@/components/board/Sparkline";
 import { computeBreadthPct } from "@/lib/regime/engine";
-import { deltaClass, formatNumber, formatPct } from "@/lib/format";
+import { deltaClass, formatNumber, formatPct, priceDecimals } from "@/lib/format";
 import type { MapLayers } from "@/lib/data/mapLayers";
 import type { TokenizedSnapshot } from "@/lib/data/tokenized";
 import type { ReadingSet } from "@/lib/reading";
@@ -115,6 +115,7 @@ export function MercadoDesk({
         ...a,
         assetClass: a.assetClass,
         issuer: a.issuer,
+        preIpo: a.privateCo,
       })),
       ...rwaFromTop,
     ],
@@ -204,7 +205,7 @@ export function MercadoDesk({
                 {tokenized ? usd(tokenized.totalMarketCap, 2) : "—"}
               </strong>
               <span className="font-mono text-xs text-muted">
-                {tokenized ? `${tokenized.items.length} ${isPt ? "ativos" : "assets"}` : "—"}
+                {tokenized ? `${tokenized.items.length} ${isPt ? "activos" : "assets"}` : "—"}
               </span>
             </div>
           </button>
@@ -386,8 +387,16 @@ export function MercadoDesk({
                             <span className="font-mono font-semibold text-ink">{sym}</span>{" "}
                             <span className="text-muted">{a.name}</span>
                             {a.issuer && (
-                              <span className="ml-2 rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 font-mono text-[0.6rem] text-warn">
+                              <span className="ml-2 rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 font-mono text-[0.6875rem] text-warn">
                                 {a.issuer}
+                              </span>
+                            )}
+                            {a.preIpo && (
+                              <span
+                                className="ml-1 rounded border border-line px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted"
+                                title={isPt ? "Empresa não cotada: preço de token pré-IPO on-chain" : "Unlisted company: on-chain pre-IPO token price"}
+                              >
+                                {isPt ? "pré-IPO" : "pre-IPO"}
                               </span>
                             )}
                             {isFrenteCoin(sym) && (
@@ -400,7 +409,7 @@ export function MercadoDesk({
                             )}
                           </td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
-                            {formatNumber(a.price, fl, { currency: "USD" })}
+                            {formatNumber(a.price, fl, { currency: "USD", decimals: priceDecimals(a.price) })}
                           </td>
                           <td className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(a.change24h)}`}>
                             {pct(a.change24h, 2)}
@@ -429,7 +438,7 @@ export function MercadoDesk({
         </div>
 
         {/* Rodapé compacto de 3 destaques reais: Subidas · Quedas · Acções Tokenizadas S&P / Tech */}
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-line bg-surface p-4">
             <div className="flex items-center justify-between border-b border-line pb-2">
               <h2 className="text-[0.8125rem] font-semibold text-ink">
@@ -491,7 +500,7 @@ function CompactList({ items, fl }: { items: AssetQuote[]; fl: "pt" | "en" }) {
           </span>
           <span className="flex shrink-0 items-baseline gap-2.5 font-mono tabular-nums">
             <span className="text-xs text-muted">
-              {formatNumber(m.price, fl, { currency: "USD", decimals: m.price >= 100 ? 1 : 2 })}
+              {formatNumber(m.price, fl, { currency: "USD", decimals: priceDecimals(m.price) })}
             </span>
             <span className={`font-semibold ${deltaClass(m.change24h)}`}>
               {formatPct(m.change24h, 2, fl)}

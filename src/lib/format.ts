@@ -46,6 +46,14 @@ export function formatPct(
   return locale === "pt" ? `${num}\u202f%` : `${num}%`;
 }
 
+/** Casas decimais para um preço nunca arredondar para 0 (ex.: SHIB ≈ 0,0000087 $). */
+export function priceDecimals(p: number): number {
+  if (!(p > 0)) return 2;
+  if (p >= 1000) return 0;
+  if (p >= 1) return 2;
+  return Math.min(10, Math.ceil(-Math.log10(p)) + 2);
+}
+
 /** ETF flow amounts reported in US$ millions (Farside convention). */
 export function formatUsdMillions(m: number, digits = 1): string {
   if (!Number.isFinite(m)) return "—";

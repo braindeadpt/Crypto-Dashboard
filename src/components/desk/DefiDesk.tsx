@@ -4,6 +4,7 @@ import { PegWatch } from "@/components/defi/PegWatch";
 import { ProtocolRing } from "@/components/defi/ProtocolRing";
 import { TvlChart } from "@/components/defi/TvlChart";
 import { YieldBars } from "@/components/defi/YieldBars";
+import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
 import { Instrumento } from "@/components/instrument/Instrumento";
 import { Link } from "@/i18n/navigation";
 import { deltaClass, formatNumber, formatPct } from "@/lib/format";
@@ -264,13 +265,15 @@ export function DefiDesk({
       </div>
 
       {/* Tabela completa de protocolos on-chain */}
+      {/* tabela densa só a partir de Operador (o redesenho tinha tirado o gate) */}
+      <ExpertiseGate section="derivsTable">
       <section className="rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-title text-ink">{t("protoTable")}</h2>
             <p className="text-[0.75rem] text-muted">
               {isPt
-                ? "Apenas protocolos DeFi on-chain (exchanges centralizadas excluídas)."
+                ? "Apenas protocolos DeFi on-chain (corretoras centralizadas excluídas)."
                 : "On-chain DeFi protocols only (centralized exchanges excluded)."}
             </p>
           </div>
@@ -342,6 +345,7 @@ export function DefiDesk({
           </table>
         </div>
       </section>
+      </ExpertiseGate>
     </div>
   );
 }

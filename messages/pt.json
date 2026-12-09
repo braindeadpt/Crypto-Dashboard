@@ -139,7 +139,7 @@
     "volHint": "Turnover (volume 24h ÷ capitalização) contra a mediana do grupo. Deriva dos mesmos assets do mapa. Turnover alto = interesse anómalo.",
     "volAbove": "{n} de {t} acima da mediana",
     "colRank": "Posição por capitalização de mercado, fonte CoinGecko. Ordena a tabela e o mapa. O rank 1 é o maior activo do universo coberto.",
-    "colPrice": "Preço spot agregado pela CoinGecko. Actualizado a cada minuto. Divergências entre exchanges ficam na média.",
+    "colPrice": "Preço spot agregado pela CoinGecko. Actualizado a cada minuto. Divergências entre corretoras ficam na média.",
     "colDelta": "Variação percentual no período. Signo e cor dizem o mesmo. Ausência = a fonte não reportou.",
     "colCap": "Capitalização = preço × oferta circulante. Determina a área no mapa. O dado estrutural do mercado.",
     "colSpark": "Série de preço dos últimos 7 dias, resolução horária. Mesma fonte do preço. Mostra a forma do movimento, não o valor.",
