@@ -13,10 +13,10 @@ import {
   removeSavedAddress,
   setEtherscanKey,
 } from "@/lib/local/addresses";
-import { TxTimeline, WalletDonut } from "@/components/carteira/WalletViz";
-import { DataAge } from "@/components/explain/DataAge";
+import { TxTimeline } from "@/components/carteira/WalletViz";
+import { WalletReport, type DeepState } from "@/components/carteira/WalletReport";
 import { downloadBlob } from "@/lib/local/store";
-import { cn, formatNumber, formatUsd } from "@/lib/format";
+import { cn, formatNumber } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useSyncExternalStore } from "react";
 
@@ -56,6 +56,9 @@ export function CarteiraDesk() {
   } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  // análise aprofundada: chega depois do saldo (a chave gratuita só dá ~3 pedidos/s)
+  const [deep, setDeep] = useState<DeepState>("idle");
+  const [deepError, setDeepError] = useState("");
   const [showKey, setShowKey] = useState(false);
   const env = useSyncExternalStore(
     addressesStore.subscribe,
@@ -71,13 +74,28 @@ export function CarteiraDesk() {
     isBtc && chain !== "btc" ? "btc" : chain;
   const valid =
     effectiveChain === "btc" ? isBtc : ADDRESS_RE.test(trimmed);
+  const usd = (v: number) =>
+    formatNumber(v, numLocale, { currency: "USD", decimals: v >= 1000 ? 0 : 2 });
+  const chainName = (id: WalletChainId) => NETWORKS.find((n) => n.chainId === id)?.name ?? String(id);
+  /** Erros com código estável → frase em português; o resto passa como veio. */
+  const explain = (code: string, chainId: WalletChainId) =>
+    code === "no api key"
+      ? t("noKey")
+      : code === "chain-paid"
+        ? t("an.chainPaid", { chain: chainName(chainId) })
+        : code === "rate"
+          ? t("an.rate")
+          : code === "upstream"
+            ? t("an.upstream", { source: chainId === "btc" ? "mempool.space" : "Etherscan" })
+            : code;
 
   async function fetchOne(
     address: string,
     chainId: WalletChainId,
+    depth: "basic" | "full" = "basic",
   ): Promise<WalletView> {
     const res = await fetch(
-      `/api/wallet?address=${encodeURIComponent(address)}&chain=${chainId}`,
+      `/api/wallet?address=${encodeURIComponent(address)}&chain=${chainId}${depth === "full" ? "&depth=full" : ""}`,
       {
         headers: byok ? { "x-etherscan-key": byok } : undefined,
         cache: "no-store",
@@ -88,16 +106,36 @@ export function CarteiraDesk() {
     return json as WalletView;
   }
 
+  /** Pede a análise completa de uma vista já carregada e substitui-a quando chega. */
+  async function deepen(address: string, chainId: WalletChainId) {
+    setDeep("loading");
+    setDeepError("");
+    try {
+      const full = await fetchOne(address, chainId, "full");
+      // só substitui se o utilizador ainda estiver a ver o mesmo endereço/rede
+      setView((cur) =>
+        cur && cur.address === full.address && cur.chainId === full.chainId ? full : cur,
+      );
+      setDeep("ready");
+    } catch (e) {
+      setDeep("error");
+      setDeepError(explain(e instanceof Error ? e.message : "error", chainId));
+    }
+  }
+
   async function lookup(address: string, chainId: WalletChainId) {
     setStatus("loading");
     setErrorMsg("");
     setView(null);
+    setAllViews(null);
+    setDeep("idle");
     try {
       setView(await fetchOne(address, chainId));
       setStatus("idle");
+      void deepen(address, chainId);
     } catch (e) {
       setStatus("error");
-      setErrorMsg(e instanceof Error ? e.message : "error");
+      setErrorMsg(explain(e instanceof Error ? e.message : "error", chainId));
     }
   }
 
@@ -106,6 +144,7 @@ export function CarteiraDesk() {
     setErrorMsg("");
     setView(null);
     setAllViews(null);
+    setDeep("idle");
     const results = await Promise.allSettled(
       WALLET_CHAINS.map((c) => fetchOne(address, c.chainId)),
     );
@@ -113,14 +152,18 @@ export function CarteiraDesk() {
       .filter((r): r is PromiseFulfilledResult<WalletView> => r.status === "fulfilled")
       .map((r) => r.value);
     if (!ok.length) {
+      const first = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
       setStatus("error");
-      setErrorMsg("Etherscan unavailable");
+      setErrorMsg(explain(first?.reason instanceof Error ? first.reason.message : "error", WALLET_CHAINS[0].chainId));
       return;
     }
+    // a rede com mais valor abre primeiro, e é essa que analisamos a fundo
+    ok.sort((x, y) => (y.estValueUsd ?? 0) - (x.estValueUsd ?? 0));
     setAllViews(ok);
     setView(ok[0]);
     setChain(ok[0].chainId);
     setStatus("idle");
+    void deepen(address, ok[0].chainId);
   }
 
   /** Sum every saved address that matches the selected network's format. */
@@ -358,7 +401,7 @@ export function CarteiraDesk() {
                   {agg.symbol}
                   {agg.usd != null && (
                     <span className="ml-2 text-muted">
-                      ≈ {formatUsd(agg.usd)}
+                      ≈ {usd(agg.usd)}
                     </span>
                   )}
                 </p>
@@ -438,8 +481,8 @@ export function CarteiraDesk() {
       </div>
 
       {status === "error" && (
-        <p className="mt-4 max-w-3xl rounded-xl border border-line bg-surface p-4 text-sm text-down">
-          {errorMsg === "no api key" ? t("noKey") : errorMsg}
+        <p className="mt-4 max-w-3xl rounded-xl border border-line bg-surface p-4 text-sm text-down" role="alert">
+          {errorMsg}
         </p>
       )}
 
@@ -483,7 +526,7 @@ export function CarteiraDesk() {
       )}
 
       {allViews && allViews.length > 1 && (
-        <div className="mt-6 grid max-w-5xl gap-2 sm:grid-cols-3">
+        <div className="mt-6 grid gap-2 sm:grid-cols-3">
           {allViews.map((v) => (
             <button
               key={v.chainId}
@@ -491,6 +534,7 @@ export function CarteiraDesk() {
               onClick={() => {
                 setView(v);
                 setChain(v.chainId);
+                void deepen(v.address, v.chainId);
               }}
               className={cn(
                 "border p-3 text-left transition",
@@ -506,7 +550,7 @@ export function CarteiraDesk() {
               </p>
               {v.estValueUsd != null && (
                 <p className="font-mono text-xs text-muted">
-                  ≈ {formatUsd(v.estValueUsd)}
+                  ≈ {usd(v.estValueUsd)}
                 </p>
               )}
             </button>
@@ -515,110 +559,45 @@ export function CarteiraDesk() {
       )}
 
       {view && (
-        <div className="mt-6 grid max-w-5xl gap-4 md:grid-cols-2">
-          <section className="border border-line bg-surface p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-label text-faint">
-                {t("balance")} · {view.chainName}
-              </h2>
-              <a
-                href={`${EXPLORER_BY_CHAIN[view.chainId]}/address/${view.address}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono text-xs text-accent hover:underline"
-              >
-                {view.address.slice(0, 8)}…{view.address.slice(-6)} ↗
-              </a>
-            </div>
-            <p className="mt-2 font-mono text-2xl text-ink">
-              {formatNumber(view.nativeBalance, numLocale, { decimals: 6 })}{" "}
-              <span className="text-muted">{view.nativeSymbol}</span>
-            </p>
-            {view.nativeUsd != null && (
-              <p className="mt-1 font-mono text-sm text-muted">
-                ≈ {formatUsd(view.nativeUsd)}
-              </p>
-            )}
-            <DataAge
-              at={view.updatedAt}
-              warnAfterMs={5 * 60_000}
-              className="mt-1 block font-mono text-[0.62rem]"
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={saveCurrent}
-                className="border border-line px-2.5 py-1 text-label text-faint hover:text-muted"
-              >
-                {t("save")}
-              </button>
-              <button
-                type="button"
-                onClick={exportCsv}
-                className="border border-line px-2.5 py-1 text-label text-faint hover:text-muted"
-              >
-                {t("exportCsv")}
-              </button>
-            </div>
-          </section>
+        <>
+          <WalletReport
+            view={view}
+            deep={deep}
+            deepError={deepError}
+            explorer={EXPLORER_BY_CHAIN[view.chainId]}
+          />
 
-          {/* Composição — donut animado das posições com preço real. */}
-          <section className="border border-line bg-surface p-5 md:col-span-2">
-            <h2 className="text-label text-faint">{t("composition")}</h2>
-            <div className="mt-3">
-              <WalletDonut view={view} />
+          <section className="mt-10 border-t-2 border-ink pt-3" data-testid="wallet-activity">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 className="font-display text-title text-ink">{t("activity")}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`${EXPLORER_BY_CHAIN[view.chainId]}/address/${view.address}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[0.8125rem] text-accent hover:underline"
+                >
+                  {view.address.slice(0, 8)}…{view.address.slice(-6)} ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={saveCurrent}
+                  className="border border-line px-2.5 py-1 font-mono text-[0.8125rem] text-muted hover:text-ink"
+                >
+                  {t("save")}
+                </button>
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  className="border border-line px-2.5 py-1 font-mono text-[0.8125rem] text-muted hover:text-ink"
+                >
+                  {t("exportCsv")}
+                </button>
+              </div>
             </div>
-          </section>
-
-          <section className="border border-line bg-surface p-5">
-            <h2 className="text-label text-faint">
-              {t("tokens")}
-            </h2>
-            {view.tokens.length === 0 ? (
-              <p className="mt-3 text-sm text-muted">
-                {view.chainId === "btc" ? t("tokensBtc") : t("noTokens")}
-              </p>
-            ) : (
-              <ul className="mt-3 space-y-1.5">
-                {view.tokens.map((tok) => (
-                  <li
-                    key={tok.contract}
-                    className="flex items-baseline justify-between gap-2 text-sm"
-                  >
-                    <span className="font-medium text-ink">{tok.symbol}</span>
-                    <span className="font-mono text-muted">
-                      {tok.balanceEst > 0 && tok.balanceEst < 0.0001
-                        ? `<${formatNumber(0.0001, numLocale, { decimals: 4 })}`
-                        : formatNumber(tok.balanceEst, numLocale, {
-                            decimals: 4,
-                          })}
-                      {tok.usdValue != null && tok.usdValue >= 0.01 && (
-                        <span className="ml-2 text-faint">
-                          ≈ {formatUsd(tok.usdValue)}
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {view.estValueUsd != null && (
-              <p className="mt-3 border-t border-line pt-2 font-mono text-sm text-ink">
-                {t("estValue")} ≈ {formatUsd(view.estValueUsd)}
-              </p>
-            )}
-            <p className="mt-3 font-mono text-xs text-faint">
-              {t("tokensHint", { n: view.tokenScan.rows })}
-            </p>
-          </section>
-
-          <section className="border border-line bg-surface p-5 md:col-span-2">
-            <h2 className="text-label text-faint">
-              {t("activity")}
-            </h2>
             {/* Fluxo de transacções — a timeline real antes da lista. */}
             {view.activity.length >= 2 && (
-              <div className="mt-3">
+              <div className="mt-4">
                 <TxTimeline view={view} />
               </div>
             )}
@@ -629,41 +608,51 @@ export function CarteiraDesk() {
                 {view.activity.map((a, i) => (
                   <li
                     key={`${a.hash}-${a.kind}-${i}`}
-                    className="flex items-baseline justify-between gap-3 py-2 text-sm"
+                    className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 py-2.5"
                   >
-                    <span className="min-w-0">
-                      <span
-                        className={cn(
-                          "font-mono text-xs",
-                          a.direction === "in"
-                            ? "text-up"
-                            : a.direction === "out"
-                              ? "text-down"
-                              : "text-faint",
-                        )}
-                      >
-                        {a.direction === "in"
-                          ? "▼"
+                    {/* ▲ entra (o saldo sobe) · ▼ sai (o saldo desce) */}
+                    <span
+                      className={cn(
+                        "font-mono text-[0.8125rem]",
+                        a.direction === "in"
+                          ? "text-up"
                           : a.direction === "out"
-                            ? "▲"
-                            : "⇄"}
-                      </span>{" "}
+                            ? "text-down"
+                            : "text-faint",
+                      )}
+                    >
+                      {a.direction === "in" ? "▲" : a.direction === "out" ? "▼" : "⇄"}{" "}
+                      {a.direction === "in"
+                        ? t("an.dirIn")
+                        : a.direction === "out"
+                          ? t("an.dirOut")
+                          : t("an.dirSelf")}
+                    </span>
+                    <span className="min-w-0 truncate">
                       <a
                         href={a.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-accent hover:underline"
+                        className="font-mono text-[0.875rem] text-accent hover:underline"
                       >
                         {a.counterparty}
-                      </a>{" "}
-                      <span className="text-faint">
-                        {a.failed ? `· ${t("failed")}` : ""}
-                        {a.pending ? `· ${t("pending")}` : ""}
+                      </a>
+                      <span className="ml-2 font-mono text-[0.75rem] text-faint" suppressHydrationWarning>
+                        {new Date(a.time).toLocaleString(isPt ? "pt-PT" : "en-GB", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "Europe/Lisbon",
+                        })}
                       </span>
+                      {a.failed && <span className="ml-2 text-[0.8125rem] text-down">· {t("failed")}</span>}
+                      {a.pending && <span className="ml-2 text-[0.8125rem] text-[var(--stale)]">· {t("pending")}</span>}
                     </span>
-                    <span className="shrink-0 font-mono text-muted">
-                      {formatNumber(a.amount, numLocale, { decimals: 6 })}{" "}
-                      {a.symbol}
+                    <span className="shrink-0 text-right font-mono text-[0.875rem] tabular-nums text-ink">
+                      {formatNumber(a.amount, numLocale, { decimals: a.amount >= 1000 ? 0 : 6 })}{" "}
+                      <span className="text-muted">{a.symbol.slice(0, 12)}</span>
                     </span>
                   </li>
                 ))}
@@ -671,20 +660,20 @@ export function CarteiraDesk() {
             )}
           </section>
 
-          <p className="text-xs text-faint md:col-span-2">
+          <p className="mt-6 text-xs text-faint">
             {t("poweredBy")}{" "}
             <a
-              href="https://etherscan.io"
+              href={view.chainId === "btc" ? "https://mempool.space" : "https://etherscan.io"}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent hover:underline"
             >
-              Etherscan
+              {view.chainId === "btc" ? "mempool.space" : "Etherscan"}
             </a>
-            {" · "}
+            {" · CoinGecko · "}
             {t("disclaimer")}
           </p>
-        </div>
+        </>
       )}
     </div>
   );

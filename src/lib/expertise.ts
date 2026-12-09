@@ -53,7 +53,9 @@ export type DensitySection =
   | "contextoPortugal"
   | "contextoSeguranca"
   | "methodSources"
-  | "frenteDepth";
+  | "frenteDepth"
+  | "walletDeep"
+  | "walletLab";
 
 const RULES: Record<
   DensitySection,
@@ -72,6 +74,9 @@ const RULES: Record<
   contextoSeguranca: { min: "operator" },
   methodSources: { min: "analyst" },
   frenteDepth: { min: "operator" },
+  // Carteira: Essencial vê o retrato e os riscos; Operador os padrões; Analista tudo
+  walletDeep: { min: "operator" },
+  walletLab: { min: "analyst" },
 };
 
 export function showDensity(

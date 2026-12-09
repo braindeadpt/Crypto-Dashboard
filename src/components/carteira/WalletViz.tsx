@@ -1,7 +1,7 @@
 "use client";
 
 import { useMotion } from "@/lib/motion/useMotion";
-import { formatNumber, formatUsd } from "@/lib/format";
+import { formatNumber, formatPct } from "@/lib/format";
 import type { WalletView } from "@/lib/data/etherscan";
 import gsap from "gsap";
 import { useEffect, useRef } from "react";
@@ -36,6 +36,7 @@ function arcPath(frac0: number, frac1: number): string {
 
 export function WalletDonut({ view }: { view: WalletView }) {
   const t = useTranslations("carteira");
+  const fl = useLocale() === "pt" ? "pt" : "en";
   const motion = useMotion();
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -135,7 +136,7 @@ export function WalletDonut({ view }: { view: WalletView }) {
               fontWeight: 600,
             }}
           >
-            {formatUsd(total, true)}
+            {formatNumber(total, fl, { currency: "USD", compact: true, decimals: 1 })}
           </text>
         </svg>
         <ul className="space-y-1">
@@ -151,7 +152,7 @@ export function WalletDonut({ view }: { view: WalletView }) {
               />
               <span className="text-ink">{s.label}</span>
               <span className="ml-auto font-mono tabular-nums text-muted">
-                {((s.usd / total) * 100).toFixed(0)}%
+                {formatPct((s.usd / total) * 100, s.usd / total < 0.01 ? 1 : 0, fl, false)}
               </span>
             </li>
           ))}
