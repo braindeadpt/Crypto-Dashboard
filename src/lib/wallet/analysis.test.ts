@@ -116,6 +116,14 @@ describe("contrapartes", () => {
     assert.equal(list[1].label, null);
   });
 
+  it("etiquetas verificadas na Etherscan (Dez 2026), não de memória", () => {
+    const label = (a: string) => topCounterparties([{ other: a, dir: "out", native: 0, t: 1 }], 1, (x) => x)[0].label;
+    assert.equal(label("0x503828976d22510aad0201ac7ec88293211d23da"), "Coinbase 12");
+    assert.equal(label("0x2910543af39aba0cd09dbb2d50200b3e800a63d2"), "Kraken 1");
+    assert.equal(label("0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad"), "Uniswap Universal Router v1.2");
+    assert.equal(label("0xef1c6e67703c7bd7107eed8303fbe6ec2554bf6b"), "Uniswap Universal Router v1");
+  });
+
   it("etiquetas só valem na Ethereum (excepto Permit2)", () => {
     const arb = topCounterparties([{ other: "0x7a250d5630b4cf539739df2c5dacb4c659f2488d", dir: "out", native: 0, t: 1 }], 42161, (a) => a);
     assert.equal(arb[0].label, null);

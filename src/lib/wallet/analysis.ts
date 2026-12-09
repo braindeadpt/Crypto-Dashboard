@@ -15,6 +15,12 @@ import type {
 
 /* ------------------------------------------------------------------ */
 /* Etiquetas conhecidas — lista curta e verificada, só Ethereum        */
+/*                                                                      */
+/* Verificadas a 9 Dez 2026: contratos pelo nome com que foram           */
+/* verificados na Etherscan (getsourcecode, implementação nos proxies),  */
+/* Seaport pela versão devolvida por information(), Lido por symbol(),   */
+/* carteiras de corretoras pela etiqueta pública da Etherscan.           */
+/* Ao acrescentar uma, verifica-a da mesma forma — nunca de memória.     */
 /* ------------------------------------------------------------------ */
 
 type KnownLabel = { name: string; cat: "swap" | "nft" | "names" | "defi" | "bridge" | "cex" | "token" | "approve" };
@@ -23,8 +29,8 @@ const KNOWN_ETH: Record<string, KnownLabel> = {
   "0x7a250d5630b4cf539739df2c5dacb4c659f2488d": { name: "Uniswap V2 Router", cat: "swap" },
   "0xe592427a0aece92de3edee1f18e0157c05861564": { name: "Uniswap V3 Router", cat: "swap" },
   "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45": { name: "Uniswap V3 Router 2", cat: "swap" },
-  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { name: "Uniswap Universal Router", cat: "swap" },
-  "0xef1c6e67703c7bd7107eed8303fbe6ec2554bf6b": { name: "Uniswap Universal Router (antigo)", cat: "swap" },
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": { name: "Uniswap Universal Router v1.2", cat: "swap" },
+  "0xef1c6e67703c7bd7107eed8303fbe6ec2554bf6b": { name: "Uniswap Universal Router v1", cat: "swap" },
   "0x1111111254eeb25477b68fb85ed929f73a960582": { name: "1inch Router v5", cat: "swap" },
   "0x111111125421ca6dc452d289314280a0f8842a65": { name: "1inch Router v6", cat: "swap" },
   "0xdef1c0ded9bec7f1a1670819833240f027b25eff": { name: "0x Exchange Proxy", cat: "swap" },
@@ -50,9 +56,9 @@ const KNOWN_ETH: Record<string, KnownLabel> = {
   "0x21a31ee1afc51d94c2efccaa2092ad1028285549": { name: "Binance 15", cat: "cex" },
   "0xdfd5293d8e347dfe59e90efd55b2956a1343963d": { name: "Binance 16", cat: "cex" },
   "0x71660c4005ba85c37ccec55d0c4493e66fe775d3": { name: "Coinbase 1", cat: "cex" },
-  "0x503828976d22510aad0201ac7ec88293211d23da": { name: "Coinbase 2", cat: "cex" },
+  "0x503828976d22510aad0201ac7ec88293211d23da": { name: "Coinbase 12", cat: "cex" },
   "0xa9d1e08c7793af67e9d92fe308d5697fb81d3e43": { name: "Coinbase 10", cat: "cex" },
-  "0x2910543af39aba0cd09dbb2d50200b3e800a63d2": { name: "Kraken", cat: "cex" },
+  "0x2910543af39aba0cd09dbb2d50200b3e800a63d2": { name: "Kraken 1", cat: "cex" },
 };
 
 /** Permit2 tem o mesmo endereço em todas as redes EVM. */
