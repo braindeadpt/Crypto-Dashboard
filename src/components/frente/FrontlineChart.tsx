@@ -564,7 +564,7 @@ export function FrontlineChart({
       const step = niceStep(pHi - pLo);
       ctx.strokeStyle = hexA(C.grid, 0.06);
       ctx.fillStyle = C.muted;
-      ctx.font = "10px 'Martian Mono', monospace";
+      ctx.font = "11px 'Martian Mono', monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
@@ -645,7 +645,7 @@ export function FrontlineChart({
           const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
           const col = pk.p <= price ? C.down : C.up;
           const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
-          ctx.font = "600 9.5px 'Martian Mono', monospace";
+          ctx.font = "600 11px 'Martian Mono', monospace";
           const lw = ctx.measureText(lbl).width + 12;
           drawRoundRect(ctx, bx - lw / 2, by, lw, 18, 5);
           ctx.fillStyle = hexA(C.panel, 0.95);
@@ -659,7 +659,7 @@ export function FrontlineChart({
         }
 
         ctx.fillStyle = C.muted;
-        ctx.font = "600 10px 'IBM Plex Sans', sans-serif";
+        ctx.font = "600 11px 'IBM Plex Sans', sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText(
@@ -687,7 +687,7 @@ export function FrontlineChart({
       ctx.setLineDash([]);
 
       const tag = formatNumber(price, fl, { decimals });
-      ctx.font = "700 10.5px 'Martian Mono', monospace";
+      ctx.font = "700 11.5px 'Martian Mono', monospace";
       const tw = ctx.measureText(tag).width + 16;
       drawRoundRect(ctx, cx - tw / 2, MT - 24, tw, 20, 6);
       ctx.fillStyle = C.ink;
@@ -725,7 +725,7 @@ export function FrontlineChart({
         const sideTxt = hoverP >= price ? "Shorts" : "Longs";
         const l1 = `${formatNumber(hoverP, fl, { decimals })} · ${sideTxt}`;
         const l2 = `Nível ${formatNumber(atLevel, fl, { compact: true, currency: "USD", decimals: 1 })} · Acum. ${formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 })}`;
-        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        ctx.font = "600 11px 'Martian Mono', monospace";
         const tipW = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18;
         const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
         const tipY = clamp(m.y - 36, MT + 6, MT + plotH - 38);
@@ -906,7 +906,7 @@ export function FrontlineChart({
       ctx.strokeStyle = hexA(C.grid, 0.06);
       ctx.fillStyle = C.muted;
       ctx.lineWidth = 1;
-      ctx.font = "10px 'Martian Mono', monospace";
+      ctx.font = "11px 'Martian Mono', monospace";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
@@ -999,12 +999,12 @@ export function FrontlineChart({
                 ? ` · ${Math.round(w.age)}s`
                 : "";
           const movedTxt = w.moved ? " · movida" : "";
-          const lbl = `${isBid ? "Muralha Compra" : "Muralha Venda"} · ${formatNumber(w.usd, fl, {
+          const lbl = `${isBid ? "Muralha de compra" : "Muralha de venda"} · ${formatNumber(w.usd, fl, {
             compact: true,
             currency: "USD",
             decimals: 1,
           })}${ageTxt}${movedTxt}`;
-          ctx.font = "500 9.5px 'IBM Plex Sans', sans-serif";
+          ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
           const tw = ctx.measureText(lbl).width + 18;
           drawRoundRect(ctx, ML + 8, wy - 10, tw, 20, 6);
           ctx.fillStyle = hexA(C.panel, 0.94);
@@ -1043,7 +1043,7 @@ export function FrontlineChart({
           ctx.stroke();
           ctx.setLineDash([]);
           const tag2 = `${ol.label} · ${formatNumber(ol.p, fl, { decimals: 0 })}`;
-          ctx.font = "600 9px 'Martian Mono', monospace";
+          ctx.font = "600 11px 'Martian Mono', monospace";
           const tw2 = ctx.measureText(tag2).width + 14;
           drawRoundRect(ctx, width / 2 - tw2 / 2, oy - 9, tw2, 18, 5);
           ctx.fillStyle = hexA(C.panel, 0.94);
@@ -1090,7 +1090,7 @@ export function FrontlineChart({
             currency: "USD",
             decimals: 1,
           })} ${armed ? "ARMADO" : isShort ? "Shorts" : "Longs"} · ${formatPct(distPct, 1, fl)}`;
-          ctx.font = "600 9.5px 'Martian Mono', monospace";
+          ctx.font = "600 11px 'Martian Mono', monospace";
           const bw = ctx.measureText(mainTxt).width + 16;
           const bx = width - MR - bw - 14;
           drawRoundRect(ctx, bx, cy - 10, bw, 20, 6);
@@ -1191,7 +1191,7 @@ export function FrontlineChart({
           .filter((em) => em.usd >= 100_000 && !em.est)
           .sort((a, b) => b.usd - a.usd)
           .slice(0, DENSITY[levelRef.current].labels);
-        ctx.font = "700 10.5px 'Martian Mono', monospace";
+        ctx.font = "700 11.5px 'Martian Mono', monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const placed: { x: number; y: number; w: number }[] = [];
@@ -1243,7 +1243,7 @@ export function FrontlineChart({
       ctx.fill();
 
       const priceTxt = formatNumber(price, fl, { decimals });
-      ctx.font = "700 10.5px 'Martian Mono', monospace";
+      ctx.font = "700 11.5px 'Martian Mono', monospace";
       const pillW = Math.max(MR - 12, ctx.measureText(priceTxt).width + 14);
       drawRoundRect(ctx, width - MR + 4, py - 11, pillW, 22, 6);
       ctx.fillStyle = C.ink;
@@ -1269,7 +1269,7 @@ export function FrontlineChart({
           ctx.lineTo(sp.x, sp.y + dir * sp.len);
           ctx.stroke();
           if (sp.label && alpha > 0.25) {
-            ctx.font = "600 9px 'Martian Mono', monospace";
+            ctx.font = "600 11px 'Martian Mono', monospace";
             ctx.fillStyle = hexA(sp.color, alpha);
             ctx.textAlign = "center";
             ctx.fillText(sp.label, sp.x, sp.y - dir * 6);
@@ -1338,14 +1338,14 @@ export function FrontlineChart({
         txt.life -= dt;
         txt.y -= 11 * dt;
         const a = clamp(txt.life / txt.max, 0, 1);
-        ctx.font = "700 10.5px 'Martian Mono', monospace";
+        ctx.font = "700 11.5px 'Martian Mono', monospace";
         ctx.strokeStyle = hexA(C.bg, 0.92 * a);
         ctx.lineWidth = 3.5;
         ctx.strokeText(txt.txt, txt.x, txt.y);
         ctx.fillStyle = hexA(txt.color, a);
         ctx.fillText(txt.txt, txt.x, txt.y);
         if (txt.sub) {
-          ctx.font = "500 8.5px 'IBM Plex Sans', sans-serif";
+          ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
           ctx.strokeText(txt.sub, txt.x, txt.y + 11);
           ctx.fillStyle = hexA(C.ink, 0.75 * a);
           ctx.fillText(txt.sub, txt.x, txt.y + 11);
@@ -1357,7 +1357,7 @@ export function FrontlineChart({
       // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.font = "9.5px 'Martian Mono', monospace";
+      ctx.font = "11px 'Martian Mono', monospace";
       for (let i = 0; i <= 5; i++) {
         const ms = t0w + ((tEnd - t0w) * i) / 5;
         const tx = x(ms);
@@ -1470,7 +1470,7 @@ export function FrontlineChart({
             : ` · ▲ ${fmtUsd(totB)} ${t("volBuy")} · ▼ ${fmtUsd(totS)} ${t("volSell")} · ${t("volNet")} ${
                 totB - totS >= 0 ? "▲" : "▼"
               } ${fmtUsd(Math.abs(totB - totS))}${sinceTxt}`;
-        ctx.font = "600 10.5px 'IBM Plex Sans', sans-serif";
+        ctx.font = "600 11.5px 'IBM Plex Sans', sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const tw = ctx.measureText(head + body).width + 12;
@@ -1502,7 +1502,7 @@ export function FrontlineChart({
         });
         const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
         const wTip = `${ts} · ▲ ${fmtUsd(hoverBin.b)} ${t("volBuy")} · ▼ ${fmtUsd(hoverBin.s)} ${t("volSell")}`;
-        ctx.font = "600 10.5px 'Martian Mono', monospace";
+        ctx.font = "600 11.5px 'Martian Mono', monospace";
         const tw = ctx.measureText(wTip).width + 16;
         const tx = clamp(m.x - tw / 2, ML, width - MR - tw);
         drawRoundRect(ctx, tx, waveTop - 26, tw, 20, 6);
@@ -1548,7 +1548,7 @@ export function FrontlineChart({
         }
 
         const tip = `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)}) · ${timeStr}`;
-        ctx.font = "600 9.5px 'Martian Mono', monospace";
+        ctx.font = "600 11px 'Martian Mono', monospace";
         const tipW = Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18;
         const tipH = heatLine ? 34 : 20;
         const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
