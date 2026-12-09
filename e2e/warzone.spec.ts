@@ -101,11 +101,27 @@ test.describe("Warzone · página inicial", () => {
     await expect(page.locator(".liq-tape-filters .is-active")).toHaveText(/100/);
   });
 
-  test("dial: Analista mostra todas as liquidações e os separadores", async ({ page }) => {
+  test("dial: Analista mostra todas as liquidações, os separadores e a barra de leitura", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openHome(page, { level: "analyst" });
     await expect(page.locator(".cl-mode-seg")).toHaveCount(1);
     await expect(page.locator(".liq-tape-filters .is-active")).toHaveText(/todas/i);
+    const strip = page.getByTestId("analyst-strip");
+    await expect(strip).toBeVisible();
+    await expect(strip.locator(".cl-an-cell")).toHaveCount(7);
+    // continua a caber no ecrã e o gráfico não fica esmagado
+    const m = await page.evaluate(() => ({
+      fits: document.documentElement.scrollHeight <= window.innerHeight + 1,
+      chart: document.querySelector(".cl-canvas-card")!.getBoundingClientRect().height,
+    }));
+    expect(m.fits, "Analista cabe em 1440×900").toBeTruthy();
+    expect(m.chart, "gráfico com altura útil no Analista").toBeGreaterThan(350);
+  });
+
+  test("dial: a barra de leitura é só do Analista", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHome(page, { level: "operator" });
+    await expect(page.getByTestId("analyst-strip")).toHaveCount(0);
   });
 
   test("dial no cabeçalho muda a densidade sem sair da página (Analista levava para /mesa)", async ({ page }) => {

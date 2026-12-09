@@ -70,3 +70,27 @@ export async function fetchOrderflowSeed(
 
   return { buckets, coverage: "binance", updatedAt: new Date().toISOString() };
 }
+
+/**
+ * Últimas 24 h, minuto a minuto, de compras/vendas a mercado (taker) na Binance USD-M.
+ * Velas 1m: k[7] = volume em USD, k[10] = parte comprada a mercado. É só Binance — a UI
+ * di-lo e desenha-o mais claro, sem o somar ao fluxo agregado em directo.
+ */
+export async function fetchTakerMinutes(coin: FrenteCoin): Promise<FlowBucket[]> {
+  const cfg = FRENTE_COIN_CONFIG[coin];
+  return cachedFetch(`frente:taker1m:${cfg.binanceSymbol}`, 60_000, async () => {
+    const res = await fetch(
+      `${FAPI}/fapi/v1/klines?symbol=${cfg.binanceSymbol}&interval=1m&limit=1440`,
+      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8_000) },
+    );
+    if (!res.ok) throw new Error(`Binance klines 1m ${res.status}`);
+    const rows = (await res.json()) as (string | number)[][];
+    return rows
+      .map((k) => {
+        const quote = Number(k[7]);
+        const buy = Number(k[10]);
+        return { time: Math.floor(Number(k[0]) / 1000), buyUsd: buy, sellUsd: Math.max(0, quote - buy) };
+      })
+      .filter((x) => Number.isFinite(x.buyUsd) && Number.isFinite(x.sellUsd));
+  });
+}

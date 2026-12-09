@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
+import type { FlowBucket } from "@/lib/frente/orderflowAgg";
 import { useMotion } from "@/lib/motion/useMotion";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
@@ -163,6 +164,7 @@ export function FrontlineChart({
   liquidations,
   calmMode = false,
   fallbackSrc,
+  flowHistory,
 }: {
   coin: FrenteCoin;
   battle: LqBattleState;
@@ -173,6 +175,8 @@ export function FrontlineChart({
   calmMode?: boolean;
   /** Fonte de reserva activa quando o stream principal caiu (ex.: "Binance"). */
   fallbackSrc?: string;
+  /** Últimas 24 h de compras/vendas a mercado, só Binance (1 m) — histórico da faixa de volume. */
+  flowHistory?: FlowBucket[];
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
@@ -193,7 +197,7 @@ export function FrontlineChart({
     options: false,
   });
 
-  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations });
+  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations, flowHistory });
   const modeRef = useRef(viewMode);
   const winRef = useRef(winIdx);
   const zoomRef = useRef(zoomIdx);
@@ -224,7 +228,7 @@ export function FrontlineChart({
   );
 
   useEffect(() => {
-    dataRef.current = { battle, candles, heatmap, livePrice, liquidations };
+    dataRef.current = { battle, candles, heatmap, livePrice, liquidations, flowHistory };
     if (seenRef.current == null) {
       seenRef.current = new Set(liquidations.map((e) => e.id));
       return;
@@ -235,7 +239,7 @@ export function FrontlineChart({
       seen.add(e.id);
       queueRef.current.push(e);
     }
-  }, [battle, candles, heatmap, livePrice, liquidations]);
+  }, [battle, candles, heatmap, livePrice, liquidations, flowHistory]);
 
   useEffect(() => {
     modeRef.current = viewMode;
@@ -1378,7 +1382,7 @@ export function FrontlineChart({
       const frames = d.battle.flowFrames;
       const oldestFrame = frames.length ? frames[0].at : Infinity;
       const binMs = Math.max(winMs / Math.max(40, Math.floor(plotW / 5)), 5_000);
-      type VBin = { t: number; dur: number; b: number; s: number };
+      type VBin = { t: number; dur: number; b: number; s: number; hist?: boolean };
       const vbins: VBin[] = [];
       if (binMs < 60_000) {
         const byIdx = new Map<number, VBin>();
@@ -1410,12 +1414,39 @@ export function FrontlineChart({
         vbins.push(...byIdx.values());
       }
       vbins.sort((a2, b2) => a2.t - b2.t);
+      // histórico (só Binance) até onde começa o fluxo em directo — mais claro e fora dos totais
+      const liveStart = vbins.length ? vbins[0].t : now;
+      const hist = d.flowHistory ?? [];
+      let histFrom: number | null = null;
+      if (hist.length) {
+        const hb = binMs < 60_000 ? 60_000 : binMs;
+        const byIdx = new Map<number, VBin>();
+        for (const bk of hist) {
+          const t = bk.time * 1000;
+          if (t + 60_000 > liveStart || t < t0w - hb) continue;
+          const k = Math.floor(t / hb);
+          const bin = byIdx.get(k) ?? { t: k * hb, dur: hb, b: 0, s: 0, hist: true };
+          bin.b += bk.buyUsd;
+          bin.s += bk.sellUsd;
+          byIdx.set(k, bin);
+        }
+        const hbins = [...byIdx.values()].filter((v) => v.t + v.dur <= liveStart + 1);
+        if (hbins.length) {
+          histFrom = Math.min(...hbins.map((v) => v.t));
+          vbins.unshift(...hbins.sort((a2, b2) => a2.t - b2.t));
+        }
+      }
       {
         const mid = laneTop + WAVE_H * 0.58;
         const amp = WAVE_H * 0.38;
         ctx.fillStyle = hexA(C.grid, 0.14);
         ctx.fillRect(ML, mid, plotW, 1);
-        const maxRate = Math.max(1e-9, ...vbins.map((v) => Math.max(v.b, v.s) / v.dur));
+        // escalas separadas: o histórico (só Binance) e o directo (agregado) são fontes diferentes —
+        // na mesma escala o histórico ficava invisível; cada um mostra a sua forma, o histórico mais claro
+        const rateMax = (live: boolean) =>
+          Math.max(1e-9, ...vbins.filter((v) => !v.hist === live).map((v) => Math.max(v.b, v.s) / v.dur));
+        const maxLive = rateMax(true);
+        const maxHist = rateMax(false);
         let totB = 0;
         let totS = 0;
         let cum = 0;
@@ -1425,12 +1456,15 @@ export function FrontlineChart({
           const x1 = Math.min(ML + plotW, x(v.t + v.dur));
           if (x1 <= x0) continue;
           const w = Math.max(1, x1 - x0 - 1);
+          const maxRate = v.hist ? maxHist : maxLive;
           const hb = (v.b / v.dur / maxRate) * amp;
           const hs = (v.s / v.dur / maxRate) * amp;
-          ctx.fillStyle = hexA(C.up, 0.72);
+          const alpha = v.hist ? 0.38 : 0.72;
+          ctx.fillStyle = hexA(C.up, alpha);
           ctx.fillRect(x0, mid - hb, w, hb);
-          ctx.fillStyle = hexA(C.down, 0.72);
+          ctx.fillStyle = hexA(C.down, alpha);
           ctx.fillRect(x0, mid + 1, w, hs);
+          if (v.hist) continue; // o histórico é de outra fonte: não entra nos totais nem no saldo
           totB += v.b;
           totS += v.s;
           cum += v.b - v.s;
@@ -1448,21 +1482,19 @@ export function FrontlineChart({
           });
           ctx.stroke();
         }
-        const covStart = vbins.length ? vbins[0].t : null;
+        const liveBins = vbins.filter((v) => !v.hist);
+        const covStart = liveBins.length ? liveBins[0].t : null;
+        const hhmm = (ms: number) =>
+          new Date(ms).toLocaleTimeString(fl, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" });
         const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
         const sinceTxt =
           covStart == null
             ? t("volWaiting")
-            : covStart > t0w + binMs
-              ? ` · ${t("volSince", {
-                  time: new Date(covStart).toLocaleTimeString(fl, {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                    timeZone: "Europe/Lisbon",
-                  }),
-                })}`
-              : "";
+            : histFrom != null
+              ? ` · ${t("volHistBefore", { time: hhmm(covStart) })}`
+              : covStart > t0w + binMs
+                ? ` · ${t("volSince", { time: hhmm(covStart) })}`
+                : "";
         const head = `${t("volLane")}`;
         const body =
           covStart == null

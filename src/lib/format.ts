@@ -71,12 +71,15 @@ export type FormatNumberOpts = {
   currency?: "USD" | "EUR";
 };
 
-/** Sufixos compactos cripto — iguais nos dois locales, só a decimal muda. */
-const COMPACT_STEPS: [number, string][] = [
-  [1e12, "T"],
-  [1e9, "B"],
-  [1e6, "M"],
-  [1e3, "k"],
+/**
+ * Sufixos compactos. EN: k/M/B/T. PT-PT: "bilião" é 10¹², por isso "B" em PT
+ * seria lido mil vezes acima — usa-se mil / M / mil M / biliões (Dez 2026).
+ */
+const COMPACT_STEPS: [number, string, string][] = [
+  [1e12, "T", "biliões"],
+  [1e9, "B", "mil M"],
+  [1e6, "M", "M"],
+  [1e3, "k", "mil"],
 ];
 
 /**
@@ -94,14 +97,14 @@ export function formatNumber(
   let num: string;
   let suffix = "";
   if (opts.compact) {
-    // Intl compact em pt-PT emite "mM"/"mil" — o contrato é k/M/B/T.
+    // Intl compact em pt-PT é inconsistente ("mM"): a tabela é explícita.
     const abs = Math.abs(value);
     const step = COMPACT_STEPS.find(([d]) => abs >= d);
-    const [div, suf] = step ?? [1, ""];
+    const [div, sufEn, sufPt] = step ?? [1, "", ""];
     num = new Intl.NumberFormat(intl, {
       maximumFractionDigits: opts.decimals ?? 1,
     }).format(value / div);
-    suffix = suf;
+    suffix = locale === "pt" ? (sufPt === "biliões" && num === "1" ? "bilião" : sufPt) : sufEn;
   } else {
     num = new Intl.NumberFormat(intl, {
       maximumFractionDigits: opts.decimals ?? 2,

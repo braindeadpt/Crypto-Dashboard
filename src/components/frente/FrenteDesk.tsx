@@ -22,6 +22,7 @@ import { useHyperliquidLive } from "@/lib/hooks/useHyperliquidLive";
 import { useBoardRefresh } from "@/lib/hooks/useBoardRefresh";
 import { AssetRibbon } from "./AssetRibbon";
 import { FrontlineChart } from "./FrontlineChart";
+import { AnalystStrip } from "./AnalystStrip";
 import { LiquidationTape, type TapeEvent } from "./LiquidationTape";
 import { LiveWirePanel } from "./LiveWirePanel";
 import { OrderFlowStage } from "./OrderFlowStage";
@@ -86,6 +87,21 @@ export function FrenteDesk({
   const [heatmapByCoin, setHeatmapByCoin] = useState<
     Partial<Record<FrenteCoin, HeatmapData | null>>
   >(() => ({ [initialCoin]: initialHeatmap }));
+  // histórico 24 h da faixa de volume (Binance, minuto a minuto), carregado uma vez por moeda
+  const [flowHistoryByCoin, setFlowHistoryByCoin] = useState<Partial<Record<FrenteCoin, FlowBucket[]>>>({});
+  useEffect(() => {
+    if (flowHistoryByCoin[coin]) return;
+    let alive = true;
+    fetch(`/api/frente/orderflow?coin=${coin}&res=1m`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
+      .then((d: { buckets?: FlowBucket[] }) => {
+        if (alive) setFlowHistoryByCoin((prev) => ({ ...prev, [coin]: d.buckets ?? [] }));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [coin, flowHistoryByCoin]);
 
   const requestedRef = useRef<Set<FrenteCoin>>(new Set([initialCoin]));
 
@@ -561,6 +577,7 @@ export function FrenteDesk({
                     coin={coin}
                     battle={chartBattle}
                     fallbackSrc={fallbackOn ? "Binance" : undefined}
+                    flowHistory={flowHistoryByCoin[coin]}
                     candles={candles}
                     heatmap={heatmap}
                     livePrice={livePrice}
@@ -597,6 +614,11 @@ export function FrenteDesk({
               <WhaleOptionsStage coin={coin} battle={battle} livePrice={livePrice} />
             )}
           </div>
+
+          {/* Analista: leitura densa do que estava escondido nos separadores */}
+          {level === "analyst" && stageMode === "topology" && (
+            <AnalystStrip battle={chartBattle} livePrice={livePrice} />
+          )}
 
           {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}
           <footer className={`cl-vitals-bar${level === "citizen" ? " is-compact" : ""}`} data-testid="market-vitals-bar">
