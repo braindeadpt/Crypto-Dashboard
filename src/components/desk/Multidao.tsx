@@ -2,7 +2,7 @@
 
 import type { MultidaoData, MultidaoQuadrant } from "@/lib/history/multidao";
 import { quadrantOf } from "@/lib/history/multidao";
-import { formatPct } from "@/lib/format";
+import { formatNumber, formatPct } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -177,7 +177,7 @@ export function Multidao({
       <p className="mt-2 text-meta text-muted">
         {todayQuad
           ? t("todayReading", {
-              ratio: today!.ratio!.toFixed(2),
+              ratio: formatNumber(today!.ratio!, fl, { decimals: 2 }),
               chg: formatPct(today!.chgPct!, 1, fl),
               quadrant: t(`q.${todayQuad}`),
             })

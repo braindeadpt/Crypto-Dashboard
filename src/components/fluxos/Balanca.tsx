@@ -112,14 +112,24 @@ export function Balanca({
           />
         </g>
         {/* etiquetas */}
+        {/* rótulo em duas linhas: numa só, "nome — explicação" saía da caixa e era cortado */}
         <text
           x="64"
-          y="40"
+          y="26"
+          textAnchor="middle"
+          fill="var(--muted)"
+          style={{ fontFamily: "var(--font-mono)", fontSize: 10, fontWeight: 600 }}
+        >
+          {t("balanceSpot").split(" — ")[0]}
+        </text>
+        <text
+          x="64"
+          y="38"
           textAnchor="middle"
           fill="var(--faint)"
           style={{ fontFamily: "var(--font-mono)", fontSize: 9 }}
         >
-          {t("balanceSpot")}
+          {t("balanceSpot").split(" — ")[1] ?? ""}
         </text>
         <text
           x="64"
@@ -134,14 +144,24 @@ export function Balanca({
         >
           {spotUsdM == null ? "—" : usd(spotUsdM * 1e6)}
         </text>
+        {/* rótulo em duas linhas: numa só, "nome — explicação" saía da caixa e era cortado */}
         <text
           x="256"
-          y="40"
+          y="26"
+          textAnchor="middle"
+          fill="var(--muted)"
+          style={{ fontFamily: "var(--font-mono)", fontSize: 10, fontWeight: 600 }}
+        >
+          {t("balanceLeverage").split(" — ")[0]}
+        </text>
+        <text
+          x="256"
+          y="38"
           textAnchor="middle"
           fill="var(--faint)"
           style={{ fontFamily: "var(--font-mono)", fontSize: 9 }}
         >
-          {t("balanceLeverage")}
+          {t("balanceLeverage").split(" — ")[1] ?? ""}
         </text>
         <text
           x="256"

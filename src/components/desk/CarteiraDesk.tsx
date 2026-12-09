@@ -215,7 +215,11 @@ export function CarteiraDesk() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="rounded-xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-label text-muted">{t("addressLabel")}</label>
+            <label className="text-label text-muted">
+              {t("addressLabel")}{" "}
+              {/* .text-label força maiúsculas: "0x" não pode virar "0X" */}
+              <span style={{ textTransform: "none" }}>(0x… / bc1…)</span>
+            </label>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[0.6875rem] text-faint">
                 {isPt ? "Experimentar:" : "Try:"}

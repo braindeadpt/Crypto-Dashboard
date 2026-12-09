@@ -142,7 +142,7 @@ export function DefiDesk({
             {stableSupply > 0 ? usd(stableSupply, 1) : `${data.stablecoins.length}`}
           </strong>
           <p className="mt-1 font-mono text-[0.65rem] text-up">
-            {data.stablecoins.length} {isPt ? "ativos em paridade" : "pegged assets"}
+            {data.stablecoins.length} {isPt ? "activos em paridade" : "pegged assets"}
           </p>
         </div>
 

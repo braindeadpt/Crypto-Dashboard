@@ -43,9 +43,9 @@ export type PortugalSection = {
 
 export const PORTUGAL_CONTENT = {
   disclaimerPt:
-    "Orientação educativa — não é aconselhamento jurídico, fiscal nem contabilístico. Para efeitos contabilísticos ou de declaração, consulta sempre um TOC (Técnico Oficial de Contas). Confirma com fontes oficiais — as regras mudam.",
+    "Orientação educativa — não é aconselhamento jurídico, fiscal nem contabilístico. Para efeitos contabilísticos ou de declaração, consulta sempre um contabilista certificado (TOC). Confirma com fontes oficiais — as regras mudam.",
   disclaimerEn:
-    "Educational orientation — not legal, tax or accounting advice. For accounting or filing purposes, always consult a certified accountant (TOC in Portugal). Verify with official sources — rules change.",
+    "Educational orientation — not legal, tax or accounting advice. For accounting or filing purposes, always consult a certified accountant (contabilista certificado, TOC, in Portugal). Verify with official sources — rules change.",
   reviewedAt: "2026-09-11",
   /** The five things a newcomer needs first — rendered as the "60 seconds" card. */
   sixtySecondsPt: [

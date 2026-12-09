@@ -74,7 +74,7 @@ export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
   const topBars = defi.chains.slice(0, 8);
 
   return (
-    <div className="obs-shell pb-16">
+    <div className="obs-shell section-pad pb-16 pt-5">
       {/* Herói — o comparador */}
       <Instrumento
         id="cadeias"

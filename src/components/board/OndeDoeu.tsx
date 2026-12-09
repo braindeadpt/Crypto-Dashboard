@@ -234,21 +234,22 @@ export function OndeDoeu({
 
       <div className={cn(
         "flex flex-wrap gap-x-6 gap-y-1 font-mono tabular-nums",
-        compact ? "text-[0.62rem]" : "mt-3 text-[0.7rem]",
+        compact ? "text-[0.6875rem]" : "mt-3 text-[0.75rem]",
       )}>
+        {/* sem liquidações ainda: "—", nunca um 0 $ inventado (Regra nº1) */}
         <span className="text-down">
-          {t("longs")} {usd(data.longNotional)}
+          {t("longs")} {total === 0 ? "—" : usd(data.longNotional)}
         </span>
         <span className="text-up">
-          {t("shorts")} {usd(data.shortNotional)}
+          {t("shorts")} {total === 0 ? "—" : usd(data.shortNotional)}
         </span>
         <span className="text-faint">
-          {t("total")} {usd(total)}
+          {t("total")} {total === 0 ? "—" : usd(total)}
         </span>
       </div>
 
       {total === 0 ? (
-        <p className={cn("font-mono text-muted", compact ? "mt-1 text-[0.62rem]" : "mt-4 text-[0.7rem]")}>
+        <p className={cn("font-mono text-muted", compact ? "mt-1 text-[0.6875rem]" : "mt-4 text-[0.75rem]")}>
           {t("waiting")}
         </p>
       ) : (

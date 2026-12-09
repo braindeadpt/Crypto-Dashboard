@@ -56,6 +56,17 @@ export function FluxosDesk({
   fngPoints,
 }: Props) {
   const t = useTranslations("fluxos");
+  const tf = useTranslations("frente");
+  // a classificação chega em inglês da Alternative.me: traduzir (mesmas chaves da Warzone)
+  const fngLabel = (c: string | null | undefined) => {
+    const k = (c ?? "").toLowerCase().replace(/\s+/g, "");
+    if (k === "extremefear") return tf("fngExtremeFear");
+    if (k === "fear") return tf("fngFear");
+    if (k === "neutral") return tf("fngNeutral");
+    if (k === "greed") return tf("fngGreed");
+    if (k === "extremegreed") return tf("fngExtremeGreed");
+    return c ?? "—";
+  };
   const locale = useLocale();
   const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const liq = useForceLiquidations();
@@ -143,7 +154,7 @@ export function FluxosDesk({
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div className="obs-shell pb-16">
+      <div className="obs-shell section-pad pb-16 pt-5">
         {/* Herói — o caudal é a sala */}
         <Instrumento
           id="caudal"
@@ -200,7 +211,7 @@ export function FluxosDesk({
                 <p className="font-mono text-[2.5rem] leading-none tabular-nums text-ink">
                   {formatNumber(fng.value, fl, { decimals: 0 })}
                 </p>
-                <p className="mt-1 text-meta text-muted">{fng.classification}</p>
+                <p className="mt-1 text-meta text-muted">{fngLabel(fng.classification)}</p>
                 <div className="mt-3">
                   {fngPoints.length >= 7 ? (
                     <Sparkline
