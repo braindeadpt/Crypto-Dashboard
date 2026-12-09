@@ -49,7 +49,7 @@ export const PORTUGAL_CONTENT = {
   reviewedAt: "2026-09-11",
   /** The five things a newcomer needs first — rendered as the "60 seconds" card. */
   sixtySecondsPt: [
-    "MiCA já regula as plataformas de cripto na UE (CASPs autorizados) desde dezembro de 2024; em Portugal a Lei n.º 69/2025 executa o regime.",
+    "MiCA já regula as plataformas de cripto na UE (CASPs autorizados) desde Dezembro de 2024; em Portugal a Lei n.º 69/2025 executa o regime.",
     "Para IRS: comprar e guardar não tributa. Alienar — vender por euros, bens ou serviços — pode tributar.",
     "Cripto detido ≥365 dias: o regime prevê exclusão de tributação das mais-valias, com condições e excepções.",
     "Trocas cripto↔cripto não são, por si, a operação tributável — o custo de aquisição transporta-se (folheto AT).",
@@ -101,7 +101,7 @@ export const PORTUGAL_CONTENT = {
       titleEn: "MiCA in the European Union",
       asOf: "2026-07-25",
       bodyPt:
-        "O Regulamento (UE) 2023/1114 (MiCA) harmoniza regras para emissores de criptoactivos e prestadores de serviços (CASPs) na UE: whitepapers, reservas (incluindo stablecoins), governação e protecção do consumidor. Entrada em vigor: 29 de junho de 2023 (JO L 150). O título relativo aos CASPs aplica-se a partir de 30 de dezembro de 2024. Em Portugal, a Lei n.º 69/2025 (22 de dezembro) assegura a execução nacional do MiCA — confirma o texto vigente no Diário da República. MiCA ≠ IRS: regulação de mercado não é fiscalidade.",
+        "O Regulamento (UE) 2023/1114 (MiCA) harmoniza regras para emissores de criptoactivos e prestadores de serviços (CASPs) na UE: whitepapers, reservas (incluindo stablecoins), governação e protecção do consumidor. Entrada em vigor: 29 de Junho de 2023 (JO L 150). O título relativo aos CASPs aplica-se a partir de 30 de Dezembro de 2024. Em Portugal, a Lei n.º 69/2025 (22 de Dezembro) assegura a execução nacional do MiCA — confirma o texto vigente no Diário da República. MiCA ≠ IRS: regulação de mercado não é fiscalidade.",
       bodyEn:
         "Regulation (EU) 2023/1114 (MiCA) harmonises rules for crypto-asset issuers and service providers (CASPs) in the EU: white papers, reserves (including stablecoins), governance and consumer protection. Entry into force: 29 June 2023 (OJ L 150). The CASP title applies from 30 December 2024. In Portugal, Law no. 69/2025 (22 December) provides national MiCA execution — confirm the in-force text in the Diário da República. MiCA ≠ tax: market regulation is not taxation.",
       howToPt: [
@@ -235,7 +235,7 @@ export const PORTUGAL_CONTENT = {
       titleEn: "Taxation (orientation, not advice)",
       asOf: "2026-07-25",
       bodyPt:
-        "Segundo o folheto informativo da Autoridade Tributária (AT) sobre criptoactivos, o Orçamento do Estado para 2023 (Lei n.º 24-D/2022, de 30 de dezembro) introduziu o regime de tributação em IRS. Esta faixa resume orientação de alto nível a partir desse folheto — não substitui TOC, AT nem legislação posterior. Guarda histórico (datas, quantidades, contraprestação).",
+        "Segundo o folheto informativo da Autoridade Tributária (AT) sobre criptoactivos, o Orçamento do Estado para 2023 (Lei n.º 24-D/2022, de 30 de Dezembro) introduziu o regime de tributação em IRS. Esta faixa resume orientação de alto nível a partir desse folheto — não substitui TOC, AT nem legislação posterior. Guarda histórico (datas, quantidades, contraprestação).",
       bodyEn:
         "According to the Portuguese Tax Authority (AT) leaflet on crypto-assets, the 2023 State Budget (Law no. 24-D/2022 of 30 December) introduced the IRS taxation regime. This lane summarises high-level orientation from that leaflet — it does not replace an accountant, the AT, or later law. Keep history (dates, quantities, consideration).",
       howToPt: [
@@ -424,12 +424,12 @@ export const PORTUGAL_CONTENT = {
       titleEn: "How to file (step by step)",
       asOf: "2026-09-11",
       bodyPt:
-        "A declaração de IRS entrega-se anualmente no Portal das Finanças, em regra entre abril e junho, relativa ao ano civil anterior. Para cripto, o essencial é chegar com o histórico organizado: cada alienação com data de aquisição, data de alienação e valores em euros. Sem histórico não há declaração fiável — e o histórico constrói-se durante o ano, não em março.",
+        "A declaração de IRS entrega-se anualmente no Portal das Finanças, em regra entre Abril e Junho, relativa ao ano civil anterior. Para cripto, o essencial é chegar com o histórico organizado: cada alienação com data de aquisição, data de alienação e valores em euros. Sem histórico não há declaração fiável — e o histórico constrói-se durante o ano, não em Março.",
       bodyEn:
         "The IRS return is filed annually on Portal das Finanças, generally between April and June, covering the previous calendar year. For crypto, the essential is arriving with organised history: each disposal with acquisition date, disposal date and values in euros. Without history there is no reliable return — and history is built during the year, not in March.",
       howToPt: [
         "Durante o ano: exporta CSV de cada exchange/wallet a cada trimestre; na Carteira do CLAREZA exportas actividade on-chain.",
-        "Em março: consolida por activo e por data; separa alienações, permutas e rendimentos.",
+        "Em Março: consolida por activo e por data; separa alienações, permutas e rendimentos.",
         "Na declaração: segue o mapa do folheto AT para anexos/quadros do ano; quando o valor for material, um TOC revê antes de submeter.",
         "Guarda o arquivo com a declaração — a AT pode pedir comprovativos anos depois.",
       ],
@@ -444,7 +444,7 @@ export const PORTUGAL_CONTENT = {
           titlePt: "Exemplo — a pasta do ano",
           titleEn: "Example — the year's folder",
           bodyPt:
-            "Uma pasta por ano civil: extratos de exchanges (CSV), CSV on-chain da Carteira, notas de permutas, e um ficheiro consolidado por operação. Quando chega abril, declarar é transcrever — não reconstruir o ano de memória.",
+            "Uma pasta por ano civil: extratos de exchanges (CSV), CSV on-chain da Carteira, notas de permutas, e um ficheiro consolidado por operação. Quando chega Abril, declarar é transcrever — não reconstruir o ano de memória.",
           bodyEn:
             "One folder per calendar year: exchange statements (CSV), on-chain CSV from the Wallet, swap notes, and a consolidated file per operation. When April arrives, filing is transcribing — not rebuilding the year from memory.",
         },

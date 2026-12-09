@@ -136,4 +136,22 @@ test.describe("Carteira · relatório on-chain", () => {
     await page.getByRole("button", { name: /^Ver$/ }).click();
     await expect(page.locator("p[role=alert]")).toContainText("A Base não está incluída na chave gratuita da Etherscan");
   });
+  test("limite da chave partilhada: sugere a chave própria, com os passos e o botão de guardar", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route("**/api/wallet?**", (route) =>
+      route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "rate" }) }),
+    );
+    await page.addInitScript(() => localStorage.clear());
+    await page.goto("/pt/ferramentas", { waitUntil: "domcontentloaded" });
+    await page.waitForLoadState("load");
+    await page.getByRole("button", { name: "Vitalik (ETH)" }).click();
+    const suggest = page.getByTestId("byok-suggest");
+    await expect(suggest).toContainText("Usa a tua própria chave");
+    await suggest.getByRole("button", { name: "Usar a minha chave" }).click();
+    const panel = page.getByTestId("carteira-key");
+    await expect(panel).toBeVisible();
+    await expect(panel.locator("ol li")).toHaveCount(3);
+    await expect(panel.getByRole("link", { name: /etherscan.io\/myapikey/ })).toHaveAttribute("href", "https://etherscan.io/myapikey");
+    await expect(panel.getByRole("button", { name: "Guardar e consultar de novo" })).toBeDisabled();
+  });
 });

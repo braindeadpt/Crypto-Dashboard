@@ -34,7 +34,8 @@ const LEGACY_REDIRECTS = [
   { from: "/pt/lab", to: /\/pt\/aprender/ },
   { from: "/pt/atlas", to: /\/pt\/aprender/ },
   { from: "/pt/ciclo", to: /\/pt\/aprender/ },
-  { from: "/pt/portugal", to: /\/pt\/aprender/ },
+  { from: "/pt/portugal", to: /\/pt\/ferramentas/ },
+  { from: "/pt/seguranca", to: /\/pt\/aprender/ },
   { from: "/pt/graficos", to: /\/pt\/mesa/ },
 ] as const;
 

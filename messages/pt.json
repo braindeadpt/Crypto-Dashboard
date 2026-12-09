@@ -874,11 +874,22 @@
   "contexto": {
     "eyebrow": "Mapa, não GPS",
     "title": "Aprender",
-    "subtitle": "Ciclo, aprendizagem e enquadramento em Portugal — para ler o mercado com memória.",
+    "subtitle": "Autocustódia, tecnologia e ciclo — para guardares o que é teu e perceberes o que estás a usar.",
     "walletBridge": "Carteira está live: cola um endereço público e vê saldos e actividade — read-only, nada guardado no servidor. Ver VISION para o módulo fiscal.",
     "noCycle": "Ciclo indisponível neste momento.",
     "atlasTitle": "Atlas",
-    "atlasHint": "Conceitos essenciais — Essencial mostra o essencial; Operador/Analista abrem o índice completo."
+    "atlasHint": "Conceitos essenciais — Essencial mostra o essencial; Operador/Analista abrem o índice completo.",
+    "tabCustody": "Autocustódia",
+    "tabTech": "Tecnologias",
+    "tabCycle": "Ciclo BTC",
+    "custodyTitle": "Autocustódia, passo a passo",
+    "custodySubtitle": "Sete passos pela ordem em que se aprendem de facto: perceber o que é teu, criar a seed, escolher onde vivem as chaves, guardar, partilhar o controlo, usar sem cair em armadilhas e preparar a herança.",
+    "techTitle": "Como funcionam as blockchains",
+    "techSubtitle": "Os mecanismos por baixo do que usas — moedas e contas, consenso, segundas camadas, pontes e tipos de token — e o risco que cada um traz.",
+    "pathNav": "O percurso",
+    "pathMore": "Exemplos, incerteza e fontes",
+    "bridgeApprovals": "Pratica já: vê as autorizações de gasto de um endereço na Carteira →",
+    "bridgeUtxo": "Vê as moedas (UTXO) de um endereço Bitcoin, por idade, na Carteira →"
   },
   "carteira": {
     "eyebrow": "Read-only · sem custódia",
@@ -1109,7 +1120,21 @@
       "monthsPartial": "Meses esbatidos: a amostra só os cobre em parte.",
       "sinceSampleSub": "a amostra só chega a {date}",
       "upstream": "A fonte ({source}) não respondeu agora. Nada foi inventado: tenta outra vez daqui a uns segundos."
-    }
+    },
+    "byokActive": "✓ A usar a tua chave Etherscan",
+    "byokTitle": "Usa a tua própria chave (grátis) e deixa de esperar",
+    "byokWhy": "A chave partilhada do CLAREZA serve toda a gente e só aguenta cerca de 3 pedidos por segundo. Com a tua, a análise passa a ser só tua. A chave fica neste navegador e nunca é guardada no servidor.",
+    "byokCta": "Usar a minha chave",
+    "byokSteps": "Cria uma conta gratuita em etherscan.io|Abre «API Keys» e carrega em «Add»|Copia a chave e cola-a aqui em baixo",
+    "byokGet": "Abrir etherscan.io/myapikey ↗",
+    "byokSave": "Guardar e consultar de novo",
+    "byokSaveOnly": "Guardar neste navegador",
+    "byokRemove": "Remover a minha chave",
+    "tabAnalyse": "Analisar endereço",
+    "tabTax": "Impostos e lei em Portugal",
+    "taxBridgeTitle": "E isto paga imposto?",
+    "taxBridgeBody": "Em Portugal, comprar e guardar cripto não paga IRS; vender por euros, bens ou serviços pode pagar. O CSV desta página é a matéria-prima para o teu contabilista certificado (TOC).",
+    "taxBridgeCta": "Ver impostos e lei →"
   },
   "journal": {
     "title": "Diário de decisão",

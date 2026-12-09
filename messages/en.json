@@ -874,11 +874,22 @@
   "contexto": {
     "eyebrow": "A map, not a GPS",
     "title": "Learn",
-    "subtitle": "Cycle, learning and Portugal framing — read the market with memory.",
+    "subtitle": "Self-custody, technology and the cycle — to keep what's yours and understand what you use.",
     "walletBridge": "Wallet is live: paste a public address to see balances and activity — read-only, nothing stored server-side. See VISION for the tax module.",
     "noCycle": "Cycle unavailable right now.",
     "atlasTitle": "Atlas",
-    "atlasHint": "Essential concepts — Essential shows the basics; Operator/Analyst open the full index."
+    "atlasHint": "Essential concepts — Essential shows the basics; Operator/Analyst open the full index.",
+    "tabCustody": "Self-custody",
+    "tabTech": "Technologies",
+    "tabCycle": "BTC cycle",
+    "custodyTitle": "Self-custody, step by step",
+    "custodySubtitle": "Seven steps in the order people actually learn them: understand what's yours, create the seed, choose where the keys live, store it, share control, use it without falling into traps, and plan inheritance.",
+    "techTitle": "How blockchains work",
+    "techSubtitle": "The mechanisms underneath what you use — coins and accounts, consensus, second layers, bridges and token types — and the risk each one brings.",
+    "pathNav": "The path",
+    "pathMore": "Examples, uncertainty and sources",
+    "bridgeApprovals": "Practise now: see an address's spending approvals in the Carteira →",
+    "bridgeUtxo": "See a Bitcoin address's coins (UTXO) by age in the Carteira →"
   },
   "carteira": {
     "eyebrow": "Read-only · no custody",
@@ -1109,7 +1120,21 @@
       "monthsPartial": "Faded months: the sample only partly covers them.",
       "sinceSampleSub": "the sample only reaches {date}",
       "upstream": "The source ({source}) didn't respond just now. Nothing was made up: try again in a few seconds."
-    }
+    },
+    "byokActive": "✓ Using your Etherscan key",
+    "byokTitle": "Use your own key (free) and stop waiting",
+    "byokWhy": "CLAREZA's shared key serves everyone and only handles about 3 requests per second. With yours, the analysis is yours alone. The key stays in this browser and is never stored on the server.",
+    "byokCta": "Use my key",
+    "byokSteps": "Create a free account at etherscan.io|Open “API Keys” and click “Add”|Copy the key and paste it below",
+    "byokGet": "Open etherscan.io/myapikey ↗",
+    "byokSave": "Save and look up again",
+    "byokSaveOnly": "Save in this browser",
+    "byokRemove": "Remove my key",
+    "tabAnalyse": "Analyse address",
+    "tabTax": "Tax and law in Portugal",
+    "taxBridgeTitle": "Does this owe tax?",
+    "taxBridgeBody": "In Portugal, buying and holding crypto isn't taxed under IRS; selling for euros, goods or services may be. This page's CSV is the raw material for your certified accountant (TOC).",
+    "taxBridgeCta": "See tax and law →"
   },
   "journal": {
     "title": "Decision journal",

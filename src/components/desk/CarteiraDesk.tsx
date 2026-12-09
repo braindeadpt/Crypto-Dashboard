@@ -15,6 +15,8 @@ import {
 } from "@/lib/local/addresses";
 import { TxTimeline } from "@/components/carteira/WalletViz";
 import { WalletReport, type DeepState } from "@/components/carteira/WalletReport";
+import { PortugalDesk } from "@/components/desk/PortugalDesk";
+import { useHashTab } from "@/lib/hooks/useHashTab";
 import { downloadBlob } from "@/lib/local/store";
 import { cn, formatNumber } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
@@ -27,6 +29,9 @@ const NETWORKS: { chainId: WalletChainId; name: string }[] = [
   ...WALLET_CHAINS,
   { chainId: "btc", name: "Bitcoin" },
 ];
+const CARTEIRA_TABS = ["analisar", "impostos"] as const;
+// a antiga página /portugal (e #portugal) cai em «Impostos e lei»
+const CARTEIRA_ALIASES = { portugal: "impostos" } as const;
 const EXPLORER_BY_CHAIN: Record<WalletChainId, string> = {
   1: "https://etherscan.io",
   8453: "https://basescan.org",
@@ -42,6 +47,7 @@ const EXPLORER_BY_CHAIN: Record<WalletChainId, string> = {
 export function CarteiraDesk() {
   const t = useTranslations("carteira");
   const locale = useLocale();
+  const [tab, setTab] = useHashTab(CARTEIRA_TABS, "analisar", CARTEIRA_ALIASES);
   const numLocale = locale === "pt" ? ("pt" as const) : ("en" as const);
   const [input, setInput] = useState("");
   const [chain, setChain] = useState<WalletChainId>(1);
@@ -60,6 +66,10 @@ export function CarteiraDesk() {
   const [deep, setDeep] = useState<DeepState>("idle");
   const [deepError, setDeepError] = useState("");
   const [showKey, setShowKey] = useState(false);
+  // a chave partilhada esgotou: sugerir a chave própria (grátis) em vez de só pedir paciência
+  const [rateHit, setRateHit] = useState(false);
+  const [keyDraft, setKeyDraft] = useState<string | null>(null);
+  const [lastQuery, setLastQuery] = useState<{ address: string; chainId: WalletChainId } | null>(null);
   const env = useSyncExternalStore(
     addressesStore.subscribe,
     addressesStore.get,
@@ -78,8 +88,9 @@ export function CarteiraDesk() {
     formatNumber(v, numLocale, { currency: "USD", decimals: v >= 1000 ? 0 : 2 });
   const chainName = (id: WalletChainId) => NETWORKS.find((n) => n.chainId === id)?.name ?? String(id);
   /** Erros com código estável → frase em português; o resto passa como veio. */
-  const explain = (code: string, chainId: WalletChainId) =>
-    code === "no api key"
+  const explain = (code: string, chainId: WalletChainId) => {
+    if (code === "rate") setRateHit(true);
+    return code === "no api key"
       ? t("noKey")
       : code === "chain-paid"
         ? t("an.chainPaid", { chain: chainName(chainId) })
@@ -88,6 +99,21 @@ export function CarteiraDesk() {
           : code === "upstream"
             ? t("an.upstream", { source: chainId === "btc" ? "mempool.space" : "Etherscan" })
             : code;
+  };
+  function openKeyPanel() {
+    setShowKey(true);
+    requestAnimationFrame(() =>
+      document.getElementById("carteira-key")?.scrollIntoView({ behavior: "smooth", block: "center" }),
+    );
+  }
+  function saveKeyAndRetry() {
+    const k = (keyDraft ?? byok).trim();
+    setEtherscanKey(k);
+    setKeyDraft(null);
+    setRateHit(false);
+    // a nova chave só entra nos pedidos depois do re-render; o fetch lê-a do armazenamento
+    if (lastQuery && lastQuery.chainId !== "btc") setTimeout(() => void lookup(lastQuery.address, lastQuery.chainId), 0);
+  }
 
   async function fetchOne(
     address: string,
@@ -97,7 +123,11 @@ export function CarteiraDesk() {
     const res = await fetch(
       `/api/wallet?address=${encodeURIComponent(address)}&chain=${chainId}${depth === "full" ? "&depth=full" : ""}`,
       {
-        headers: byok ? { "x-etherscan-key": byok } : undefined,
+        // lida no momento do pedido: uma chave acabada de guardar já vale
+        headers: (() => {
+          const k = getEtherscanKey(addressesStore.get());
+          return k ? { "x-etherscan-key": k } : undefined;
+        })(),
         cache: "no-store",
       },
     );
@@ -124,6 +154,8 @@ export function CarteiraDesk() {
   }
 
   async function lookup(address: string, chainId: WalletChainId) {
+    setLastQuery({ address, chainId });
+    setRateHit(false);
     setStatus("loading");
     setErrorMsg("");
     setView(null);
@@ -254,6 +286,31 @@ export function CarteiraDesk() {
         <h1 className="font-display text-display text-ink">{t("title")}</h1>
         <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
       </header>
+
+      <div className="mt-5 inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1" role="tablist" aria-label={t("title")}>
+        {CARTEIRA_TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-[0.875rem] font-medium transition",
+              tab === id ? "bg-ink text-bg" : "text-muted hover:text-ink",
+            )}
+          >
+            {id === "analisar" ? t("tabAnalyse") : t("tabTax")}
+          </button>
+        ))}
+      </div>
+
+      {tab === "impostos" ? (
+        <div className="-mx-4 md:-mx-6" data-testid="carteira-impostos">
+          <PortugalDesk />
+        </div>
+      ) : (
+      <>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="rounded-xl border border-line bg-surface p-5">
@@ -418,21 +475,62 @@ export function CarteiraDesk() {
         <button
           type="button"
           onClick={() => setShowKey((s) => !s)}
-          className="mt-4 text-xs text-faint underline-offset-2 hover:text-muted hover:underline"
+          aria-expanded={showKey}
+          className={cn(
+            "mt-4 text-xs underline-offset-2 hover:underline",
+            byok ? "font-medium text-up" : "text-faint hover:text-muted",
+          )}
         >
-          {t("yourKey")}
+          {byok ? t("byokActive") : t("yourKey")}
         </button>
         {showKey && (
-          <div className="mt-2 rounded-lg border border-line bg-bg p-3">
+          <div id="carteira-key" className="mt-2 rounded-lg border border-line bg-bg p-3" data-testid="carteira-key">
             <p className="text-xs text-muted">{t("keyHint")}</p>
+            <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs text-ink">
+              {t("byokSteps").split("|").map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <a
+              href="https://etherscan.io/myapikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block text-xs font-medium text-accent hover:underline"
+            >
+              {t("byokGet")}
+            </a>
             <input
-              defaultValue={byok}
+              value={keyDraft ?? byok}
+              onChange={(e) => setKeyDraft(e.target.value)}
               onBlur={(e) => setEtherscanKey(e.target.value.trim())}
               placeholder={t("keyPlaceholder")}
               spellCheck={false}
               autoComplete="off"
+              aria-label={t("keyPlaceholder")}
               className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-xs text-ink placeholder:text-faint"
             />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={saveKeyAndRetry}
+                disabled={!(keyDraft ?? byok).trim()}
+                className="rounded-md bg-ink px-3 py-1.5 text-xs font-semibold text-bg disabled:opacity-40"
+              >
+                {lastQuery && lastQuery.chainId !== "btc" ? t("byokSave") : t("byokSaveOnly")}
+              </button>
+              {byok && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEtherscanKey("");
+                    setKeyDraft(null);
+                  }}
+                  className="rounded-md border border-line px-3 py-1.5 text-xs text-muted hover:text-down"
+                >
+                  {t("byokRemove")}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -484,6 +582,25 @@ export function CarteiraDesk() {
         <p className="mt-4 max-w-3xl rounded-xl border border-line bg-surface p-4 text-sm text-down" role="alert">
           {errorMsg}
         </p>
+      )}
+
+      {rateHit && !byok && (
+        <section
+          className="mt-4 flex max-w-3xl flex-wrap items-center justify-between gap-3 border-l-4 border-[var(--accent)] bg-[var(--accent-dim)] px-4 py-3"
+          data-testid="byok-suggest"
+        >
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-[1rem] font-semibold text-ink">{t("byokTitle")}</h2>
+            <p className="mt-1 text-[0.875rem] leading-relaxed text-ink">{t("byokWhy")}</p>
+          </div>
+          <button
+            type="button"
+            onClick={openKeyPanel}
+            className="shrink-0 rounded-md bg-[var(--accent)] px-3.5 py-2 text-[0.875rem] font-semibold text-[var(--bg)]"
+          >
+            {t("byokCta")}
+          </button>
+        </section>
       )}
 
       {/* Estado inicial rico: explica exactamente o que o utilizador vai obter (sem vazio preto) */}
@@ -566,6 +683,24 @@ export function CarteiraDesk() {
             deepError={deepError}
             explorer={EXPLORER_BY_CHAIN[view.chainId]}
           />
+
+          {/* ponte para a parte fiscal: a pergunta que surge depois de ver o que se tem */}
+          <section className="mt-10 grid gap-4 bg-ink px-5 py-5 text-bg sm:grid-cols-[1fr_auto] sm:items-center sm:px-6" data-testid="tax-bridge">
+            <div>
+              <h2 className="font-display text-title">{t("taxBridgeTitle")}</h2>
+              <p className="mt-1 max-w-2xl text-[0.9375rem] leading-relaxed opacity-90">{t("taxBridgeBody")}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTab("impostos");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="justify-self-start rounded-md bg-bg px-4 py-2.5 text-[0.9375rem] font-semibold text-ink sm:justify-self-end"
+            >
+              {t("taxBridgeCta")}
+            </button>
+          </section>
 
           <section className="mt-10 border-t-2 border-ink pt-3" data-testid="wallet-activity">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
@@ -674,6 +809,8 @@ export function CarteiraDesk() {
             {t("disclaimer")}
           </p>
         </>
+      )}
+      </>
       )}
     </div>
   );

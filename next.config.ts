@@ -27,11 +27,13 @@ const LEGACY_ALIASES: ReadonlyArray<{ from: string; to: string }> = [
   { from: "sentimento", to: "fluxos" },
   { from: "yields", to: "fluxos" },
   { from: "etf", to: "fluxos" },
-  // Aliases históricos → /aprender
+  // Aliases históricos → /aprender (directos ao separador certo)
   { from: "lab", to: "aprender" },
-  { from: "atlas", to: "aprender" },
-  { from: "ciclo", to: "aprender" },
-  { from: "portugal", to: "aprender" },
+  { from: "atlas", to: "aprender#atlas" },
+  { from: "ciclo", to: "aprender#ciclo" },
+  { from: "seguranca", to: "aprender" },
+  // Impostos e lei em Portugal vivem na Carteira, ao lado do que a pessoa tem
+  { from: "portugal", to: "ferramentas#impostos" },
   // Aliases históricos → /mesa
   { from: "graficos", to: "mesa" },
 ];

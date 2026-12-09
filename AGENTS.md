@@ -54,8 +54,14 @@ historical aliases.
 - `/defi` — global TVL, top protocols, stablecoins/peg watch, top yields.
 - `/cadeias` — blockchains ranked by TVL with share bars + weighted Δ1d.
 - `/casos` — Caso & Efeito case files + sector rotation.
-- `/aprender` — education ground: cycle, Atlas, Segurança, Portugal.
-- `/ferramentas` — read-only wallet lookup (EVM + BTC). Never asks for keys.
+- `/aprender` — literacy, not law: Autocustódia (7-step path: seed →
+  entropy → wallet types/market → storage → multisig → everyday traps →
+  inheritance), Tecnologias (UTXO vs accounts, PoW/PoS, L2s, bridges,
+  token types), Ciclo BTC, Atlas. Tab lives in the hash (`#tecnologias`).
+- `/ferramentas` — Carteira: read-only on-chain report (EVM + BTC) and the
+  `#impostos` tab (Portuguese tax & law, TOC pointer). Never asks for
+  private keys; the optional Etherscan key (BYOK) stays in the browser.
+  Contract labels are verified on Etherscan, never written from memory.
 - `/mesa` — the analyst's full board (dense by design).
 - `/atlas/[slug]`, `/caso/[id]`, `/brief`, `/estilo` — article, case detail,
   ritual bookmark, living design reference.

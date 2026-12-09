@@ -15,6 +15,7 @@
  *   (lidas no contrato, não adivinhadas).
  */
 
+import { createHash } from "node:crypto";
 import {
   fetchTokenPricesUsd,
   fetchUsdPrices,
@@ -68,11 +69,24 @@ interface EtherscanResponse {
 /* ------------------------------------------------------------------ */
 
 const GAP_MS = 360;
-let nextSlot = 0;
-async function slot(): Promise<void> {
+/**
+ * Uma fila por chave: o limite é da chave, não do servidor. Quem traz a sua
+ * própria chave (BYOK) não espera atrás dos pedidos feitos com a chave
+ * partilhada. A chave nunca fica guardada: a fila usa só um resumo SHA-256.
+ */
+const nextSlot = new Map<string, number>();
+function laneOf(apiKey: string): string {
+  return createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
+}
+async function slot(apiKey: string): Promise<void> {
+  const lane = laneOf(apiKey);
   const now = Date.now();
-  const at = Math.max(now, nextSlot);
-  nextSlot = at + GAP_MS;
+  const at = Math.max(now, nextSlot.get(lane) ?? 0);
+  nextSlot.set(lane, at + GAP_MS);
+  // limpeza: filas paradas há mais de um minuto saem do mapa
+  if (nextSlot.size > 200) {
+    for (const [k, v] of nextSlot) if (v < now - 60_000) nextSlot.delete(k);
+  }
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
@@ -89,7 +103,7 @@ export class WalletSourceError extends Error {
 async function raw(chainId: number, params: Record<string, string>, apiKey: string): Promise<EtherscanResponse> {
   const qs = new URLSearchParams({ chainid: String(chainId), apikey: apiKey, ...params });
   for (let attempt = 0; attempt < 3; attempt++) {
-    await slot();
+    await slot(apiKey);
     const res = await fetch(`${API}?${qs}`, { cache: "no-store" });
     if (!res.ok) throw new WalletSourceError("upstream", `Etherscan HTTP ${res.status}`);
     const json = (await res.json()) as EtherscanResponse;
