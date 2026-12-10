@@ -19,11 +19,11 @@ const COINS = new Set(["BTC", "ETH", "HYPE", "SOL", "XMR"]);
 /**
  * "Últimas 12 h" de uma moeda: 4 ferramentas da API paga numa só resposta.
  *
- * Orçamento (plano de 30 dias, 2000/dia): cada ferramenta é pedida no máximo
- * uma vez a cada 30 min por moeda → 4 × 5 × 48 = 960/dia no pior caso (as 5
- * moedas vistas o dia inteiro). Só se pede quando alguém abre o separador.
+ * Orçamento: a chave divide 1000/1000 com o bot. Cada ferramenta é pedida no
+ * máximo uma vez por hora por moeda → 4 × 5 × 24 = 480/dia no pior caso (as 5
+ * moedas vistas o dia inteiro). A hora dos dados está sempre visível.
  */
-const TTL = 1800;
+const TTL = 3600;
 
 export async function GET(req: NextRequest) {
   const coin = (req.nextUrl.searchParams.get("coin") ?? "").toUpperCase();

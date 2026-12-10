@@ -22,10 +22,13 @@ import { cachedFetch } from "@/lib/cache";
 const BASE = "https://mcp.liquidate.fun/v1";
 
 /**
- * A chave é partilhada com o bot de Hyperliquid do dono: os 2000/dia e os
- * 120/min são da chave, não do site. Duas travas, ambas configuráveis:
- * - LQAPI_RESERVE: pedidos do dia que o site nunca gasta (ficam para o bot e
- *   para testes à mão). Medido no cabeçalho da fonte, que conta os dois.
+ * A chave é partilhada com o bot de Hyperliquid do dono, 1000/1000 (os
+ * 2000/dia e os 120/min são da chave). Cada lado conta os seus; o desenho do
+ * site (intervalos de cada rota) fica em ≤ 792/dia no pior caso, com ~200 de
+ * folga para testes à mão, por isso o tecto é só uma rede de segurança.
+ * Duas travas, ambas configuráveis:
+ * - LQAPI_RESERVE: piso de segurança da chave (site + bot). Fica baixo de
+ *   propósito: se o bot gastar a metade dele cedo, o site não deve parar.
  * - LQAPI_SITE_DAILY_CAP: tecto de pedidos do próprio site por dia UTC
  *   (por instância do servidor), para o site nunca levar a fatia do bot.
  */
@@ -33,7 +36,7 @@ const envInt = (name: string, fallback: number) => {
   const v = Number(process.env[name]);
   return Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
 };
-const RESERVE = () => envInt("LQAPI_RESERVE", 150);
+const RESERVE = () => envInt("LQAPI_RESERVE", 50);
 const SITE_CAP = () => envInt("LQAPI_SITE_DAILY_CAP", 1000);
 /** Bloqueados na reserva, voltamos a espreitar ao fim deste tempo (o dia da fonte pode ter virado). */
 const RECHECK_MS = 60 * 60_000;

@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
  * Fluxos: reservas de BTC e ETH nas corretoras + transferências on-chain de
  * 10 M$ ou mais nas últimas 24 h (API paga da liquidate.fun).
  *
- * Orçamento: as reservas são lidas de hora a hora pela fonte → 1 pedido/h por
- * moeda (48/dia); as transferências chegam de 5 em 5 min → 1 pedido/15 min
- * (96/dia). Total ≤ 144/dia, partilhado por todos os visitantes.
+ * Orçamento (o site fica com 1000/dia): reservas 1 pedido / 2 h por moeda
+ * (24/dia) e transferências 1 pedido / 30 min (48/dia). Total ≤ 72/dia,
+ * partilhado por todos os visitantes.
  */
 export async function GET() {
   const errors: LqFlowsView["errors"] = {};
@@ -30,9 +30,9 @@ export async function GET() {
     }
   };
   const [btc, eth, transfers] = await Promise.all([
-    take("reservesBTC", lqApi<RawReserves>("reserves", { coin: "btc", days: 90 }, 3600)),
-    take("reservesETH", lqApi<RawReserves>("reserves", { coin: "eth", days: 90 }, 3600)),
-    take("transfers", lqApi<RawTransfers>("transfers", { hours: 24, sort: "size", limit: 100 }, 900)),
+    take("reservesBTC", lqApi<RawReserves>("reserves", { coin: "btc", days: 90 }, 7200)),
+    take("reservesETH", lqApi<RawReserves>("reserves", { coin: "eth", days: 90 }, 7200)),
+    take("transfers", lqApi<RawTransfers>("transfers", { hours: 24, sort: "size", limit: 100 }, 1800)),
   ]);
   const metas = [btc?.meta, eth?.meta, transfers?.meta].filter(Boolean);
   const asOf = metas.map((m) => m?.as_of).filter((x): x is string => typeof x === "string").sort()[0] ?? null;
