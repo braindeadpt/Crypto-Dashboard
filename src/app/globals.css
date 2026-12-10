@@ -1936,9 +1936,12 @@ header.cl-site-header {
   overflow: hidden;
 }
 
-.cl-stage-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cl-stage-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .cl-mode-seg {
   display: inline-flex;
+  max-width: 100%;
+  overflow-x: auto; /* cinco vistas não cabem nos 375 px: a faixa desliza */
+  scrollbar-width: none;
   padding: 3px;
   border-radius: 9px;
   background: var(--wz-card);
@@ -1956,6 +1959,7 @@ header.cl-site-header {
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease;
 }
+.cl-mode-seg button { flex-shrink: 0; white-space: nowrap; }
 .cl-mode-seg button:hover { color: var(--wz-ink); }
 .cl-mode-seg button.is-active {
   background: var(--wz-ink);
@@ -2505,6 +2509,59 @@ header.cl-site-header {
 .vital-needle { transition: transform 650ms cubic-bezier(.22, 1, .36, 1); }
 
 /* ─── Modo 4: Radar de Baleias Hyperliquid + Opções Deribit & extras Intel ─── */
+/* ÚLTIMAS 12 H — API paga da liquidate.fun. Números grandes em cima, gráfico de 24 h, factos em baixo. */
+.cl-recap-stage { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.cl-recap-stage > * { flex-shrink: 0; } /* num contentor com scroll, nada encolhe até desaparecer */
+.cl-recap-empty { margin: auto; padding: 24px; font-family: var(--font-mono); font-size: 0.8125rem; color: var(--wz-muted); text-align: center; }
+.cl-recap-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 1px; background: var(--wz-border); border: 1px solid var(--wz-border); border-radius: 12px; overflow: hidden; }
+.cl-recap-fig { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; background: var(--wz-card); min-width: 0; }
+.cl-recap-k { font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wz-faint); }
+.cl-recap-big { font-family: var(--font-display); font-size: clamp(1.5rem, 2.4vw, 2.25rem); font-weight: 650; line-height: 1; letter-spacing: -0.03em; color: var(--wz-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cl-recap-big.is-up, .cl-recap-stage .is-up { color: var(--wz-up); }
+.cl-recap-big.is-down, .cl-recap-stage .is-down { color: var(--wz-down); }
+.cl-recap-duel { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.cl-recap-split { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--wz-border); }
+.cl-recap-split i { display: block; height: 100%; }
+.cl-recap-split i.is-down, .cl-recap-vbar i.is-down { background: var(--wz-down); }
+.cl-recap-split i.is-up, .cl-recap-vbar i.is-up { background: var(--wz-up); }
+.cl-recap-sub { font-family: var(--font-mono); font-size: 0.6875rem; line-height: 1.4; color: var(--wz-muted); }
+.cl-recap-sub em { font-style: normal; color: var(--wz-amber); }
+.cl-recap-mid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 10px; min-height: 260px; }
+.cl-recap-chart-card { display: flex; flex-direction: column; }
+.cl-recap-svg { display: block; width: 100%; flex: 1; min-height: 200px; }
+.cl-recap-side { display: flex; flex-direction: column; }
+.cl-recap-unusual { list-style: none; margin: 0; padding: 8px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cl-recap-unusual li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; font-size: 0.8125rem; color: var(--wz-ink); }
+.cl-recap-unusual li > .cl-recap-muted { grid-column: 1 / -1; }
+.cl-recap-num { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--wz-ink); font-variant-numeric: tabular-nums; text-align: right; }
+.cl-recap-muted { font-family: var(--font-mono); font-size: 0.6875rem; line-height: 1.45; color: var(--wz-muted); }
+.cl-recap-hl { border-top: 1px solid var(--wz-border); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; }
+.cl-recap-hl h4 { margin: 0; font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; color: var(--wz-ink); }
+.cl-recap-hl-row { display: flex; flex-direction: column; gap: 3px; }
+.cl-recap-hl-label { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; }
+.cl-recap-hl-bar { display: flex; height: 8px; border-radius: 3px; overflow: hidden; background: var(--wz-border); min-width: 8%; }
+.cl-recap-hl-bar i { display: block; height: 100%; }
+.cl-recap-hl-bar .seg-0 { background: var(--wz-muted); }
+.cl-recap-hl-bar .seg-1 { background: var(--wz-ink); }
+.cl-recap-hl-bar .seg-2 { background: var(--wz-amber); }
+.cl-recap-hl-bar .seg-3 { background: var(--wz-faint); }
+.cl-recap-hl-legend { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--wz-muted); }
+.cl-recap-bottom { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+.cl-recap-events { list-style: none; margin: 0; padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 0.8125rem; color: var(--wz-ink); }
+.cl-recap-events li { display: grid; grid-template-columns: 3.25rem 1fr; gap: 8px; line-height: 1.4; }
+.cl-recap-events time { font-family: var(--font-mono); font-size: 0.75rem; color: var(--wz-faint); }
+.cl-recap-venues { list-style: none; margin: 0; padding: 8px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.cl-recap-venues li { display: grid; grid-template-columns: 6.5rem 1fr auto; align-items: center; gap: 8px; }
+.cl-recap-venue { font-family: var(--font-mono); font-size: 0.75rem; color: var(--wz-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-recap-vbar { display: flex; height: 8px; border-radius: 3px; overflow: hidden; min-width: 4px; }
+.cl-recap-vbar i { display: block; height: 100%; }
+.cl-recap-source { margin: 0; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--wz-faint); }
+.cl-recap-source em { font-style: normal; color: var(--wz-amber); }
+@media (max-width: 1100px) {
+  .cl-recap-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cl-recap-mid, .cl-recap-bottom { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1179px) { .cl-recap-stage { overflow: visible; } }
 .cl-whales-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .cl-whales-top { flex: 1.25; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 10px; }
 @media (max-width: 900px) { .cl-whales-top { grid-template-columns: 1fr; } }

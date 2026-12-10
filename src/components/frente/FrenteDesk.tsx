@@ -27,9 +27,10 @@ import { LiquidationTape, type TapeEvent } from "./LiquidationTape";
 import { LiveWirePanel } from "./LiveWirePanel";
 import { OrderFlowStage } from "./OrderFlowStage";
 import { IntelStage } from "./IntelStage";
+import { RecapStage } from "@/components/frente/RecapStage";
 import { WhaleOptionsStage } from "./WhaleOptionsStage";
 
-type StageMode = "topology" | "flow" | "intel" | "whales";
+type StageMode = "topology" | "recap" | "flow" | "intel" | "whales";
 type RailMode = "split" | "wire" | "liqs";
 
 /**
@@ -497,6 +498,7 @@ export function FrenteDesk({
                 {(
                   [
                     ["topology", "Topologia"],
+                    ["recap", t("lq.tab")],
                     ["flow", "Fluxo & Pressão"],
                     ["intel", "Pulso Mercado"],
                     ["whales", "Baleias & Opções"],
@@ -599,6 +601,7 @@ export function FrenteDesk({
                 )}
               </div>
             )}
+            {stageMode === "recap" && <RecapStage coin={coin} />}
             {stageMode === "flow" && (
               <OrderFlowStage coin={coin} battle={battle} livePrice={livePrice} />
             )}

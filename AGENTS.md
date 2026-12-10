@@ -152,7 +152,9 @@ npm run snapshots:refresh   # heavy DefiLlama blobs → data/snapshots/
 
 Env (`.env.example`): `COINGECKO_DEMO_API_KEY`/`COINGECKO_API_KEY`,
 `ETHERSCAN_API_KEY` (carteira), `OPENAI_API_KEY` (optional LLM brief),
-`CRON_SECRET` (POST /api/cron/refresh-heavy), `NEXT_PUBLIC_SITE_URL`
+`CRON_SECRET` (POST /api/cron/refresh-heavy), `LIQUIDATE_FUN_API_KEY`
+(paid liquidate.fun API, server-only, budgeted in `src/lib/data/lqapi.ts`;
+operator OK as long as we don't resell a clone of their board), `NEXT_PUBLIC_SITE_URL`
 (sitemap/robots/feed).
 
 CI: `.github/workflows/ci.yml` — lint → typecheck → build → smoke E2E on
