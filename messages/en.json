@@ -789,7 +789,38 @@
     "dorTitle": "Where it hurt",
     "colDateLabel": "Date",
     "balInflow": "inflow",
-    "balOutflow": "outflow"
+    "balOutflow": "outflow",
+    "lq": {
+      "resTitle": "Exchange reserves",
+      "resHint": "Coins held in exchanges' known wallets, read hourly. Coins leaving are no longer immediately for sale; coins arriving can be sold.",
+      "trTitle": "Transfers of $10M or more, 24 h",
+      "trHint": "On-chain moves of ten million dollars or more (Ethereum, Bitcoin, Solana, Tron and others), with each side's name when the source knows it.",
+      "loading": "Loading…",
+      "unavailable": "Unavailable right now — nothing was made up. Try again shortly.",
+      "err": {
+        "no-key": "Unavailable: the liquidate.fun key isn't configured on this server.",
+        "budget": "Unavailable: today's liquidate.fun request budget hit its reserve.",
+        "rate": "liquidate.fun asked us to slow down. Try again in a minute.",
+        "upstream": "liquidate.fun didn't respond just now — nothing was made up."
+      },
+      "win": {
+        "1d": "1 day",
+        "7d": "7 days",
+        "30d": "30 days"
+      },
+      "dailyAria": "{coin} reserves on exchanges, one point per day",
+      "readingOut": "Over the last 7 days {qty} {coin} left the tracked exchanges — consistent with coins moving to self-custody, not proof of it.",
+      "readingIn": "Over the last 7 days {qty} {coin} arrived at the tracked exchanges — coins that become available to sell, which doesn't mean they'll be sold.",
+      "readingNone": "No 7-day change available.",
+      "resNote": "The current total sums the exchanges read hourly; the daily line includes a few more, so it can start higher. Source: liquidate.fun.",
+      "trCount": "{n, plural, one {{c} transfer} other {{c} transfers}} in the last {h} h",
+      "byAsset": "By asset",
+      "netTitle": "Who received and sent most (net)",
+      "netNote": "▲ received more than it sent · ▼ sent more than it received. Names assigned by the source.",
+      "largestTitle": "The largest with a known name",
+      "unknown": "unknown wallet",
+      "trNote": "Includes internal treasury and protocol moves (e.g. stablecoin issuance or conversion): large volume is not, by itself, buying or selling. Source: liquidate.fun."
+    }
   },
   "ondeDoeu": {
     "title": "Where it hurt",

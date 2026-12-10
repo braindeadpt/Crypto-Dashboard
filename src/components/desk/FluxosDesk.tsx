@@ -8,6 +8,7 @@ import { Multidao } from "@/components/desk/Multidao";
 import { OndeDoeu } from "@/components/board/OndeDoeu";
 import { FrenteTeaser } from "@/components/frente/FrenteTeaser";
 import { Sparkline } from "@/components/board/Sparkline";
+import { LqFlowsSection } from "@/components/fluxos/LqFlowsSection";
 import type { EtfSnapshot } from "@/lib/data/etf";
 import type { LiquiditySnapshot } from "@/lib/data/liquidity";
 import type { MultidaoData } from "@/lib/history/multidao";
@@ -249,6 +250,9 @@ export function FluxosDesk({
             <FrenteTeaser />
           </Instrumento>
         </div>
+
+        {/* Reservas nas corretoras e transferências grandes — API paga da liquidate.fun */}
+        <LqFlowsSection />
 
         {/* Tabela ETF — Operador+ */}
         <ExpertiseGate section="derivsTable">

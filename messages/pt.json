@@ -789,7 +789,38 @@
     "dorTitle": "Onde doeu",
     "colDateLabel": "Data",
     "balInflow": "entrada",
-    "balOutflow": "saída"
+    "balOutflow": "saída",
+    "lq": {
+      "resTitle": "Reservas nas corretoras",
+      "resHint": "Moedas guardadas nas carteiras conhecidas das corretoras, lidas de hora a hora. Moedas que saem deixam de estar à venda de imediato; as que entram podem ser vendidas.",
+      "trTitle": "Transferências de 10 M$ ou mais, 24 h",
+      "trHint": "Movimentos on-chain de 10 milhões de dólares ou mais (Ethereum, Bitcoin, Solana, Tron e outras), com o nome de cada lado quando a fonte o conhece.",
+      "loading": "A carregar…",
+      "unavailable": "Indisponível agora — nada foi inventado. Tenta daqui a pouco.",
+      "err": {
+        "no-key": "Indisponível: a chave da liquidate.fun não está configurada neste servidor.",
+        "budget": "Indisponível: o orçamento diário de pedidos à liquidate.fun chegou à reserva.",
+        "rate": "A liquidate.fun pediu para abrandar. Tenta daqui a um minuto.",
+        "upstream": "A liquidate.fun não respondeu agora — nada foi inventado."
+      },
+      "win": {
+        "1d": "1 dia",
+        "7d": "7 dias",
+        "30d": "30 dias"
+      },
+      "dailyAria": "Reservas de {coin} nas corretoras, um ponto por dia",
+      "readingOut": "Nos últimos 7 dias saíram {qty} {coin} das corretoras acompanhadas — consistente com moedas a ir para custódia própria, não uma prova disso.",
+      "readingIn": "Nos últimos 7 dias entraram {qty} {coin} nas corretoras acompanhadas — moedas que ficam disponíveis para venda, o que não quer dizer que sejam vendidas.",
+      "readingNone": "Sem variação de 7 dias disponível.",
+      "resNote": "O total de agora soma as corretoras lidas de hora a hora; a linha diária inclui mais algumas, por isso pode começar acima. Fonte: liquidate.fun.",
+      "trCount": "{n, plural, one {{c} transferência} other {{c} transferências}} nas últimas {h} h",
+      "byAsset": "Por activo",
+      "netTitle": "Quem recebeu e enviou mais (líquido)",
+      "netNote": "▲ recebeu mais do que enviou · ▼ enviou mais do que recebeu. Nomes atribuídos pela fonte.",
+      "largestTitle": "As maiores com nome conhecido",
+      "unknown": "carteira desconhecida",
+      "trNote": "Inclui movimentos internos de tesourarias e protocolos (por exemplo, emissão ou conversão de stablecoins): volume grande não é, por si, compra nem venda. Fonte: liquidate.fun."
+    }
   },
   "ondeDoeu": {
     "title": "Onde doeu",

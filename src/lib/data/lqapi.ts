@@ -39,7 +39,7 @@ const SITE_CAP = () => envInt("LQAPI_SITE_DAILY_CAP", 1000);
 const RECHECK_MS = 60 * 60_000;
 
 /** Só estas ferramentas podem ser pedidas — nada de proxy genérico que gaste o orçamento. */
-export type LqTool = "recap" | "liquidations" | "cascades" | "context" | "hl_orders" | "health";
+export type LqTool = "recap" | "liquidations" | "cascades" | "context" | "hl_orders" | "health" | "reserves" | "transfers";
 
 export type LqMeta = { now: string; as_of: string; alerts: unknown[]; coin?: string };
 
