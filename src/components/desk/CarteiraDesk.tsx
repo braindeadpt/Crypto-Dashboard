@@ -16,6 +16,8 @@ import {
 import { TxTimeline } from "@/components/carteira/WalletViz";
 import { WalletReport, type DeepState } from "@/components/carteira/WalletReport";
 import { PortugalDesk } from "@/components/desk/PortugalDesk";
+import { HlWalletPanel, type HlState } from "@/components/carteira/HlWalletPanel";
+import type { HlWalletView } from "@/lib/data/hlWalletTypes";
 import { useHashTab } from "@/lib/hooks/useHashTab";
 import { downloadBlob } from "@/lib/local/store";
 import { cn, formatNumber } from "@/lib/format";
@@ -64,6 +66,8 @@ export function CarteiraDesk() {
   const [errorMsg, setErrorMsg] = useState("");
   // análise aprofundada: chega depois do saldo (a chave gratuita só dá ~3 pedidos/s)
   const [deep, setDeep] = useState<DeepState>("idle");
+  // a conta na Hyperliquid do mesmo endereço EVM (API pública da exchange)
+  const [hl, setHl] = useState<HlState>({ status: "idle", view: null });
   const [deepError, setDeepError] = useState("");
   const [showKey, setShowKey] = useState(false);
   // a chave partilhada esgotou: sugerir a chave própria (grátis) em vez de só pedir paciência
@@ -153,6 +157,18 @@ export function CarteiraDesk() {
     }
   }
 
+  async function loadHl(address: string) {
+    setHl({ status: "loading", view: null });
+    try {
+      const res = await fetch(`/api/wallet/hyperliquid?address=${encodeURIComponent(address)}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const view = (await res.json()) as HlWalletView;
+      setHl((cur) => (cur.status === "loading" ? { status: "ready", view } : cur));
+    } catch {
+      setHl({ status: "error", view: null });
+    }
+  }
+
   async function lookup(address: string, chainId: WalletChainId) {
     setLastQuery({ address, chainId });
     setRateHit(false);
@@ -161,10 +177,13 @@ export function CarteiraDesk() {
     setView(null);
     setAllViews(null);
     setDeep("idle");
+    setHl({ status: "idle", view: null });
     try {
       setView(await fetchOne(address, chainId));
       setStatus("idle");
       void deepen(address, chainId);
+      if (chainId !== "btc") void loadHl(address);
+      else setHl({ status: "idle", view: null });
     } catch (e) {
       setStatus("error");
       setErrorMsg(explain(e instanceof Error ? e.message : "error", chainId));
@@ -177,6 +196,7 @@ export function CarteiraDesk() {
     setView(null);
     setAllViews(null);
     setDeep("idle");
+    setHl({ status: "idle", view: null });
     const results = await Promise.allSettled(
       WALLET_CHAINS.map((c) => fetchOne(address, c.chainId)),
     );
@@ -196,6 +216,7 @@ export function CarteiraDesk() {
     setChain(ok[0].chainId);
     setStatus("idle");
     void deepen(address, ok[0].chainId);
+    void loadHl(address);
   }
 
   /** Sum every saved address that matches the selected network's format. */
@@ -683,6 +704,8 @@ export function CarteiraDesk() {
             deepError={deepError}
             explorer={EXPLORER_BY_CHAIN[view.chainId]}
           />
+
+          {view.chainId !== "btc" && <HlWalletPanel state={hl} />}
 
           {/* ponte para a parte fiscal: a pergunta que surge depois de ver o que se tem */}
           <section className="mt-10 grid gap-4 bg-ink px-5 py-5 text-bg sm:grid-cols-[1fr_auto] sm:items-center sm:px-6" data-testid="tax-bridge">

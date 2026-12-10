@@ -15,7 +15,23 @@ const btcFull = fixture("wallet-btc-full.json");
 
 type Level = "citizen" | "operator" | "analyst";
 
-async function open(page: Page, which: "eth" | "btc", level: Level, width = 1440) {
+/** Conta Hyperliquid sintética: uma posição perto da liquidação, outra sem preço de liquidação. */
+const HL_VIEW = {
+  address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+  updatedAt: "2026-12-10T19:00:00Z",
+  exists: true,
+  account: { valueUsd: 10000, notionalUsd: 30000, marginUsedUsd: 1500, withdrawableUsd: 8000 },
+  positions: [
+    { coin: "BTC", side: "long", size: 0.5, valueUsd: 24000, entryPx: 49000, markPx: 48000, upnlUsd: -500, roePct: -12.5, liqPx: 45000, liqDistPct: -6.25, leverage: 10, leverageType: "cross", marginUsd: 2400 },
+    { coin: "ETH", side: "short", size: 4, valueUsd: 6000, entryPx: 1550, markPx: 1500, upnlUsd: 200, roePct: 20, liqPx: null, liqDistPct: null, leverage: 5, leverageType: "isolated", marginUsd: 1200 },
+  ],
+  openOrders: [{ coin: "BTC", side: "sell", px: 45500, sizeUsd: 22750, trigger: true, type: "Stop Market", reduceOnly: true, time: "2026-12-10T18:00:00Z" }],
+  activity24h: { fills: 12, volumeUsd: 85000, realizedUsd: -120, feesUsd: 30, liquidations: 0, capped: false },
+  funding7d: { netUsd: -14.5, payments: 168, capped: false },
+  spotBalances: [{ coin: "USDC", amount: 250 }],
+};
+
+async function open(page: Page, which: "eth" | "btc", level: Level, width = 1440, hl: unknown = HL_VIEW) {
   const full = which === "eth" ? ethFull : btcFull;
   await page.setViewportSize({ width, height: 900 });
   await page.route("**/api/wallet?**", async (route) => {
@@ -25,6 +41,10 @@ async function open(page: Page, which: "eth" | "btc", level: Level, width = 1440
     const body = deep ? full : { ...full, analysis: undefined };
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
+  // a conta Hyperliquid tem rota própria (registada depois: tem prioridade sobre a de cima)
+  await page.route("**/api/wallet/hyperliquid?**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(hl) }),
+  );
   await page.addInitScript((l) => {
     localStorage.clear();
     localStorage.setItem("clareza-expertise", l);
@@ -153,5 +173,33 @@ test.describe("Carteira · relatório on-chain", () => {
     await expect(panel.locator("ol li")).toHaveCount(3);
     await expect(panel.getByRole("link", { name: /etherscan.io\/myapikey/ })).toHaveAttribute("href", "https://etherscan.io/myapikey");
     await expect(panel.getByRole("button", { name: "Guardar e consultar de novo" })).toBeDisabled();
+  });
+  test("Hyperliquid: conta do mesmo endereço, com o risco de liquidação dito numa frase", async ({ page }) => {
+    await open(page, "eth", "operator");
+    const hl = page.getByTestId("wallet-hl");
+    await expect(hl).toContainText("Na Hyperliquid");
+    await expect(hl).toContainText("alavancagem efectiva 3×");
+    await expect(hl).toContainText("Se o BTC cair 6,3 % até 45 000, esta posição é liquidada.".replace(/ /g, " "));
+    await expect(hl.getByTestId("hl-near-liq")).toContainText("Uma posição está a menos de 10 % do preço de liquidação");
+    await expect(hl).toContainText("Sem preço de liquidação próximo");
+    await expect(hl).toContainText("1 ordem aberta, 1 condicionada (stop/TP)");
+    await expect(hl).toContainText("Pago em funding");
+    const text = await hl.innerText();
+    expect(text.match(/\$\d/g), "'$' antes de dígito").toBeNull();
+  });
+
+  test("Hyperliquid: Essencial vê a conta e as posições, não as ordens nem o funding", async ({ page }) => {
+    await open(page, "eth", "citizen");
+    const hl = page.getByTestId("wallet-hl");
+    await expect(hl).toContainText("Valor da conta");
+    await expect(hl).not.toContainText("Ordens abertas");
+    await expect(hl).not.toContainText("Funding, 7 dias");
+  });
+
+  test("Hyperliquid: endereço sem conta diz-o, e Bitcoin não mostra o painel", async ({ page }) => {
+    await open(page, "eth", "operator", 1440, { ...HL_VIEW, exists: false, positions: [], openOrders: [], spotBalances: [] });
+    await expect(page.getByTestId("wallet-hl")).toContainText("Este endereço não tem conta na Hyperliquid.");
+    await open(page, "btc", "operator");
+    await expect(page.getByTestId("wallet-hl")).toHaveCount(0);
   });
 });
