@@ -1,5 +1,6 @@
 "use client";
 
+import type { HlTriggersView } from "@/lib/frente/lqTriggers";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
@@ -165,6 +166,7 @@ export function FrontlineChart({
   calmMode = false,
   fallbackSrc,
   flowHistory,
+  hlTriggers,
 }: {
   coin: FrenteCoin;
   battle: LqBattleState;
@@ -177,6 +179,8 @@ export function FrontlineChart({
   fallbackSrc?: string;
   /** Últimas 24 h de compras/vendas a mercado, só Binance (1 m) — histórico da faixa de volume. */
   flowHistory?: FlowBucket[];
+  /** Analista: stops e take-profits pendentes na Hyperliquid (API paga da liquidate.fun). */
+  hlTriggers?: HlTriggersView | null;
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
@@ -197,7 +201,7 @@ export function FrontlineChart({
     options: false,
   });
 
-  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations, flowHistory });
+  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers });
   const modeRef = useRef(viewMode);
   const winRef = useRef(winIdx);
   const zoomRef = useRef(zoomIdx);
@@ -230,7 +234,7 @@ export function FrontlineChart({
   );
 
   useEffect(() => {
-    dataRef.current = { battle, candles, heatmap, livePrice, liquidations, flowHistory };
+    dataRef.current = { battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers };
     if (seenRef.current == null) {
       seenRef.current = new Set(liquidations.map((e) => e.id));
       return;
@@ -241,7 +245,7 @@ export function FrontlineChart({
       seen.add(e.id);
       queueRef.current.push(e);
     }
-  }, [battle, candles, heatmap, livePrice, liquidations, flowHistory]);
+  }, [battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers]);
 
   useEffect(() => {
     modeRef.current = viewMode;
@@ -972,6 +976,42 @@ export function FrontlineChart({
         }
       }
 
+      // 4a. Gatilhos da Hyperliquid (Analista): stops + take-profits pendentes por patamar de 0,5 %.
+      // Coluna fina encostada à esquerda, desenhada antes das muralhas; cor pelo efeito ao
+      // disparar (▼ vende, ▲ compra). Os totais vivem na barra de leitura por baixo do gráfico.
+      let trigGutter = 0;
+      if (levelRef.current === "analyst" && d.hlTriggers && d.hlTriggers.levels.length) {
+        const trg = d.hlTriggers.levels.filter((lv) => lv.p > pLo && lv.p < pHi);
+        const maxTrg = Math.max(1, ...trg.map((lv) => Math.max(lv.sellUsd, lv.buyUsd)));
+        const maxW = Math.min(56, plotW * 0.08);
+        const half = Math.max(2, Math.abs(y(price * 1.0025) - y(price)) - 1);
+        if (trg.length) {
+          trigGutter = maxW * 2 + 6;
+          // legenda mínima da coluna: o que são estas barras
+          ctx.font = "600 11px 'IBM Plex Mono', monospace";
+          ctx.fillStyle = hexA(C.ink, 0.7);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(t("hlGutter"), ML + 3, MT + plotH - 3);
+        }
+        for (const lv of trg) {
+          const ty = y(lv.p);
+          let x0 = ML;
+          for (const [usd, col] of [
+            [lv.sellUsd, C.down],
+            [lv.buyUsd, C.up],
+          ] as const) {
+            if (usd <= 0) continue;
+            const w = Math.max(2, Math.sqrt(usd / maxTrg) * maxW);
+            ctx.fillStyle = hexA(col, 0.42);
+            ctx.fillRect(x0, ty - half, w, half * 2);
+            ctx.fillStyle = hexA(col, 0.95);
+            ctx.fillRect(x0 + w - 2, ty - half, 2, half * 2);
+            x0 += w + 1;
+          }
+        }
+      }
+
       // 4. Muralhas de livro como escudos de energia com brilho proporcional ao tamanho
       if (ly.walls) {
         const walls = [...d.battle.walls]
@@ -1030,19 +1070,19 @@ export function FrontlineChart({
           })}${ageTxt}${movedTxt}`;
           ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
           const tw = ctx.measureText(lbl).width + 18;
-          drawRoundRect(ctx, ML + 8, wy - 10, tw, 20, 6);
+          drawRoundRect(ctx, ML + 8 + trigGutter, wy - 10, tw, 20, 6);
           ctx.fillStyle = hexA(C.panel, 0.94);
           ctx.fill();
           ctx.strokeStyle = hexA(col, 0.52);
           ctx.stroke();
           ctx.fillStyle = col;
           ctx.beginPath();
-          ctx.arc(ML + 16, wy, 2.8, 0, Math.PI * 2);
+          ctx.arc(ML + 16 + trigGutter, wy, 2.8, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = C.ink;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          ctx.fillText(lbl, ML + 23, wy + 0.5);
+          ctx.fillText(lbl, ML + 23 + trigGutter, wy + 0.5);
         }
       }
 

@@ -1602,7 +1602,11 @@
       "source": "Fonte: liquidate.fun",
       "asOf": "dados das {time}",
       "late": "a fonte avisa que um feed está atrasado"
-    }
+    },
+    "anTrig": "Gatilhos HL",
+    "anTrigHint": "Stops e take-profits pendentes na Hyperliquid até ±3 % do preço: o que venderia (▼) e compraria (▲) a mercado se disparasse. Lidos da cadeia de 15 em 15 minutos (liquidate.fun).",
+    "anTrigAt": "Fotografia das {time}.",
+    "hlGutter": "HL"
   },
   "wire": {
     "title": "Notícias & Tweets",

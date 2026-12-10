@@ -12,6 +12,14 @@ async function openHome(
   opts: { level?: "citizen" | "operator" | "analyst"; path?: string } = {},
 ) {
   const level = opts.level ?? "operator";
+  // API paga da liquidate.fun (chave partilhada com o bot): os testes nunca gastam orçamento
+  await page.route("**/api/lq/hltriggers?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ coin: "BTC", snapshotAt: new Date().toISOString(), refPrice: null, bandPct: 3, levels: [], totals: { sellUsd: 0, buyUsd: 0 }, late: false, error: null }),
+    }),
+  );
   await page.addInitScript((l) => {
     localStorage.clear();
     sessionStorage.clear();
@@ -108,7 +116,7 @@ test.describe("Warzone · página inicial", () => {
     await expect(page.locator(".liq-tape-filters .is-active")).toHaveText(/todas/i);
     const strip = page.getByTestId("analyst-strip");
     await expect(strip).toBeVisible();
-    await expect(strip.locator(".cl-an-cell")).toHaveCount(7);
+    await expect(strip.locator(".cl-an-cell")).toHaveCount(8);
     // continua a caber no ecrã e o gráfico não fica esmagado
     const m = await page.evaluate(() => ({
       fits: document.documentElement.scrollHeight <= window.innerHeight + 1,

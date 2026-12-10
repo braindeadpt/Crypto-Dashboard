@@ -1602,7 +1602,11 @@
       "source": "Source: liquidate.fun",
       "asOf": "data as of {time}",
       "late": "the source reports a late feed"
-    }
+    },
+    "anTrig": "HL triggers",
+    "anTrigHint": "Pending stops and take-profits on Hyperliquid within ±3% of price: what would sell (▼) and buy (▲) at market if triggered. Read from the chain every 15 minutes (liquidate.fun).",
+    "anTrigAt": "Snapshot at {time}.",
+    "hlGutter": "HL"
   },
   "wire": {
     "title": "News & Tweets",

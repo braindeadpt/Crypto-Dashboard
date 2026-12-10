@@ -20,8 +20,23 @@
 import { cachedFetch } from "@/lib/cache";
 
 const BASE = "https://mcp.liquidate.fun/v1";
-/** Pedidos do dia que nunca gastamos automaticamente: ficam para testes à mão. */
-const RESERVE = 150;
+
+/**
+ * A chave é partilhada com o bot de Hyperliquid do dono: os 2000/dia e os
+ * 120/min são da chave, não do site. Duas travas, ambas configuráveis:
+ * - LQAPI_RESERVE: pedidos do dia que o site nunca gasta (ficam para o bot e
+ *   para testes à mão). Medido no cabeçalho da fonte, que conta os dois.
+ * - LQAPI_SITE_DAILY_CAP: tecto de pedidos do próprio site por dia UTC
+ *   (por instância do servidor), para o site nunca levar a fatia do bot.
+ */
+const envInt = (name: string, fallback: number) => {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback;
+};
+const RESERVE = () => envInt("LQAPI_RESERVE", 150);
+const SITE_CAP = () => envInt("LQAPI_SITE_DAILY_CAP", 1000);
+/** Bloqueados na reserva, voltamos a espreitar ao fim deste tempo (o dia da fonte pode ter virado). */
+const RECHECK_MS = 60 * 60_000;
 
 /** Só estas ferramentas podem ser pedidas — nada de proxy genérico que gaste o orçamento. */
 export type LqTool = "recap" | "liquidations" | "cascades" | "context" | "hl_orders" | "health";
@@ -39,27 +54,63 @@ export class LqApiError extends Error {
 
 type Budget = {
   limitDay: number | null;
+  /** O que resta à chave hoje (site + bot), segundo o último cabeçalho recebido. */
   remainingDay: number | null;
+  remainingAt: string | null;
+  /** Pedidos do site neste dia UTC (por instância). */
+  siteToday: number;
+  siteDay: string;
   /** Pedidos feitos por esta instância do servidor desde que arrancou. */
   calls: number;
   lastCallAt: string | null;
   lastError: string | null;
 };
 
-const budget: Budget = { limitDay: null, remainingDay: null, calls: 0, lastCallAt: null, lastError: null };
+const budget: Budget = {
+  limitDay: null,
+  remainingDay: null,
+  remainingAt: null,
+  siteToday: 0,
+  siteDay: "",
+  calls: 0,
+  lastCallAt: null,
+  lastError: null,
+};
+
+const utcDay = () => new Date().toISOString().slice(0, 10);
 
 /** Estado do orçamento (para a rota de estado) — nunca inclui a chave. */
-export function lqBudget(): Budget & { configured: boolean; reserve: number } {
-  return { ...budget, configured: Boolean(process.env.LIQUIDATE_FUN_API_KEY?.trim()), reserve: RESERVE };
+export function lqBudget(): Budget & { configured: boolean; reserve: number; siteCap: number } {
+  return {
+    ...budget,
+    configured: Boolean(process.env.LIQUIDATE_FUN_API_KEY?.trim()),
+    reserve: RESERVE(),
+    siteCap: SITE_CAP(),
+  };
+}
+
+/** Pode o site gastar mais um pedido agora? Devolve o motivo quando não. */
+function guard(): string | null {
+  const today = utcDay();
+  if (budget.siteDay !== today) {
+    budget.siteDay = today;
+    budget.siteToday = 0;
+  }
+  if (budget.siteToday >= SITE_CAP()) return `tecto diário do site (${SITE_CAP()}) atingido`;
+  const fresh = budget.remainingAt != null && Date.now() - new Date(budget.remainingAt).getTime() < RECHECK_MS;
+  if (budget.remainingDay != null && budget.remainingDay <= RESERVE() && fresh) {
+    return `orçamento da chave na reserva (${budget.remainingDay} restantes, reserva ${RESERVE()})`;
+  }
+  return null;
 }
 
 async function raw<T>(tool: LqTool, qs: string): Promise<T> {
   const key = process.env.LIQUIDATE_FUN_API_KEY?.trim();
   if (!key) throw new LqApiError("no-key", "LIQUIDATE_FUN_API_KEY em falta");
-  if (budget.remainingDay != null && budget.remainingDay <= RESERVE) {
-    throw new LqApiError("budget", `orçamento diário na reserva (${budget.remainingDay} restantes)`);
-  }
+  const blocked = guard();
+  if (blocked) throw new LqApiError("budget", blocked);
   budget.calls += 1;
+  budget.siteToday += 1;
   budget.lastCallAt = new Date().toISOString();
   let res: Response;
   try {
@@ -75,7 +126,10 @@ async function raw<T>(tool: LqTool, qs: string): Promise<T> {
   const lim = Number(res.headers.get("x-ratelimit-limit-day"));
   const rem = Number(res.headers.get("x-ratelimit-remaining-day"));
   if (Number.isFinite(lim) && lim > 0) budget.limitDay = lim;
-  if (res.headers.has("x-ratelimit-remaining-day") && Number.isFinite(rem)) budget.remainingDay = rem;
+  if (res.headers.has("x-ratelimit-remaining-day") && Number.isFinite(rem)) {
+    budget.remainingDay = rem;
+    budget.remainingAt = new Date().toISOString();
+  }
   if (res.status === 429) {
     budget.lastError = "429";
     throw new LqApiError("rate", "limite de pedidos da liquidate.fun");

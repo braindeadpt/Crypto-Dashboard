@@ -2117,7 +2117,7 @@ header.cl-site-header {
 .cl-an-cell { background: var(--wz-card); padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 @media (min-width: 760px) { .cl-analyst-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 1180px) {
-  .cl-analyst-strip { grid-template-columns: 1.35fr 1.45fr 1.3fr 1.05fr 0.75fr 1.15fr 0.95fr; }
+  .cl-analyst-strip { grid-template-columns: 1.6fr 2fr 1.35fr 1.05fr 0.62fr 1.05fr 0.95fr 1fr; }
 }
 .cl-an-k { font-family: var(--font-sans); font-size: 0.6875rem; color: var(--wz-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-an-v {

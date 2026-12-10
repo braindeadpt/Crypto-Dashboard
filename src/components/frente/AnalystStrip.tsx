@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
+import type { HlTriggersView } from "@/lib/frente/lqTriggers";
 
 /** Seta pequena: na fonte mono os triângulos saem enormes e partem as linhas. */
 function Ar({ up }: { up: boolean }) {
@@ -18,7 +19,16 @@ function Ar({ up }: { up: boolean }) {
  * separadores, numa linha densa por baixo do gráfico. Só dados que chegam do stream; o que
  * falta mostra "—". Cores pelo efeito no preço (▲ verde sobe, ▼ rosa desce).
  */
-export function AnalystStrip({ battle, livePrice }: { battle: LqBattleState; livePrice: number | null }) {
+export function AnalystStrip({
+  battle,
+  livePrice,
+  hlTriggers,
+}: {
+  battle: LqBattleState;
+  livePrice: number | null;
+  /** Stops e take-profits pendentes na Hyperliquid (±3 %), da API paga da liquidate.fun. */
+  hlTriggers?: HlTriggersView | null;
+}) {
   const t = useTranslations("frente");
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
@@ -60,6 +70,15 @@ export function AnalystStrip({ battle, livePrice }: { battle: LqBattleState; liv
         minute: "2-digit",
       })
     : "—";
+
+  // 8. gatilhos da Hyperliquid dentro de ±3 %: o que venderia (▼) e compraria (▲) a mercado ao disparar
+  const trig =
+    hlTriggers && !hlTriggers.error && hlTriggers.levels.length
+      ? hlTriggers.levels.reduce((a, lv) => ({ sell: a.sell + lv.sellUsd, buy: a.buy + lv.buyUsd }), { sell: 0, buy: 0 })
+      : null;
+  const trigAt = hlTriggers?.snapshotAt
+    ? new Date(hlTriggers.snapshotAt).toLocaleTimeString(locale === "pt" ? "pt-PT" : "en-GB", { hour: "2-digit", minute: "2-digit" })
+    : null;
 
   return (
     <section
@@ -171,6 +190,30 @@ export function AnalystStrip({ battle, livePrice }: { battle: LqBattleState; liv
               <span className="cl-an-dim">{t("anFlip")}</span> {formatNumber(opt.flip, fl, { decimals: 0 })}
             </span>
           ) : null}
+        </span>
+      </div>
+
+      <div
+        className="cl-an-cell"
+        title={`${t("anTrigHint")}${trigAt ? ` ${t("anTrigAt", { time: trigAt })}` : ""}`}
+        data-testid="an-hl-triggers"
+      >
+        <span className="cl-an-k">{t("anTrig")}</span>
+        <span className="cl-an-v">
+          {trig ? (
+            <>
+              <span className="is-down">
+                <Ar up={false} />
+                {usd(trig.sell)}
+              </span>
+              <span className="is-up">
+                <Ar up />
+                {usd(trig.buy)}
+              </span>
+            </>
+          ) : (
+            "—"
+          )}
         </span>
       </div>
 

@@ -27,6 +27,7 @@ import { LiquidationTape, type TapeEvent } from "./LiquidationTape";
 import { LiveWirePanel } from "./LiveWirePanel";
 import { OrderFlowStage } from "./OrderFlowStage";
 import { IntelStage } from "./IntelStage";
+import type { HlTriggersView } from "@/lib/frente/lqTriggers";
 import { RecapStage } from "@/components/frente/RecapStage";
 import { WhaleOptionsStage } from "./WhaleOptionsStage";
 
@@ -73,6 +74,25 @@ export function FrenteDesk({
   const { level } = useExpertise();
   // Essencial: só o gráfico; os separadores de análise aparecem a partir de Operador
   const stageMode: StageMode = level === "citizen" ? "topology" : stageModeChosen;
+  // Analista + Topologia: gatilhos da Hyperliquid (API paga). A fonte só muda de
+  // 15 em 15 min; pedimos de 5 em 5 e a cache do servidor segura o resto.
+  const [hlTriggers, setHlTriggers] = useState<HlTriggersView | null>(null);
+  const wantTriggers = level === "analyst" && stageMode === "topology";
+  useEffect(() => {
+    if (!wantTriggers) return;
+    let alive = true;
+    const load = () =>
+      fetch(`/api/lq/hltriggers?coin=${coin}`)
+        .then((r) => (r.ok ? (r.json() as Promise<HlTriggersView>) : Promise.reject(new Error(String(r.status)))))
+        .then((v) => alive && setHlTriggers(v))
+        .catch(() => undefined);
+    void load();
+    const id = setInterval(load, 5 * 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [coin, wantTriggers]);
   const [railMode, setRailMode] = useState<RailMode>("split");
   const [calmMode, setCalmMode] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -580,6 +600,7 @@ export function FrenteDesk({
                     battle={chartBattle}
                     fallbackSrc={fallbackOn ? "Binance" : undefined}
                     flowHistory={flowHistoryByCoin[coin]}
+                    hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null}
                     candles={candles}
                     heatmap={heatmap}
                     livePrice={livePrice}
@@ -620,7 +641,7 @@ export function FrenteDesk({
 
           {/* Analista: leitura densa do que estava escondido nos separadores */}
           {level === "analyst" && stageMode === "topology" && (
-            <AnalystStrip battle={chartBattle} livePrice={livePrice} />
+            <AnalystStrip battle={chartBattle} livePrice={livePrice} hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null} />
           )}
 
           {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}
