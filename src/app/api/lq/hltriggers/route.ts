@@ -22,7 +22,9 @@ export async function GET(req: NextRequest) {
   }
   try {
     const raw = await lqApi<RawHlOrders>("hl_orders", { coin }, TTL);
-    return NextResponse.json(buildTriggersView(coin, raw), { headers: { "Cache-Control": "private, max-age=120" } });
+    return NextResponse.json(buildTriggersView(coin, raw), {
+      headers: { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
+    });
   } catch (e) {
     const code = e instanceof LqApiError ? e.code : "upstream";
     return NextResponse.json(buildTriggersView(coin, null, code), { headers: { "Cache-Control": "no-store" } });

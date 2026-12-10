@@ -43,5 +43,12 @@ export async function GET() {
     transfers: buildTransfers(transfers),
     errors,
   };
-  return NextResponse.json(view, { headers: { "Cache-Control": "private, max-age=300" } });
+  const allFailed = Object.keys(errors).length >= 3;
+  return NextResponse.json(view, {
+    headers: {
+      "Cache-Control": allFailed
+        ? "no-store"
+        : "public, s-maxage=300, stale-while-revalidate=900",
+    },
+  });
 }

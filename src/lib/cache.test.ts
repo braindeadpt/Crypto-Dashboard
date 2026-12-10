@@ -99,3 +99,36 @@ test("sucesso repõe o contador de falhas", async () => {
   await cachedFetch("t:f", 1, async () => "ok");
   assert.equal(breakerState("t").failures, 0);
 });
+
+test("pedidos simultâneos para a mesma chave fazem apenas 1 chamada real (in-flight)", async () => {
+  _resetBreakers();
+  clearCache();
+  let calls = 0;
+  const fetcher = async () => {
+    calls++;
+    await new Promise((r) => setTimeout(r, 20));
+    return "partilhado";
+  };
+  const results = await Promise.all([
+    cachedFetch("t:stampede", 60_000, fetcher),
+    cachedFetch("t:stampede", 60_000, fetcher),
+    cachedFetch("t:stampede", 60_000, fetcher),
+    cachedFetch("t:stampede", 60_000, fetcher),
+  ]);
+  assert.deepEqual(results, ["partilhado", "partilhado", "partilhado", "partilhado"]);
+  assert.equal(calls, 1);
+});
+
+test("erro com code === 'rate' conta para o circuit-breaker mesmo sem '429' na mensagem", async () => {
+  _resetBreakers();
+  clearCache();
+  const rateErr = () => {
+    const e = new Error("limite de pedidos atingido") as Error & { code: string };
+    e.code = "rate";
+    return Promise.reject(e);
+  };
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(cachedFetch(`lqtest:r${i}`, 60_000, rateErr));
+  }
+  assert.equal(breakerState("lqtest").openUntil > Date.now(), true);
+});

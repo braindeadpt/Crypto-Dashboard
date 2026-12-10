@@ -11,6 +11,8 @@ import { unstable_cache } from "next/cache";
 type CacheEntry<T> = { data: T; expires: number };
 
 const memory = new Map<string, CacheEntry<unknown>>();
+/** Pedidos em curso por chave — evita cache stampede (vários pedidos pagos em paralelo). */
+const inflight = new Map<string, Promise<unknown>>();
 
 /* ------------------------------------------------------------------ */
 /* Circuit-breaker por fonte (prefixo da chave = host/família).        */
@@ -26,6 +28,9 @@ const breakers = new Map<string, BreakerState>();
 
 /** 429 e 5xx contam para o circuito; erros de rede/parse também (upstream morto). */
 function countsTowardBreaker(err: unknown): boolean {
+  if (err && typeof err === "object" && "code" in err && (err as { code?: unknown }).code === "rate") {
+    return true;
+  }
   if (err instanceof Error) {
     if (/\b(429|5\d{2})\b/.test(err.message)) return true;
     // fetch falhou sem resposta (DNS, timeout, reset)
@@ -96,37 +101,48 @@ export async function cachedFetch<T>(
     throw new Error(`circuit-breaker aberto para ${sourceKey}`);
   }
 
+  // Deduplicação in-flight: pedidos simultâneos para a mesma chave partilham uma só chamada.
+  const pending = inflight.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+
   const revalidateSec = Math.max(30, Math.round(ttlMs / 1000));
   const cached = unstable_cache(fetcher, [key], {
     revalidate: revalidateSec,
     tags: [sourceKey],
   });
 
-  try {
-    // Fora do servidor Next (scripts, testes) não há incrementalCache —
-    // corre o fetcher directamente, a camada de memória continua a valer.
-    const data = await cached().catch((err: unknown) => {
-      if (
-        err instanceof Error &&
-        err.message.includes("incrementalCache missing")
-      ) {
-        return fetcher() as Promise<T>;
+  const run = (async (): Promise<T> => {
+    try {
+      // Fora do servidor Next (scripts, testes) não há incrementalCache —
+      // corre o fetcher directamente, a camada de memória continua a valer.
+      const data = await cached().catch((err: unknown) => {
+        if (
+          err instanceof Error &&
+          err.message.includes("incrementalCache missing")
+        ) {
+          return fetcher() as Promise<T>;
+        }
+        throw err;
+      });
+      memory.set(key, { data, expires: Date.now() + ttlMs });
+      noteSourceSuccess(sourceKey);
+      return data;
+    } catch (err) {
+      noteSourceFailure(sourceKey, err);
+      if (hit) {
+        // Prolonga a validade do valor antigo para não martelar a fonte a cada
+        // pedido enquanto ela estiver a recusar.
+        memory.set(key, { data: hit.data, expires: Date.now() + 30_000 });
+        return hit.data;
       }
       throw err;
-    });
-    memory.set(key, { data, expires: Date.now() + ttlMs });
-    noteSourceSuccess(sourceKey);
-    return data;
-  } catch (err) {
-    noteSourceFailure(sourceKey, err);
-    if (hit) {
-      // Prolonga a validade do valor antigo para não martelar a fonte a cada
-      // pedido enquanto ela estiver a recusar.
-      memory.set(key, { data: hit.data, expires: Date.now() + 30_000 });
-      return hit.data;
+    } finally {
+      inflight.delete(key);
     }
-    throw err;
-  }
+  })();
+
+  inflight.set(key, run);
+  return run;
 }
 
 export function clearCache(prefix?: string) {

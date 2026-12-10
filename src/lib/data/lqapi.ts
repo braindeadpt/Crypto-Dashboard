@@ -59,6 +59,8 @@ type Budget = {
   limitDay: number | null;
   /** O que resta à chave hoje (site + bot), segundo o último cabeçalho recebido. */
   remainingDay: number | null;
+  /** O que resta no minuto corrente (120/min partilhados com o bot). */
+  remainingMinute: number | null;
   remainingAt: string | null;
   /** Pedidos do site neste dia UTC (por instância). */
   siteToday: number;
@@ -72,6 +74,7 @@ type Budget = {
 const budget: Budget = {
   limitDay: null,
   remainingDay: null,
+  remainingMinute: null,
   remainingAt: null,
   siteToday: 0,
   siteDay: "",
@@ -128,14 +131,19 @@ async function raw<T>(tool: LqTool, qs: string): Promise<T> {
   }
   const lim = Number(res.headers.get("x-ratelimit-limit-day"));
   const rem = Number(res.headers.get("x-ratelimit-remaining-day"));
+  // a liquidate.fun manda o que resta no minuto em "x-ratelimit-remaining" (sem sufixo)
+  const remMin = Number(res.headers.get("x-ratelimit-remaining"));
   if (Number.isFinite(lim) && lim > 0) budget.limitDay = lim;
   if (res.headers.has("x-ratelimit-remaining-day") && Number.isFinite(rem)) {
     budget.remainingDay = rem;
     budget.remainingAt = new Date().toISOString();
   }
+  if (res.headers.has("x-ratelimit-remaining") && Number.isFinite(remMin)) {
+    budget.remainingMinute = remMin;
+  }
   if (res.status === 429) {
     budget.lastError = "429";
-    throw new LqApiError("rate", "limite de pedidos da liquidate.fun");
+    throw new LqApiError("rate", "limite de pedidos da liquidate.fun (HTTP 429)");
   }
   if (!res.ok) {
     budget.lastError = `HTTP ${res.status}`;

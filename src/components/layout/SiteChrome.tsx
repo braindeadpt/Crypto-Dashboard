@@ -14,11 +14,12 @@ import { ThemeToggle } from "./ThemeToggle";
  * `wallet` is reserved (VISION) — shown disabled so the IA already has a slot.
  */
 const LINKS: {
-  href: "/" | "/mercado" | "/defi" | "/aprender" | "/ferramentas";
-  key: "now" | "market" | "defi" | "learn" | "tools";
+  href: "/" | "/mercado" | "/fluxos" | "/defi" | "/aprender" | "/ferramentas";
+  key: "now" | "market" | "flows" | "defi" | "learn" | "tools";
 }[] = [
   { href: "/", key: "now" },
   { href: "/mercado", key: "market" },
+  { href: "/fluxos", key: "flows" },
   { href: "/defi", key: "defi" },
   { href: "/aprender", key: "learn" },
   { href: "/ferramentas", key: "tools" },

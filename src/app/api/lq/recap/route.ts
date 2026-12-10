@@ -46,8 +46,12 @@ export async function GET(req: NextRequest) {
     take("context", lqApi<RawContext>("context", { coin }, TTL)),
   ]);
   const view = buildRecapView(coin, { recap, liquidations, cascades, context }, errors);
+  const allFailed = Object.keys(errors).length >= 4;
   return NextResponse.json(view, {
-    // o navegador pode reutilizar 5 min; a fonte só é consultada de 30 em 30
-    headers: { "Cache-Control": "private, max-age=300" },
+    headers: {
+      "Cache-Control": allFailed
+        ? "no-store"
+        : "public, s-maxage=300, stale-while-revalidate=900",
+    },
   });
 }

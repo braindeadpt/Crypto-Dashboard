@@ -25,8 +25,11 @@ export function LqFlowsSection() {
 
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      fetch("/api/lq/flows")
+    let lastLoad = 0;
+    const load = () => {
+      if (document.hidden) return;
+      lastLoad = Date.now();
+      void fetch("/api/lq/flows")
         .then((r) => (r.ok ? (r.json() as Promise<LqFlowsView>) : Promise.reject(new Error(String(r.status)))))
         .then((v) => {
           if (!alive) return;
@@ -34,11 +37,17 @@ export function LqFlowsSection() {
           setFailed(false);
         })
         .catch(() => alive && setFailed(true));
-    void load();
+    };
+    const onVis = () => {
+      if (!document.hidden && Date.now() - lastLoad >= REFRESH_MS) load();
+    };
+    load();
     const id = setInterval(load, REFRESH_MS);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 

@@ -1936,13 +1936,13 @@ header.cl-site-header {
   overflow: hidden;
 }
 
-.cl-stage-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.cl-stage-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .cl-mode-seg {
   display: inline-flex;
   max-width: 100%;
   overflow-x: auto; /* cinco vistas não cabem nos 375 px: a faixa desliza */
   scrollbar-width: none;
-  padding: 3px;
+  padding: 2px;
   border-radius: 9px;
   background: var(--wz-card);
   border: 1px solid var(--wz-border);
@@ -1952,9 +1952,9 @@ header.cl-site-header {
   border-radius: 6px;
   background: transparent;
   color: var(--wz-muted);
-  padding: 6px 13px;
+  padding: 5px 10px;
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease;

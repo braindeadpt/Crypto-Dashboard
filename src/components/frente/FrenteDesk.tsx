@@ -81,16 +81,26 @@ export function FrenteDesk({
   useEffect(() => {
     if (!wantTriggers) return;
     let alive = true;
-    const load = () =>
-      fetch(`/api/lq/hltriggers?coin=${coin}`)
+    let lastLoad = 0;
+    const INTERVAL = 5 * 60_000;
+    const load = () => {
+      if (document.hidden) return;
+      lastLoad = Date.now();
+      void fetch(`/api/lq/hltriggers?coin=${coin}`)
         .then((r) => (r.ok ? (r.json() as Promise<HlTriggersView>) : Promise.reject(new Error(String(r.status)))))
         .then((v) => alive && setHlTriggers(v))
         .catch(() => undefined);
-    void load();
-    const id = setInterval(load, 5 * 60_000);
+    };
+    const onVis = () => {
+      if (!document.hidden && Date.now() - lastLoad >= INTERVAL) load();
+    };
+    load();
+    const id = setInterval(load, INTERVAL);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [coin, wantTriggers]);
   const [railMode, setRailMode] = useState<RailMode>("split");
