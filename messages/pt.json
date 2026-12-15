@@ -108,6 +108,27 @@
     "breatheNote": "A letra respira com a cadência do Maestro (wght ±40, wdth ±4)."
   },
   "market": {
+    "stockPerps": {
+      "title": "Acções em perpétuos",
+      "lede": "Contratos sobre acções que negoceiam 24 horas por dia nas bolsas cripto, com a mesma alavancagem e as mesmas liquidações que o resto do mercado.",
+      "unavailable": "Dados indisponíveis neste momento — a Binance não respondeu.",
+      "index": "índice de referência da Binance: {index}",
+      "basisAbove": "contrato {pct} acima",
+      "basisBelow": "contrato {pct} abaixo",
+      "basisEven": "contrato igual ao índice",
+      "volume": "Volume 24 h",
+      "openInterest": "Posições abertas (Binance)",
+      "funding": "Funding",
+      "fundingValue": "{value}/ano",
+      "longAccounts": "Contas long",
+      "venues": "média de {n} bolsas",
+      "longsLiq": "longs liquidados 24 h",
+      "shortsLiq": "shorts liquidados 24 h",
+      "srcBinance": "Binance às {time}",
+      "srcBoard": "liquidações: liquidate.fun às {time}",
+      "boardDown": "liquidações indisponíveis",
+      "caveat": "Isto não é a cotação da acção na bolsa. É o preço de um contrato perpétuo, que continua a negociar com a bolsa fechada e pode afastar-se dela — sobretudo à noite e ao fim-de-semana. A Strategy (MSTR) é a empresa cotada com mais bitcoin em tesouraria; a NVIDIA (NVDA) aparece porque é das acções com mais alavancagem cripto."
+    },
     "title": "Mercado",
     "subtitle": "Preços, capitalização e movimentos — com contexto operacional.",
     "btc": "Bitcoin",

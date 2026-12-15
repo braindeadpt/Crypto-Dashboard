@@ -2,6 +2,7 @@ import { MercadoDesk } from "@/components/desk/MercadoDesk";
 import { fetchMarketSnapshot } from "@/lib/data/coingecko";
 import { fetchMapLayers } from "@/lib/data/mapLayersServer";
 import { fetchTokenizedStocks } from "@/lib/data/tokenized";
+import { fetchStockPerps } from "@/lib/data/stockPerps";
 import { getRegimeBundle } from "@/lib/data/bundle";
 import { getHistoryPoints } from "@/lib/history/points";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -18,7 +19,7 @@ export default async function MercadoPage({
   setRequestLocale(locale);
   const t = await getTranslations("market");
 
-  const [market, layers, regimeBundle, domSeries, tokenized] = await Promise.all([
+  const [market, layers, regimeBundle, domSeries, tokenized, stockPerps] = await Promise.all([
     fetchMarketSnapshot().catch(() => null),
     fetchMapLayers().catch(() => null),
     getRegimeBundle().catch(() => null),
@@ -27,6 +28,7 @@ export default async function MercadoPage({
       updatedAt: null,
     })),
     fetchTokenizedStocks().catch(() => null),
+    fetchStockPerps().catch(() => []),
   ]);
 
   if (!market) {
@@ -42,6 +44,7 @@ export default async function MercadoPage({
     <MercadoDesk
       market={market}
       tokenized={tokenized}
+      stockPerps={stockPerps}
       layers={layers}
       readings={regimeBundle?.readings ?? null}
       volRealizedPct={regimeBundle?.volRealizedPct ?? null}

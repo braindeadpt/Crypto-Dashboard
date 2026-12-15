@@ -108,6 +108,27 @@
     "breatheNote": "The letterform breathes with the Maestro cadence (wght ±40, wdth ±4)."
   },
   "market": {
+    "stockPerps": {
+      "title": "Stocks on perpetuals",
+      "lede": "Contracts on stocks that trade around the clock on crypto exchanges, with the same leverage and the same liquidations as the rest of the market.",
+      "unavailable": "Data unavailable right now — Binance did not answer.",
+      "index": "Binance reference index: {index}",
+      "basisAbove": "contract {pct} above",
+      "basisBelow": "contract {pct} below",
+      "basisEven": "contract level with the index",
+      "volume": "24h volume",
+      "openInterest": "Open interest (Binance)",
+      "funding": "Funding",
+      "fundingValue": "{value}/yr",
+      "longAccounts": "Long accounts",
+      "venues": "average of {n} exchanges",
+      "longsLiq": "longs liquidated 24h",
+      "shortsLiq": "shorts liquidated 24h",
+      "srcBinance": "Binance at {time}",
+      "srcBoard": "liquidations: liquidate.fun at {time}",
+      "boardDown": "liquidations unavailable",
+      "caveat": "This is not the stock's exchange quote. It is the price of a perpetual contract, which keeps trading while the exchange is closed and can drift away from it — especially at night and on weekends. Strategy (MSTR) is the listed company with the most bitcoin in its treasury; NVIDIA (NVDA) is here because it is among the stocks with the most crypto leverage."
+    },
     "title": "Market",
     "subtitle": "Prices with context — so you understand what is going on.",
     "btc": "Bitcoin",

@@ -16,6 +16,8 @@ import { computeBreadthPct } from "@/lib/regime/engine";
 import { deltaClass, formatNumber, formatPct, priceDecimals } from "@/lib/format";
 import type { MapLayers } from "@/lib/data/mapLayers";
 import type { TokenizedSnapshot } from "@/lib/data/tokenized";
+import type { StockPerp } from "@/lib/data/stockPerps";
+import { StockPerpsStrip } from "./StockPerpsStrip";
 import type { ReadingSet } from "@/lib/reading";
 import type { AssetQuote, MarketSnapshot } from "@/lib/types";
 import type { SeriesPoint } from "@/lib/stats";
@@ -39,12 +41,15 @@ type ViewType = "bubbles" | "treemap" | "list";
 export function MercadoDesk({
   market,
   tokenized = null,
+  stockPerps = null,
   layers,
   readings = null,
   volRealizedPct = null,
 }: {
   market: MarketSnapshot;
   tokenized?: TokenizedSnapshot | null;
+  /** null = não pedido; [] = pedido e a Binance falhou. */
+  stockPerps?: StockPerp[] | null;
   layers?: MapLayers | null;
   readings?: ReadingSet | null;
   volRealizedPct?: number | null;
@@ -436,6 +441,8 @@ export function MercadoDesk({
             </div>
           )}
         </div>
+
+        {stockPerps && <StockPerpsStrip items={stockPerps} />}
 
         {/* Rodapé compacto de 3 destaques reais: Subidas · Quedas · Acções Tokenizadas S&P / Tech */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
