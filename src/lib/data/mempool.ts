@@ -32,11 +32,11 @@ export async function fetchMempoolFees(): Promise<MempoolFees | null> {
     try {
       const [feesRes, mempoolRes] = await Promise.all([
         fetch(`${MP}/v1/fees/recommended`, {
-          next: { revalidate: 120 },
+          cache: "no-store",
           headers: { Accept: "application/json" },
         }),
         fetch(`${MP}/mempool`, {
-          next: { revalidate: 120 },
+          cache: "no-store",
           headers: { Accept: "application/json" },
         }),
       ]);

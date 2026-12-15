@@ -41,10 +41,13 @@ export function OrderFlowStage({
   coin,
   battle,
   livePrice,
+  flowSrc,
 }: {
   coin: FrenteCoin;
   battle: LqBattleState;
   livePrice: number | null;
+  /** Bolsa única de onde vêm os negócios ao segundo; sem valor = agregado. */
+  flowSrc?: string;
 }) {
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
@@ -449,7 +452,7 @@ export function OrderFlowStage({
         ctx.font = "600 9px 'IBM Plex Sans', sans-serif";
         ctx.fillStyle = C.faint;
         ctx.textAlign = "left";
-        ctx.fillText("VOLUME TAKER & CVD AO VIVO", padL, subY + 10);
+        ctx.fillText(flowSrc ? `VOLUME TAKER & CVD · ${flowSrc.toUpperCase()}` : "VOLUME TAKER & CVD AO VIVO", padL, subY + 10);
 
         const maxD = Math.max(...ds.map((x) => Math.abs(x.d)), 1);
         const bw2 = pw2 / ds.length;
@@ -497,7 +500,7 @@ export function OrderFlowStage({
       ro.disconnect();
       obs.disconnect();
     };
-  }, [fl, motion.subdued]);
+  }, [fl, motion.subdued, flowSrc]);
 
   const buyPct = totals.total > 0 ? (totals.buy / totals.total) * 100 : 50;
   const spotBuyPct = totals.sb + totals.ss > 0 ? (totals.sb / (totals.sb + totals.ss)) * 100 : 50;

@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { wss } from "@/lib/data/sources";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
+import type { LqBigTrade, LqFlowFrame } from "@/lib/hooks/useLiquidateBattle";
 import {
-  bucketizeTrades,
+  addTrade,
   mergeBuckets,
   type FlowBucket,
   type RawTrade,
@@ -16,6 +17,8 @@ export type OrderflowState = {
   connection: OrderflowConnection;
   /** Seed histórico fundido com a sessão ao vivo, buckets de 1m asc. */
   buckets: FlowBucket[];
+  /** Últimos ~10 min, um fotograma por segundo com negócios. */
+  frames: LqFlowFrame[];
   /** Totais da sessão (desde que a página abriu). */
   sessionBuyUsd: number;
   sessionSellUsd: number;
@@ -27,6 +30,9 @@ const MAX_BACKOFF_MS = 30_000;
 const PIPE_DEAD_MS = 12_000;
 const SESSION_WINDOW_MS = 12 * 3600_000;
 const PUBLISH_MS = 1000;
+const MAX_FRAMES = 600;
+/** Um negócio só conta como grande a partir daqui. */
+const BIG_TRADE_USD = 100_000;
 
 type BinanceAggTrade = {
   e?: string;
@@ -64,12 +70,16 @@ export function useOrderflow(
   const [state, setState] = useState<OrderflowState>({
     connection: "connecting",
     buckets: seed as FlowBucket[],
+    frames: [],
     sessionBuyUsd: 0,
     sessionSellUsd: 0,
     tradesPerMin: 0,
   });
 
-  const tradesRef = useRef<RawTrade[]>([]);
+  /** Só os negócios desde a última publicação; o resto já está nos buckets. */
+  const pendingRef = useRef<RawTrade[]>([]);
+  const minutesRef = useRef<Map<number, FlowBucket>>(new Map());
+  const framesRef = useRef<LqFlowFrame[]>([]);
   const seedRef = useRef(seed as FlowBucket[]);
   const wsRef = useRef<WebSocket | null>(null);
   const connRef = useRef<OrderflowConnection>("connecting");
@@ -86,11 +96,14 @@ export function useOrderflow(
   // Reset à troca de moeda.
   useEffect(() => {
     seedRef.current = seed as FlowBucket[];
-    tradesRef.current = [];
+    pendingRef.current = [];
+    minutesRef.current = new Map();
+    framesRef.current = [];
     tradeCountRef.current = [];
     setState({
       connection: connRef.current,
       buckets: seed as FlowBucket[],
+      frames: [],
       sessionBuyUsd: 0,
       sessionSellUsd: 0,
       tradesPerMin: 0,
@@ -103,16 +116,42 @@ export function useOrderflow(
     const cfg = FRENTE_COIN_CONFIG[coin];
 
     const publish = () => {
-      const cutoff = Date.now() - SESSION_WINDOW_MS;
-      tradesRef.current = tradesRef.current.filter((tr) => tr.time >= cutoff);
-      const minute = bucketizeTrades(tradesRef.current, 60);
-      const merged = mergeBuckets(seedRef.current, minute);
+      const pending = pendingRef.current;
+      pendingRef.current = [];
+      const minutes = minutesRef.current;
+      const cutoffSec = (Date.now() - SESSION_WINDOW_MS) / 1000;
+      for (const k of minutes.keys()) if (k < cutoffSec) minutes.delete(k);
 
+      if (pending.length) {
+        const f: LqFlowFrame = { at: Date.now(), b: 0, s: 0, n: 0, nb: 0, ns: 0, big: [] };
+        const venue = cfg.venue === "hyperliquid" ? "Hyperliquid" : "Binance";
+        for (const tr of pending) {
+          const usd = tr.price * tr.qty;
+          if (!(usd > 0)) continue;
+          addTrade(minutes, tr, 60);
+          f.n++;
+          if (tr.takerBuy) {
+            f.b += usd;
+            f.nb++;
+          } else {
+            f.s += usd;
+            f.ns++;
+          }
+          if (usd >= BIG_TRADE_USD) {
+            const big: LqBigTrade = { side: tr.takerBuy ? "buy" : "sell", usd, p: tr.price, venue };
+            f.big.push(big);
+          }
+        }
+        framesRef.current = [...framesRef.current, f].slice(-MAX_FRAMES);
+      }
+
+      const minute = [...minutes.values()].sort((a, b) => a.time - b.time);
+      const merged = mergeBuckets(seedRef.current, minute);
       let buy = 0;
       let sell = 0;
-      for (const tr of tradesRef.current) {
-        if (tr.takerBuy) buy += tr.price * tr.qty;
-        else sell += tr.price * tr.qty;
+      for (const b of minute) {
+        buy += b.buyUsd;
+        sell += b.sellUsd;
       }
       const now = Date.now();
       tradeCountRef.current = tradeCountRef.current.filter((t) => now - t < 60_000);
@@ -120,6 +159,7 @@ export function useOrderflow(
       setState({
         connection: connRef.current,
         buckets: merged,
+        frames: framesRef.current,
         sessionBuyUsd: buy,
         sessionSellUsd: sell,
         tradesPerMin: tradeCountRef.current.length,
@@ -127,7 +167,7 @@ export function useOrderflow(
     };
 
     const ingest = (tr: RawTrade) => {
-      tradesRef.current.push(tr);
+      pendingRef.current.push(tr);
       tradeCountRef.current.push(Date.now());
     };
 

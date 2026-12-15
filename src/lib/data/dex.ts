@@ -46,7 +46,7 @@ function chainLabel(chainId: string, locale: "pt" | "en"): string {
 
 async function fetchDexBoosts(): Promise<DexHotToken[]> {
   const res = await fetch(`${DEXS}/token-boosts/top/v1`, {
-    next: { revalidate: 120 },
+    cache: "no-store",
     headers: { Accept: "application/json" },
   });
   if (!res.ok) return [];
@@ -67,7 +67,7 @@ async function fetchDexBoosts(): Promise<DexHotToken[]> {
       try {
         const pr = await fetch(
           `${DEXS}/latest/dex/tokens/${row.tokenAddress}`,
-          { next: { revalidate: 120 }, headers: { Accept: "application/json" } },
+          { cache: "no-store", headers: { Accept: "application/json" } },
         );
         if (!pr.ok) return;
         const json = (await pr.json()) as {
@@ -109,7 +109,7 @@ async function fetchGeckoTrending(network: string): Promise<DexHotToken[]> {
   try {
     const res = await fetch(
       `${GT}/api/v2/networks/${network}/trending_pools?page=1`,
-      { next: { revalidate: 180 }, headers: { Accept: "application/json" } },
+      { cache: "no-store", headers: { Accept: "application/json" } },
     );
     if (!res.ok) return [];
     const json = (await res.json()) as {

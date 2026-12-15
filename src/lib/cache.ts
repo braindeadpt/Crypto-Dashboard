@@ -15,6 +15,60 @@ const memory = new Map<string, CacheEntry<unknown>>();
 const inflight = new Map<string, Promise<unknown>>();
 
 /* ------------------------------------------------------------------ */
+/* Limite de idade.                                                     */
+/* O unstable_cache devolve o valor antigo SEM limite de idade e só     */
+/* actualiza por trás: num site com poucas visitas, o primeiro visitante */
+/* via números de há dias como se fossem de agora. Passada a folga,      */
+/* espera-se pela actualização que o Next já pôs a correr.               */
+/*                                                                       */
+/* Os fetchers usam `cache: "no-store"`: uma segunda cache por baixo     */
+/* devolvia dados velhos com hora de leitura nova (Regra nº1).           */
+/* ------------------------------------------------------------------ */
+
+type Stamped<T> = { data: T; at: number };
+
+const STALE_GRACE_MS = 5 * 60_000;
+/** Não prender a página a uma fonte lenta: depois disto serve-se o que há. */
+const REFRESH_WAIT_MS = 4_000;
+
+/** Actualizações a correr, por chave — as que o Next lança por trás incluídas. */
+const refreshing = new Map<string, Promise<Stamped<unknown>>>();
+
+function refresh<T>(key: string, fetcher: () => Promise<T>): Promise<Stamped<T>> {
+  const running = refreshing.get(key) as Promise<Stamped<T>> | undefined;
+  if (running) return running;
+  const p = (async () => ({ data: await fetcher(), at: Date.now() }))();
+  refreshing.set(key, p);
+  const done = () => {
+    if (refreshing.get(key) === p) refreshing.delete(key);
+  };
+  p.then(done, done);
+  return p;
+}
+
+/**
+ * O valor novo, se o actual passou da idade e o novo chegar a tempo; senão o actual.
+ * Uma falha da actualização propaga-se, para contar no circuito.
+ */
+export async function preferFresh<T>(
+  entry: Stamped<T>,
+  maxAgeMs: number,
+  pending: Promise<Stamped<T>> | undefined,
+  waitMs = REFRESH_WAIT_MS,
+): Promise<Stamped<T>> {
+  if (!pending || Date.now() - entry.at <= maxAgeMs) return entry;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooSlow = new Promise<Stamped<T>>((resolve) => {
+    timer = setTimeout(() => resolve(entry), waitMs);
+  });
+  try {
+    return await Promise.race([pending, tooSlow]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Circuit-breaker por fonte (prefixo da chave = host/família).        */
 /* 3 falhas 429/5xx seguidas abrem o circuito durante 5 min: serve-se   */
 /* o último valor bom sem bater à rede; sem stale, falha como antes.   */
@@ -106,7 +160,7 @@ export async function cachedFetch<T>(
   if (pending) return pending;
 
   const revalidateSec = Math.max(30, Math.round(ttlMs / 1000));
-  const cached = unstable_cache(fetcher, [key], {
+  const cached = unstable_cache(() => refresh(key, fetcher), [key, "v2"], {
     revalidate: revalidateSec,
     tags: [sourceKey],
   });
@@ -115,15 +169,25 @@ export async function cachedFetch<T>(
     try {
       // Fora do servidor Next (scripts, testes) não há incrementalCache —
       // corre o fetcher directamente, a camada de memória continua a valer.
-      const data = await cached().catch((err: unknown) => {
+      const stored = await cached().catch((err: unknown) => {
         if (
           err instanceof Error &&
           err.message.includes("incrementalCache missing")
         ) {
-          return fetcher() as Promise<T>;
+          return refresh(key, fetcher);
         }
         throw err;
       });
+      const pending = refreshing.get(key) as Promise<Stamped<T>> | undefined;
+      let data = stored.data;
+      try {
+        ({ data } = await preferFresh(stored, ttlMs + STALE_GRACE_MS, pending));
+      } catch (err) {
+        // Há valor antigo (com a sua hora verdadeira): serve-se, e tenta-se daqui a pouco.
+        noteSourceFailure(sourceKey, err);
+        memory.set(key, { data, expires: Date.now() + 30_000 });
+        return data;
+      }
       memory.set(key, { data, expires: Date.now() + ttlMs });
       noteSourceSuccess(sourceKey);
       return data;

@@ -53,7 +53,7 @@ export async function fetchFrenteCandles(
     async () => {
       const res = await fetch(
         `${FAPI}/fapi/v1/klines?symbol=${cfg.binanceSymbol}&interval=${interval}&limit=${limit}`,
-        { next: { revalidate: 60 }, headers: { Accept: "application/json" } },
+        { cache: "no-store", headers: { Accept: "application/json" } },
       );
       if (!res.ok) throw new Error(`Binance futures klines ${res.status}`);
       const raw = (await res.json()) as (string | number)[][];

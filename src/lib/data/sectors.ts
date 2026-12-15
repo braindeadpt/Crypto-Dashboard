@@ -102,10 +102,19 @@ export async function ingestSectorsSnapshot(): Promise<{
   thematic: number;
   historyDays: number;
 }> {
-  const res = await fetch(`${CG}/coins/categories?order=market_cap_desc`, {
-    cache: "no-store",
-    headers: cgHeaders(),
-  });
+  // Só corre no ingest (nunca num render), por isso pode esperar: um 429 da
+  // CoinGecko passa ao fim de alguns segundos.
+  const load = () =>
+    fetch(`${CG}/coins/categories?order=market_cap_desc`, {
+      cache: "no-store",
+      headers: cgHeaders(),
+    });
+  let res = await load();
+  for (const waitMs of [15_000, 30_000]) {
+    if (res.status !== 429) break;
+    await new Promise((r) => setTimeout(r, waitMs));
+    res = await load();
+  }
   if (!res.ok) throw new Error(`CoinGecko categories ${res.status}`);
   const raw = (await res.json()) as CgCategory[];
 

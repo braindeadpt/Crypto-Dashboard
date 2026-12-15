@@ -165,6 +165,9 @@ export function FrontlineChart({
   liquidations,
   calmMode = false,
   fallbackSrc,
+  boardTime,
+  flowSrc,
+  priceIsLive,
   flowHistory,
   hlTriggers,
 }: {
@@ -177,6 +180,12 @@ export function FrontlineChart({
   calmMode?: boolean;
   /** Fonte de reserva activa quando o stream principal caiu (ex.: "Binance"). */
   fallbackSrc?: string;
+  /** Hora do quadro partilhado, quando a página trabalha com fotografias. */
+  boardTime?: string | null;
+  /** Bolsa única de onde vem o volume; sem valor = agregado. */
+  flowSrc?: string;
+  /** false enquanto o preço é o do servidor: não se desenha como ponto de agora. */
+  priceIsLive: boolean;
   /** Últimas 24 h de compras/vendas a mercado, só Binance (1 m) — histórico da faixa de volume. */
   flowHistory?: FlowBucket[];
   /** Analista: stops e take-profits pendentes na Hyperliquid (API paga da liquidate.fun). */
@@ -201,7 +210,7 @@ export function FrontlineChart({
     options: false,
   });
 
-  const dataRef = useRef({ battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers });
+  const dataRef = useRef({ battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers });
   const modeRef = useRef(viewMode);
   const winRef = useRef(winIdx);
   const zoomRef = useRef(zoomIdx);
@@ -234,7 +243,7 @@ export function FrontlineChart({
   );
 
   useEffect(() => {
-    dataRef.current = { battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers };
+    dataRef.current = { battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers };
     if (seenRef.current == null) {
       seenRef.current = new Set(liquidations.map((e) => e.id));
       return;
@@ -245,7 +254,7 @@ export function FrontlineChart({
       seen.add(e.id);
       queueRef.current.push(e);
     }
-  }, [battle, candles, heatmap, livePrice, liquidations, flowHistory, hlTriggers]);
+  }, [battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers]);
 
   useEffect(() => {
     modeRef.current = viewMode;
@@ -834,7 +843,7 @@ export function FrontlineChart({
       }
       // rasto próprio: amostra o preço vivo a cada segundo e preenche o que o stream não trouxe
       const ot = ownTrailRef.current;
-      if (!ot.length || now - ot[ot.length - 1].t >= 1000) {
+      if (d.priceIsLive && (!ot.length || now - ot[ot.length - 1].t >= 1000)) {
         ot.push({ t: now, p: price });
         if (ot.length > 4000) ot.splice(0, ot.length - 4000);
       }
@@ -844,7 +853,7 @@ export function FrontlineChart({
       for (const q of ot) {
         if (q.t > lastStreamT + 1500 && q.t >= t0w - 60_000) pts.push(q);
       }
-      if (!pts.length || pts[pts.length - 1].t < now - 1000) {
+      if (!pts.length || (d.priceIsLive && pts[pts.length - 1].t < now - 1000)) {
         pts.push({ t: now, p: price });
       }
       pts.sort((a, b) => a.t - b.t);
@@ -1555,7 +1564,7 @@ export function FrontlineChart({
               : covStart > t0w + binMs
                 ? ` · ${t("volSince", { time: hhmm(covStart) })}`
                 : "";
-        const head = `${t("volLane")}`;
+        const head = flowSrc ? t("volLaneSrc", { src: flowSrc }) : t("volLane");
         const body =
           covStart == null
             ? ` · ${sinceTxt}`
@@ -1707,6 +1716,8 @@ export function FrontlineChart({
           />
           {fallbackSrc
             ? t("connFallback", { src: fallbackSrc })
+            : battle.supported && boardTime && battle.connection === "live"
+              ? t("boardShort", { time: boardTime })
             : battle.supported
               ? t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
               : t("battleUnsupported")}

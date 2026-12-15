@@ -13,10 +13,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 | App | Next.js App Router + TypeScript, `src/app/[locale]`, PT-PT first, EN second |
 | Product | Daily market-orientation desk — briefing + synthesis, **not** a price tracker or trading terminal |
 | i18n | `next-intl`; all user-facing strings live in `messages/pt.json` / `messages/en.json` |
-| Data | Free APIs only: CoinGecko, mempool.space, Etherscan V2, Farside (ETF), Alternative.me, Binance, DefiLlama, Hyperliquid. Warzone (`/`) also reads the liquidate.fun board stream (aggregated liquidations, heat estimate, flow, walls) — owner-approved Dec 2026; if it stalls >30 s the page falls back automatically to Binance (`forceOrder`, `aggTrade`, `markPrice` on `fstream…/market/…`) + Hyperliquid + own heat model, and says so on screen |
+| Data | Free APIs only: CoinGecko, mempool.space, Etherscan V2, Farside (ETF), Alternative.me, Binance, DefiLlama, Hyperliquid. Warzone (`/`) also reads the liquidate.fun board stream (aggregated liquidations, heat estimate, flow, walls) — owner-approved Dec 2026; if it goes stale (>90 s on snapshots, >30 s on the live stream) the page falls back automatically to Binance (`forceOrder`, `aggTrade`, `markPrice` on `fstream…/market/…`) + Hyperliquid + own heat model, and says so on screen |
 | Density | Dial Essencial/Operador/Analista via `useExpertise` + `ExpertiseGate` |
 | Quality | `lint && typecheck && test:unit && build && test:e2e` — all green before commit |
-| Deploy | Vercel-shaped Next.js app (dynamic server routes OK) |
+| Deploy | Everything on Vercel (Hobby). The Warzone reads the liquidate.fun board as a **shared 30 s snapshot** (`/api/frente/lqsnap`, CDN-cached), while price, trades and Binance liquidations go straight from the browser to the exchange. Never hold a connection open on Vercel: it bills memory the whole time and running out of quota pauses the whole account, including the owner's other sites. `NEXT_PUBLIC_LQ_MODE=live` (per-visitor stream) is for local use or a paid plan only |
 
 An agent that ignores this invents prices, adds trade signals, writes
 Brazilian Portuguese, or stacks redundant cards. Don't.

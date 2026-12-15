@@ -35,13 +35,13 @@ type BinanceKlineRow = [number, string, string, string, string, string, ...unkno
 async function fetchCexHeatmap(symbol: string, coin: FrenteCoin): Promise<HeatmapData | null> {
   const [oiRows, takerRows, klineRows] = await Promise.all([
     fetch(`${FAPI}/futures/data/openInterestHist?symbol=${symbol}&period=1h&limit=500`, {
-      next: { revalidate: 900 },
+      cache: "no-store",
     }).then((r) => (r.ok ? (r.json() as Promise<BinanceOiRow[]>) : [])),
     fetch(`${FAPI}/futures/data/takerlongshortRatio?symbol=${symbol}&period=1h&limit=500`, {
-      next: { revalidate: 900 },
+      cache: "no-store",
     }).then((r) => (r.ok ? (r.json() as Promise<BinanceTakerRow[]>) : [])),
     fetch(`${FAPI}/fapi/v1/klines?symbol=${symbol}&interval=1h&limit=500`, {
-      next: { revalidate: 900 },
+      cache: "no-store",
     }).then((r) => (r.ok ? (r.json() as Promise<BinanceKlineRow[]>) : [])),
   ]);
 

@@ -69,7 +69,7 @@ export function useFrentePrices(
         ticks[coin] = {
           price: s.price,
           fundingRate: s.fundingRate,
-          lastUpdate: Date.now(),
+          lastUpdate: 0, // valor do servidor: ainda não é um tique da bolsa
         };
       }
     }

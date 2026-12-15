@@ -211,7 +211,7 @@ function Transfers({ tr, t, fl, usd, detailed }: { tr: TransfersView; t: T; fl: 
       </ul>
 
       <div>
-        <h4 className="font-mono text-[0.75rem] uppercase tracking-[0.1em] text-faint">{t("netTitle")}</h4>
+        <h4 className="font-mono text-[0.75rem] text-faint">{t("netTitle")}</h4>
         <ul className="mt-2 space-y-1.5">
           {tr.netSides.map((s) => (
             <li key={s.name} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2">
@@ -241,7 +241,7 @@ function Transfers({ tr, t, fl, usd, detailed }: { tr: TransfersView; t: T; fl: 
 
       {detailed && (
         <div>
-          <h4 className="font-mono text-[0.75rem] uppercase tracking-[0.1em] text-faint">{t("largestTitle")}</h4>
+          <h4 className="font-mono text-[0.75rem] text-faint">{t("largestTitle")}</h4>
           <ol className="mt-2 divide-y divide-line">
             {tr.largest.map((r, i) => (
               <li key={`${r.t}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 py-1.5 text-[0.8125rem]">

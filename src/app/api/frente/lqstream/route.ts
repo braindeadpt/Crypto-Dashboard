@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { isFrenteCoin } from "@/lib/frente/coins";
 import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { LQ_MODE } from "@/lib/frente/lqMode";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,8 +12,16 @@ export const dynamic = "force-dynamic";
  * embora aceite clientes server-side. A /frente precisa mesmo do stream vivo;
  * esta rota mantém o upstream fora do browser e devolve os mesmos frames por
  * Server-Sent Events same-origin. Não altera nem completa dados.
+ *
+ * Desligada por defeito: a Warzone usa fotografias partilhadas (/lqsnap).
+ * Na Vercel uma ligação aberta gasta memória o tempo todo e, no plano
+ * gratuito, ~6 h/dia esgotam a quota e a conta inteira é pausada.
+ * NEXT_PUBLIC_LQ_MODE=live liga-a — só em local ou num plano pago.
  */
 export async function GET(req: NextRequest) {
+  if (LQ_MODE !== "live") {
+    return Response.json({ error: "live mode is off" }, { status: 503 });
+  }
   const rawCoin = req.nextUrl.searchParams.get("coin")?.toUpperCase() ?? "";
   if (!isFrenteCoin(rawCoin) || !LQFUN_COINS.includes(rawCoin)) {
     return Response.json({ error: "unsupported coin" }, { status: 400 });

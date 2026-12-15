@@ -24,7 +24,7 @@ export async function fetchFundingMap(): Promise<{
 }> {
   return cachedFetch("binance:funding:all", 90_000, async () => {
     const res = await fetch(`${FAPI}/fapi/v1/premiumIndex`, {
-      next: { revalidate: 90 },
+      cache: "no-store",
       headers: { Accept: "application/json" },
     });
     if (!res.ok) throw new Error(`Binance premiumIndex ${res.status}`);

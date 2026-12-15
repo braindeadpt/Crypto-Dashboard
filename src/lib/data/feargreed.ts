@@ -6,7 +6,7 @@ const FNG = `${http("alternative")}/fng/`;
 export async function fetchFearGreed() {
   return cachedFetch("sentiment:fng", 300_000, async () => {
     const res = await fetch(`${FNG}?limit=1`, {
-      next: { revalidate: 300 },
+      cache: "no-store",
     });
     if (!res.ok) throw new Error("Fear&Greed fetch failed");
     const json = (await res.json()) as {
@@ -28,7 +28,7 @@ export async function fetchFearGreedHistory(days = 30): Promise<FngPoint[]> {
   return cachedFetch(`sentiment:fng-history:${days}`, 300_000, async () => {
     const res = await fetch(
       `${FNG}?limit=${days}`,
-      { next: { revalidate: 300 } },
+      { cache: "no-store" },
     );
     if (!res.ok) throw new Error("Fear&Greed history fetch failed");
     const json = (await res.json()) as {

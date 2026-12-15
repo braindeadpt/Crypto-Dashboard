@@ -2232,6 +2232,7 @@ header.cl-site-header {
 .cl-prints-card { display: flex; flex-direction: column; min-height: 0; }
 .cl-prints-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 6px; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .cl-prints-list li {
+  flex: none; /* com a lista cheia rola; sem isto as linhas esmagavam-se */
   position: relative;
   display: grid;
   grid-template-columns: 44px 1fr auto;

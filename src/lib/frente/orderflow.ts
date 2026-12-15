@@ -29,11 +29,11 @@ export async function fetchOrderflowSeed(
       const [takerRes, klinesRes] = await Promise.all([
         fetch(
           `${FAPI}/futures/data/takerlongshortRatio?symbol=${cfg.binanceSymbol}&period=1h&limit=500`,
-          { next: { revalidate: 900 }, headers: { Accept: "application/json" } },
+          { cache: "no-store", headers: { Accept: "application/json" } },
         ),
         fetch(
           `${FAPI}/fapi/v1/klines?symbol=${cfg.binanceSymbol}&interval=1h&limit=500`,
-          { next: { revalidate: 900 }, headers: { Accept: "application/json" } },
+          { cache: "no-store", headers: { Accept: "application/json" } },
         ),
       ]);
       if (!takerRes.ok) throw new Error(`Binance taker ${takerRes.status}`);

@@ -23,26 +23,27 @@ export type RawTrade = {
   takerBuy: boolean;
 };
 
+/** Soma um trade ao seu bucket (altera `map`). Trades inválidos são ignorados. */
+export function addTrade(map: Map<number, FlowBucket>, tr: RawTrade, bucketSec: number): void {
+  if (!Number.isFinite(tr.price) || !Number.isFinite(tr.qty) || tr.qty <= 0) return;
+  const t = Math.floor(tr.time / 1000 / bucketSec) * bucketSec;
+  let b = map.get(t);
+  if (!b) {
+    b = { time: t, buyUsd: 0, sellUsd: 0 };
+    map.set(t, b);
+  }
+  const usd = tr.price * tr.qty;
+  if (tr.takerBuy) b.buyUsd += usd;
+  else b.sellUsd += usd;
+}
+
 /** Agrega trades em buckets de `bucketSec` segundos, ordenados asc. */
 export function bucketizeTrades(
   trades: readonly RawTrade[],
   bucketSec: number,
 ): FlowBucket[] {
   const map = new Map<number, FlowBucket>();
-  for (const tr of trades) {
-    if (!Number.isFinite(tr.price) || !Number.isFinite(tr.qty) || tr.qty <= 0) {
-      continue;
-    }
-    const t = Math.floor(tr.time / 1000 / bucketSec) * bucketSec;
-    let b = map.get(t);
-    if (!b) {
-      b = { time: t, buyUsd: 0, sellUsd: 0 };
-      map.set(t, b);
-    }
-    const usd = tr.price * tr.qty;
-    if (tr.takerBuy) b.buyUsd += usd;
-    else b.sellUsd += usd;
-  }
+  for (const tr of trades) addTrade(map, tr, bucketSec);
   return [...map.values()].sort((a, b) => a.time - b.time);
 }
 

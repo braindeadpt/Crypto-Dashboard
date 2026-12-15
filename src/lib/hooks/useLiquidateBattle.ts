@@ -1,5 +1,7 @@
 "use client";
 
+import { liqKey } from "@/lib/frente/lqMerge";
+import { openLqStream, type LqStream } from "@/lib/frente/lqStreamClient";
 import { useEffect, useRef, useState } from "react";
 import type { FrenteCoin } from "@/lib/frente/coins";
 import { LQFUN_COINS } from "@/lib/frente/lqfun";
@@ -290,10 +292,6 @@ const EMPTY = (supported: boolean): LqBattleState => ({
   lastMessageAt: null,
 });
 
-function liqId(e: Omit<LqLiquidation, "id">): string {
-  return `${e.ts}-${e.venue}-${e.sym}-${e.side}-${e.p}-${e.usd}`;
-}
-
 function validLiq(e: Omit<LqLiquidation, "id"> | undefined): e is Omit<LqLiquidation, "id"> {
   return !!(
     e &&
@@ -313,7 +311,7 @@ function mergeLiqs(
   const out = [...current];
   for (const raw of incoming) {
     if (!validLiq(raw)) continue;
-    const e: LqLiquidation = { ...raw, id: liqId(raw) };
+    const e: LqLiquidation = { ...raw, id: liqKey(raw) };
     if (seen.has(e.id)) continue;
     seen.add(e.id);
     out.push(e);
@@ -340,14 +338,13 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
 
   const stateRef = useRef(state);
   const dirtyRef = useRef(false);
-  const wsRef = useRef<EventSource | null>(null);
+  const wsRef = useRef<LqStream | null>(null);
   const connRef = useRef<LqConnection>(state.connection);
   const backoffRef = useRef(1000);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const publishTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const watchdogTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef = useRef(false);
-  const skipCloseReconnectRef = useRef(false);
   const lastFrameAtRef = useRef(0);
 
   useEffect(() => {
@@ -431,16 +428,11 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       const ws = wsRef.current;
       wsRef.current = null;
       if (!ws) return;
-      skipCloseReconnectRef.current = true;
-      ws.onopen = null;
-      ws.onmessage = null;
-      ws.onerror = null;
       try {
         ws.close();
       } catch {
         /* ignore */
       }
-      skipCloseReconnectRef.current = false;
     };
 
     const ingestFlow = (
@@ -468,9 +460,9 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       markDirty();
     };
 
-    const handleMsg = (d: RawMsg) => {
+    const handleMsg = (d: RawMsg, at: number) => {
       if (!d || (d.c && d.c !== coin) || (d.coin && d.coin !== coin)) return;
-      lastFrameAtRef.current = Date.now();
+      lastFrameAtRef.current = at;
       if (connRef.current !== "live") connRef.current = "live";
       const cur = stateRef.current;
       cur.lastMessageAt = lastFrameAtRef.current;
@@ -479,11 +471,11 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
         case "snap": {
           if (typeof d.price === "number") {
             cur.price = d.price;
-            if (!cur.priceTrail.length) cur.priceTrail = [{ t: Date.now(), p: d.price }];
+            if (!cur.priceTrail.length) cur.priceTrail = [{ t: at, p: d.price }];
           }
           if (d.heat?.grid && Array.isArray(d.heat.live)) cur.heat = d.heat;
           cur.walls = Array.isArray(d.walls) ? d.walls : [];
-          if (Array.isArray(d.liqs)) cur.liquidations = mergeLiqs([], d.liqs);
+          if (Array.isArray(d.liqs)) cur.liquidations = mergeLiqs(cur.liquidations, d.liqs);
           if (d.cas) cur.casualties = d.cas;
           if (d.flow) ingestFlow(d.flow);
           if (d.troops) cur.troops = d.troops;
@@ -614,45 +606,31 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       disposeSocket();
       setConnection(backoffRef.current > 1000 ? "reconnecting" : "connecting");
 
-      const ws = new EventSource(`/api/frente/lqstream?coin=${coin.toLowerCase()}`);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (stoppedRef.current) {
-          disposeSocket();
-          return;
-        }
-        backoffRef.current = 1000;
-        lastFrameAtRef.current = 0;
-      };
-
-      ws.onmessage = (ev) => {
-        try {
-          const envelope = JSON.parse(String(ev.data)) as
-            | { t: "frame"; data: RawMsg | RawMsg[] }
-            | { t: "proxy"; state?: string };
-          if (envelope.t === "proxy") {
-            if (envelope.state === "closed" || envelope.state === "error") {
-              connRef.current = "reconnecting";
-              dirtyRef.current = true;
-            }
+      let gotData = false;
+      wsRef.current = openLqStream(coin, {
+        onOpen: () => {
+          if (stoppedRef.current) {
+            disposeSocket();
             return;
           }
-          const parsed = envelope.data;
-          if (Array.isArray(parsed)) {
-            for (const d of parsed) handleMsg(d);
-          } else {
-            handleMsg(parsed);
+          lastFrameAtRef.current = 0;
+        },
+        onMessage: (m, at) => {
+          // A espera só volta ao mínimo com dados: ligar e cair logo não conta.
+          if (!gotData) {
+            gotData = true;
+            backoffRef.current = 1000;
           }
-        } catch {
-          /* ignore */
-        }
-      };
-
-      ws.onerror = () => {
-        if (skipCloseReconnectRef.current || stoppedRef.current) return;
-        setConnection("reconnecting");
-      };
+          try {
+            handleMsg(m as RawMsg, at);
+          } catch {
+            /* mensagem malformada — ignorar */
+          }
+        },
+        onInterrupted: () => {
+          if (!stoppedRef.current) setConnection("reconnecting");
+        },
+      });
     };
 
     const onVisibility = () => {
@@ -674,7 +652,8 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
     }, PUBLISH_MS);
 
     watchdogTimer.current = setInterval(() => {
-      if (stoppedRef.current || !wsRef.current) return;
+      // Com fotografias, passar 30 s sem mensagens é o normal.
+      if (stoppedRef.current || !wsRef.current || wsRef.current.bursty) return;
       const silent =
         lastFrameAtRef.current > 0 && Date.now() - lastFrameAtRef.current > PIPE_DEAD_MS;
       if (silent) {

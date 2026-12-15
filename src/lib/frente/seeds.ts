@@ -48,12 +48,18 @@ const CG_ID_BY_COIN: Partial<Record<FrenteCoin, string>> = {
   XMR: "monero",
 };
 
+/** "Variação 24 h" de um mercado lido há mais do que isto já não é das últimas 24 h. */
+const CHANGE_MAX_AGE_MS = 60 * 60_000;
+
 export function buildFrenteSeeds(input: {
   derivs: DerivativesSnapshot | null;
   hlCtx: HlAssetCtx | null;
   market: MarketSnapshot | null;
 }): Record<FrenteCoin, FrentePerpSeed> {
   const { derivs, hlCtx, market } = input;
+
+  const marketAge = market ? Date.now() - Date.parse(market.updatedAt) : Infinity;
+  const changeOk = marketAge <= CHANGE_MAX_AGE_MS;
 
   // chave string — HYPEUSDT não faz parte da união PerpSymbol mas pode
   // aparecer na config; lookup por string é o contrato honesto.
@@ -77,7 +83,9 @@ export function buildFrenteSeeds(input: {
         change24h:
           hlCtx && hlCtx.prevDayPrice > 0
             ? ((hlCtx.markPrice - hlCtx.prevDayPrice) / hlCtx.prevDayPrice) * 100
-            : quote?.change24h ?? null,
+            : changeOk
+              ? (quote?.change24h ?? null)
+              : null,
         fundingAnnualized: hlCtx?.fundingAnnualized ?? null,
         openInterestUsd: hlCtx?.openInterestUsd ?? null,
         // HL não publica histórico de OI — lacuna declarada (null, não 0).
@@ -94,7 +102,7 @@ export function buildFrenteSeeds(input: {
       coin,
       venue: cfg.venue,
       price: perp?.markPrice ?? quote?.price ?? null,
-      change24h: quote?.change24h ?? null,
+      change24h: changeOk ? (quote?.change24h ?? null) : null,
       fundingAnnualized: perp?.fundingAnnualized ?? null,
       openInterestUsd: perp?.openInterestUsd ?? null,
       oiChange24hPct: perp?.oiChange24hPct ?? null,

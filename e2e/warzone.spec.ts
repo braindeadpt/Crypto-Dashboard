@@ -176,4 +176,31 @@ test.describe("Warzone · página inicial", () => {
     const all = await page.getByTestId("battle-narrative").innerText();
     expect(all).not.toMatch(/\b(compra|vende|comprar|vender|buy now|sell now)\b/i);
   });
+
+  test("quadro parado: passa para a Binance e o livro antigo desaparece (Regra nº1)", async ({ page }) => {
+    test.setTimeout(150_000);
+    // Uma só fotografia, já com 70 s; as seguintes falham, como numa quebra real.
+    let served = false;
+    await page.route("**/api/frente/lqsnap?**", (route) => {
+      if (served) return route.fulfill({ status: 502, body: "" });
+      served = true;
+      const at = Date.now() - 70_000;
+      return route.fulfill({
+        status: 200,
+        headers: { "content-type": "application/json", date: new Date().toUTCString() },
+        body: JSON.stringify({
+          at,
+          msgs: [{ t: "rest", at, price: 50_000, b: { "0.01": [77_700_000, 33_300_000] } }],
+        }),
+      });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHome(page, { level: "analyst" });
+    const book = page.getByTestId("analyst-strip").locator(".cl-an-cell").nth(1);
+    await expect(book, "o livro chega da fotografia").toContainText("77,7", { timeout: 20_000 });
+    await expect(page.locator(".cl-live-badge"), "a hora do quadro está à vista").toContainText("quadro das");
+    await expect(page.getByText("reserva: Binance").first()).toBeVisible({ timeout: 60_000 });
+    await expect(book, "valor com mais de 90 s não fica como actual").not.toContainText("77,7");
+    await expect(book).toContainText("—");
+  });
 });

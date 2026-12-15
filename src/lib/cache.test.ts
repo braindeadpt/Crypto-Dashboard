@@ -5,6 +5,7 @@ import {
   breakerState,
   cachedFetch,
   clearCache,
+  preferFresh,
 } from "@/lib/cache";
 
 function failing(msg: string) {
@@ -131,4 +132,23 @@ test("erro com code === 'rate' conta para o circuit-breaker mesmo sem '429' na m
     await assert.rejects(cachedFetch(`lqtest:r${i}`, 60_000, rateErr));
   }
   assert.equal(breakerState("lqtest").openUntil > Date.now(), true);
+});
+
+test("valor dentro da idade serve-se sem esperar pela actualização", async () => {
+  const entry = { data: "agora", at: Date.now() - 1_000 };
+  const never = new Promise<typeof entry>(() => {});
+  assert.equal((await preferFresh(entry, 60_000, never)).data, "agora");
+});
+
+test("valor com dias nunca passa por actual: espera pelo novo", async () => {
+  const old = { data: "há 9 dias", at: Date.now() - 9 * 86_400_000 };
+  const fresh = new Promise<typeof old>((r) => setTimeout(() => r({ data: "novo", at: Date.now() }), 10));
+  assert.equal((await preferFresh(old, 60_000, fresh)).data, "novo");
+});
+
+test("fonte lenta não prende a página; falha propaga-se para o circuito", async () => {
+  const old = { data: "velho", at: 0 };
+  assert.equal((await preferFresh(old, 60_000, new Promise<typeof old>(() => {}), 10)).data, "velho");
+  await assert.rejects(preferFresh(old, 60_000, Promise.reject(new Error("HTTP 500"))), /500/);
+  assert.equal((await preferFresh(old, 60_000, undefined)).data, "velho");
 });

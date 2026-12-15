@@ -31,7 +31,7 @@ export type DerivativesSnapshot = {
 
 async function fapi<T>(path: string): Promise<T> {
   const res = await fetch(`${FAPI}${path}`, {
-    next: { revalidate: 60 },
+    cache: "no-store",
     headers: { Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Binance ${res.status}: ${path}`);

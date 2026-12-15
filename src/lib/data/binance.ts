@@ -5,7 +5,7 @@ const FAPI = http("binance_rest");
 
 async function binance<T>(path: string): Promise<T> {
   const res = await fetch(`${FAPI}${path}`, {
-    next: { revalidate: 30 },
+    cache: "no-store",
     headers: { Accept: "application/json" },
   });
   if (!res.ok) throw new Error(`Binance ${res.status}: ${path}`);
@@ -60,7 +60,7 @@ export async function fetchKlines(
     async () => {
       const res = await fetch(
         `${http("binance_spot")}/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`,
-        { next: { revalidate: 60 }, headers: { Accept: "application/json" } },
+        { cache: "no-store", headers: { Accept: "application/json" } },
       );
       if (!res.ok) throw new Error(`Binance klines ${res.status}`);
       const raw = (await res.json()) as (string | number)[][];

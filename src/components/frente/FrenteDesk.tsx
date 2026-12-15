@@ -17,6 +17,8 @@ import { useLiquidateBattle } from "@/lib/hooks/useLiquidateBattle";
 import { useForceLiquidations, type ForceLiqSymbol } from "@/lib/hooks/useForceLiquidations";
 import { useOrderflow } from "@/lib/hooks/useOrderflow";
 import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { LQ_MODE, LQ_STALE_MS } from "@/lib/frente/lqMode";
+import { fromForceLiq, mergeTape } from "@/lib/frente/lqMerge";
 import { useFrentePrices } from "@/lib/hooks/useFrentePrices";
 import { useHyperliquidLive } from "@/lib/hooks/useHyperliquidLive";
 import { useBoardRefresh } from "@/lib/hooks/useBoardRefresh";
@@ -42,6 +44,7 @@ type RailMode = "split" | "wire" | "liqs";
  * - Coluna Direita: Feed versátil (Dividido Notícias+Liquidações · Só Notícias · Só Liquidações)
  */
 const NO_BUCKETS: FlowBucket[] = [];
+const SNAPSHOTS = LQ_MODE === "snapshot";
 
 export function FrenteDesk({
   initialCoin,
@@ -229,7 +232,7 @@ export function FrenteDesk({
       const dead =
         lqConn === "offline" ||
         lqConn === "unsupported" ||
-        (lqLastAt == null ? now - since > 20_000 : now - lqLastAt > 30_000);
+        (lqLastAt == null ? now - since > 20_000 : now - lqLastAt > LQ_STALE_MS);
       setLqStalled(dead);
     };
     const id = setInterval(check, 5_000);
@@ -240,14 +243,31 @@ export function FrenteDesk({
     };
   }, [lqConn, lqLastAt]);
   const fallbackOn = lqStalled;
+  // Com fotografias, o que muda ao segundo vem sempre directo da bolsa; em modo
+  // "live" só quando o stream pára.
+  const venueFeeds = SNAPSHOTS || fallbackOn;
   const fbLiq = useForceLiquidations({
-    enabled: fallbackOn,
+    enabled: venueFeeds,
     symbols: [FRENTE_COIN_CONFIG[coin].binanceSymbol as ForceLiqSymbol],
   });
-  const fbFlow = useOrderflow(coin, NO_BUCKETS, { enabled: fallbackOn });
+  const fbFlow = useOrderflow(coin, NO_BUCKETS, { enabled: venueFeeds });
   const chartBattle = useMemo(
-    () => (fallbackOn ? { ...battle, flowFrames: [], flowBuckets: fbFlow.buckets } : battle),
-    [fallbackOn, battle, fbFlow.buckets],
+    () =>
+      fallbackOn
+        ? {
+            ...battle,
+            flowFrames: fbFlow.frames,
+            flowBuckets: fbFlow.buckets,
+            // Mudam ao segundo: com o stream parado, o último valor já não é verdade.
+            walls: [],
+            flowWindows: {},
+            rest: null,
+            vflow: {},
+          }
+        : SNAPSHOTS
+          ? { ...battle, flowFrames: fbFlow.frames, flowBuckets: fbFlow.buckets }
+          : battle,
+    [fallbackOn, battle, fbFlow.frames, fbFlow.buckets],
   );
 
   useBoardRefresh({ intervalMs: 60_000 });
@@ -283,7 +303,13 @@ export function FrenteDesk({
     cfg.venue === "hyperliquid"
       ? (hl.ctx?.price ?? seed.price)
       : (prices.ticks[coin]?.price ?? seed.price);
-  const livePrice = battle.price ?? venueLivePrice;
+  const venueTickLive =
+    cfg.venue === "hyperliquid"
+      ? hl.connection === "live" && (hl.ctx?.lastUpdate ?? 0) > 0
+      : prices.connection === "live" && (prices.ticks[coin]?.lastUpdate ?? 0) > 0;
+  // Em fotografia ou em reserva, o preço do quadro é antigo: manda o da bolsa.
+  const usesVenuePrice = venueTickLive && venueFeeds;
+  const livePrice = usesVenuePrice ? venueLivePrice : (battle.price ?? venueLivePrice);
 
   // Realce do preço: no máximo um por segundo. O regresso à cor normal é agendado
   // num ref e nunca cancelado pelo tique seguinte (antes ficava preso a vermelho).
@@ -327,31 +353,20 @@ export function FrenteDesk({
     battle.troops?.oi ??
     (cfg.venue === "hyperliquid" ? (hl.ctx?.openInterestUsd ?? seed.openInterestUsd) : seed.openInterestUsd);
 
-  const tapeEvents = useMemo<TapeEvent[]>(
-    () =>
-      fallbackOn
-        ? fbLiq.events.map((e) => ({
-            id: e.id,
-            ts: e.time,
-            side: e.side,
-            price: e.price,
-            usd: e.notional,
-            venue: "Binance",
-            symbol: e.symbol,
-            est: false,
-          }))
-        : battle.liquidations.map((e) => ({
-        id: e.id,
-        ts: e.ts,
-        side: e.side,
-        price: e.p,
-        usd: e.usd,
-        venue: e.venue,
-        symbol: e.sym,
-        est: e.est,
-      })),
-    [fallbackOn, fbLiq.events, battle.liquidations],
-  );
+  const tapeEvents = useMemo<TapeEvent[]>(() => {
+    const symbol = FRENTE_COIN_CONFIG[coin].binanceSymbol;
+    const live = venueFeeds ? fbLiq.events.filter((e) => e.symbol === symbol).map(fromForceLiq) : [];
+    return mergeTape(fallbackOn ? [] : battle.liquidations, live).map((e) => ({
+      id: e.id,
+      ts: e.ts,
+      side: e.side,
+      price: e.p,
+      usd: e.usd,
+      venue: e.venue,
+      symbol: e.sym,
+      est: e.est,
+    }));
+  }, [coin, venueFeeds, fallbackOn, fbLiq.events, battle.liquidations]);
 
   // Manchete do dia: veredicto curto + frase de suporte, sempre a partir de dados reais
   // (liquidações 24h, variação do dia, alavancagem estimada a ±2 %). Correlação, nunca causa.
@@ -442,15 +457,20 @@ export function FrenteDesk({
   const liveAt = battle.lastMessageAt;
   const srcLq = t("srcLiquidate");
   // "em directo" só com a ligação viva — o preço do servidor no arranque também é um preço
-  const venueTickLive = cfg.venue === "hyperliquid" ? hl.connection === "live" : prices.connection === "live";
   const priceSrc =
-    battle.price != null
+    battle.price != null && !usesVenuePrice
       ? t("vitalWhen", { src: srcLq, time: fmtTime(liveAt) })
       : venueTickLive
         ? t("vitalLive", { src: venueName })
         : livePrice != null
           ? t("vitalWhenLoad", { src: venueName })
           : null;
+  // De quando é o quadro partilhado; vazio sem quadro, em reserva ou em modo "live".
+  const boardTime =
+    SNAPSHOTS && !fallbackOn && liveAt
+      ? new Date(liveAt).toLocaleTimeString(tz, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      : null;
+  const flowSrc = venueFeeds ? venueName : undefined;
   const liqWhen = fallbackOn
     ? t("vitalLqDown")
     : battle.casualties
@@ -514,6 +534,7 @@ export function FrenteDesk({
               {priceSrc && (
                 <p className="cl-hero-src" suppressHydrationWarning>
                   {coin} · {priceSrc}
+                  {boardTime ? ` · ${t("boardAt", { src: srcLq, time: boardTime })}` : ""}
                 </p>
               )}
               <div data-testid="battle-narrative">
@@ -609,11 +630,14 @@ export function FrenteDesk({
                     coin={coin}
                     battle={chartBattle}
                     fallbackSrc={fallbackOn ? "Binance" : undefined}
+                    boardTime={boardTime}
+                    flowSrc={flowSrc}
                     flowHistory={flowHistoryByCoin[coin]}
                     hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null}
                     candles={candles}
                     heatmap={heatmap}
                     livePrice={livePrice}
+                    priceIsLive={venueTickLive || battle.price != null}
                     calmMode={calmMode}
                     liquidations={tapeEvents.map((e) => ({
                       id: e.id,
@@ -634,7 +658,7 @@ export function FrenteDesk({
             )}
             {stageMode === "recap" && <RecapStage coin={coin} />}
             {stageMode === "flow" && (
-              <OrderFlowStage coin={coin} battle={battle} livePrice={livePrice} />
+              <OrderFlowStage coin={coin} battle={chartBattle} livePrice={livePrice} flowSrc={flowSrc} />
             )}
             {stageMode === "intel" && (
               <IntelStage
@@ -820,6 +844,8 @@ export function FrenteDesk({
                   connectionLabel={
                     fallbackOn
                       ? t("connFallback", { src: "Binance" })
+                      : boardTime
+                        ? t(fbLiq.connection === "live" ? "tapeLiveBoard" : "boardShort", { time: boardTime })
                       : t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
                   }
                 />

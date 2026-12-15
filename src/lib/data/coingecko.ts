@@ -21,7 +21,7 @@ function cgHeaders(): HeadersInit {
 
 async function cg<T>(path: string, attempt = 0): Promise<T> {
   const res = await fetch(`${CG}${path}`, {
-    next: { revalidate: 60 },
+    cache: "no-store",
     headers: cgHeaders(),
   });
   /**
