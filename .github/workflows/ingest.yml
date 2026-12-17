@@ -51,8 +51,15 @@ jobs:
           COINGECKO_DEMO_API_KEY: ${{ secrets.COINGECKO_DEMO_API_KEY }}
           COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
 
+      - name: Recover missing BTC observations from Binance archives
+        run: |
+          python3 scripts/recover-binance-history.test.py
+          python3 scripts/recover-binance-history.py --write
+
       - name: Validate snapshots
-        run: npm run snapshots:validate
+        run: |
+          npm run snapshots:validate
+          node --test scripts/check-stale-snapshots.test.mjs
 
       - name: Commit updated snapshots
         run: |
@@ -85,6 +92,8 @@ jobs:
           if [ -z "$existing" ]; then
             gh label create ingest --color D93F0B --description "Falhas da ingestão automática" 2>/dev/null || true
             gh issue create --title "$title" --label ingest --body-file stale.txt
+          else
+            gh issue edit "$existing" --body-file stale.txt
           fi
 
       - name: Report failure as an Issue

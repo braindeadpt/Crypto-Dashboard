@@ -249,7 +249,7 @@ async function scrapeAsset(
   };
 }
 
-function buildSignal(btc: EtfAssetFlows, eth: EtfAssetFlows): EtfSnapshot["signal"] {
+export function buildSignal(btc: EtfAssetFlows, eth: EtfAssetFlows): EtfSnapshot["signal"] {
   const b = btc.latest?.totalUsdM ?? 0;
   const e = eth.latest?.totalUsdM ?? 0;
   const combined = b + e;

@@ -21,19 +21,19 @@ export function mergeDailyPoints(
   incoming: SeriesPoint[],
   maxDays = 90,
 ): SeriesPoint[] {
-  const map = new Map<string, number>();
+  const map = new Map<string, SeriesPoint>();
   for (const p of existing) {
     if (!Number.isFinite(p.v)) continue;
-    map.set(dayKey(p.t), p.v);
+    map.set(dayKey(p.t), p);
   }
   for (const p of incoming) {
     if (!Number.isFinite(p.v)) continue;
-    map.set(dayKey(p.t), p.v);
+    map.set(dayKey(p.t), p);
   }
   return [...map.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-maxDays)
-    .map(([t, v]) => ({ t, v }));
+    .map(([t, point]) => ({ ...point, t }));
 }
 
 /** UTC hour key YYYY-MM-DDTHH */
@@ -52,19 +52,19 @@ export function mergeHourlyPoints(
   incoming: SeriesPoint[],
   maxHours = 720,
 ): SeriesPoint[] {
-  const map = new Map<string, number>();
+  const map = new Map<string, SeriesPoint>();
   for (const p of existing) {
     if (!Number.isFinite(p.v)) continue;
-    map.set(hourKey(p.t), p.v);
+    map.set(hourKey(p.t), p);
   }
   for (const p of incoming) {
     if (!Number.isFinite(p.v)) continue;
-    map.set(hourKey(p.t), p.v);
+    map.set(hourKey(p.t), p);
   }
   return [...map.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .slice(-maxHours)
-    .map(([t, v]) => ({ t, v }));
+    .map(([t, point]) => ({ ...point, t }));
 }
 
 /** Append/overwrite today's point only (for metrics without API history). */

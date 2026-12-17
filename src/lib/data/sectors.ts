@@ -8,8 +8,8 @@ import { dayKey, utcToday } from "@/lib/history/series";
 import { computeMetricContext, type SeriesPoint } from "@/lib/stats";
 import { http } from "@/lib/data/sources";
 
-const CG = `${http("coingecko")}/api/v3`;
-const STALE_MS = 30 * 60_000;
+const CG = `${http("coingecko_categories")}/api/v3`;
+const STALE_MS = 6 * 60 * 60_000;
 const HISTORY_DAYS = 35;
 const THEMATIC_COUNT = 24;
 
@@ -108,11 +108,17 @@ export async function ingestSectorsSnapshot(): Promise<{
     fetch(`${CG}/coins/categories?order=market_cap_desc`, {
       cache: "no-store",
       headers: cgHeaders(),
+      signal: AbortSignal.timeout(15_000),
     });
   let res = await load();
   for (const waitMs of [15_000, 30_000]) {
     if (res.status !== 429) break;
-    await new Promise((r) => setTimeout(r, waitMs));
+    const retryAfter = res.headers.get("retry-after");
+    const delay = retryAfter == null ? waitMs : /^\d+$/.test(retryAfter)
+      ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    if (delay > 60_000) break;
+    await res.body?.cancel();
+    await new Promise((r) => setTimeout(r, Math.max(waitMs, Number.isFinite(delay) ? delay : 0)));
     res = await load();
   }
   if (!res.ok) throw new Error(`CoinGecko categories ${res.status}`);

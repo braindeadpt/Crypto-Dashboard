@@ -22,7 +22,7 @@ export type TvlSource = "historicalChainTvl" | "chainsSum";
  * Downloads large DefiLlama payloads + Farside ETF HTML, writes slim snapshots,
  * then refreshes history, liquidity (stables) and sector rotation.
  */
-export async function refreshHeavySnapshots(): Promise<{
+export async function refreshHeavySnapshots(recoverEtf?: () => Promise<boolean>): Promise<{
   yieldsPools: number;
   defiProtocols: number;
   totalTvl: number;
@@ -57,9 +57,17 @@ export async function refreshHeavySnapshots(): Promise<{
       }),
     ingestEtfSnapshot()
       .then(() => (recordOk("farside"), true))
-      .catch((e) => {
+      .catch(async (e) => {
         const msg = e instanceof Error ? e.message : String(e);
         console.warn("[etf ingest]", msg);
+        const recovered = await recoverEtf?.().catch((err: unknown) => {
+          console.warn("[etf recovery]", err);
+          return false;
+        });
+        if (recovered) {
+          recordOk("farside");
+          return true;
+        }
         recordError("farside", msg);
         return false;
       }),
@@ -114,11 +122,11 @@ export async function refreshHeavySnapshots(): Promise<{
     const sec = await ingestSectorsSnapshot();
     sectorsThematic = sec.thematic;
     sectorsHistoryDays = sec.historyDays;
-    recordOk("coingecko", sec.thematic);
+    recordOk("coingecko_categories", sec.thematic);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.warn("[sectors ingest]", msg);
-    recordError("coingecko", msg);
+    recordError("coingecko_categories", msg);
   }
 
   // Persiste o rasto de saúde desta corrida (merge com o ficheiro anterior).

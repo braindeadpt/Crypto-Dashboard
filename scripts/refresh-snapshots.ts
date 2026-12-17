@@ -1,8 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { parseFarsideTable, type EtfAssetFlows, type EtfSnapshot } from "../src/lib/data/etf";
+import { buildSignal, parseFarsideTable, type EtfAssetFlows, type EtfSnapshot } from "../src/lib/data/etf";
 import { refreshHeavySnapshots } from "../src/lib/data/refreshHeavy";
-import { flushHealth, recordOk } from "../src/lib/data/health";
 import { writeSnapshot } from "../src/lib/data/snapshotStore";
 import { http } from "../src/lib/data/sources";
 
@@ -59,7 +58,7 @@ function streak(history: { totalUsdM: number }[]): number {
 }
 
 function sumLast(history: { totalUsdM: number }[], n: number): number | null {
-  if (!history.length) return null;
+  if (history.length < n) return null;
   return history.slice(-n).reduce((s, d) => s + d.totalUsdM, 0);
 }
 
@@ -91,37 +90,7 @@ async function seedEtfViaCurl(): Promise<boolean> {
     }
     if (!flows.BTC || !flows.ETH) return false;
 
-    const b = flows.BTC.latest!.totalUsdM;
-    const e = flows.ETH.latest!.totalUsdM;
-    const combined = b + e;
-    const b5 = flows.BTC.sum5dUsdM ?? 0;
-    let signal: EtfSnapshot["signal"];
-    if (combined > 50 && b5 > 0) {
-      signal = {
-        tone: "up",
-        spotBidPt:
-          "Fluxos ETF spot positivos — procura institucional via canais spot.",
-        spotBidEn: "Positive spot ETF flows — institutional spot demand.",
-      };
-    } else if (combined < -50 && b5 < 0) {
-      signal = {
-        tone: "down",
-        spotBidPt: "Saídas líquidas nos ETF spot — pressão de venda institucional.",
-        spotBidEn: "Net spot ETF outflows — institutional selling pressure.",
-      };
-    } else if (Math.abs(combined) < 20) {
-      signal = {
-        tone: "neutral",
-        spotBidPt: "Fluxos ETF próximos de neutro.",
-        spotBidEn: "ETF flows near flat.",
-      };
-    } else {
-      signal = {
-        tone: "warn",
-        spotBidPt: "Sinal misto entre ETF de BTC e ETH.",
-        spotBidEn: "Mixed BTC vs ETH ETF signal.",
-      };
-    }
+    const signal = buildSignal(flows.BTC, flows.ETH);
 
     const snap: EtfSnapshot = {
       btc: flows.BTC,
@@ -135,8 +104,6 @@ async function seedEtfViaCurl(): Promise<boolean> {
     } as EtfSnapshot & { source: string };
 
     await writeSnapshot("etf", snap, "farside.co.uk (curl seed script)");
-    recordOk("farside");
-    await flushHealth();
     console.log("ETF snapshot seeded via curl");
     return true;
   } catch (e) {
@@ -148,14 +115,10 @@ async function seedEtfViaCurl(): Promise<boolean> {
 async function main() {
   console.log("Refreshing heavy DefiLlama snapshots…");
   const started = Date.now();
-  const result = await refreshHeavySnapshots();
+  const result = await refreshHeavySnapshots(seedEtfViaCurl);
   console.log(
     `Done in ${((Date.now() - started) / 1000).toFixed(1)}s — yields=${result.yieldsPools} protocols=${result.defiProtocols} etfOk=${result.etfOk} TVL=${result.tvlSource} historyPts=${result.historyPoints}`,
   );
-  if (!result.etfOk) {
-    console.log("Retrying ETF via curl seed (offline ingest only)…");
-    await seedEtfViaCurl();
-  }
 }
 
 main().catch((e) => {

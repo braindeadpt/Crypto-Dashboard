@@ -38,6 +38,16 @@ export const SOURCES = {
     needsKey: true,
     docsUrl: "https://docs.coingecko.com",
   },
+  coingecko_categories: {
+    id: "coingecko_categories",
+    name: "CoinGecko categories",
+    shortName: "CoinGecko",
+    host: "api.coingecko.com",
+    kind: "snapshot",
+    ttlSec: 0,
+    needsKey: true,
+    docsUrl: "https://docs.coingecko.com",
+  },
   binance_rest: {
     id: "binance_rest",
     name: "Binance Futures",
