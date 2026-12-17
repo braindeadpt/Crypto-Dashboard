@@ -15,7 +15,8 @@
     "learn": "Learn",
     "tools": "Wallet",
     "desk": "Desk",
-    "aria": "Primary navigation"
+    "aria": "Primary navigation",
+    "install": "Install"
   },
   "theme": {
     "label": "Theme",
@@ -27,7 +28,8 @@
     "footerNote": "Read-only · Non-custodial · Liquidations via public stream",
     "styleGuide": "Design system",
     "methodology": "Methodology",
-    "skipToContent": "Skip to content"
+    "skipToContent": "Skip to content",
+    "install": "Install app"
   },
   "style": {
     "title": "Design system",
@@ -1956,5 +1958,53 @@
     "levTitle": "Leverage",
     "levTooltip": "Annualized perpetual funding rate (positive = longs pay shorts) and latest daily spot ETF net flow.",
     "fundingYr": "funding/yr"
+  },
+  "install": {
+    "eyebrow": "Install · 1 minute",
+    "title": "The observatory on your home screen.",
+    "lead": "Install CLAREZA as a web app. It opens in its own window, without the address bar, and always returns to the Warzone.",
+    "statusInstalled": "Installed on this device",
+    "statusInstalledBody": "You are using CLAREZA in its own window.",
+    "statusNative": "Ready for direct installation",
+    "statusNativeBody": "This browser can already install CLAREZA without manual steps.",
+    "statusManual": "Browser-guided installation",
+    "statusManualBody": "Follow the three steps for your device. Nothing needs to be downloaded from a store.",
+    "installNow": "Install now",
+    "installing": "Opening the prompt…",
+    "installAccepted": "Prompt accepted — look for the CLAREZA icon on the home screen or in the app list.",
+    "installDismissed": "Prompt closed — follow the manual steps.",
+    "platformGroup": "Choose device",
+    "android": "Android",
+    "iphone": "iPhone",
+    "stepsLabel": "Installation steps",
+    "step": "Step {number}",
+    "androidSteps": {
+      "oneTitle": "Open in Chrome",
+      "oneBody": "If you arrived from another app, open CLAREZA in Android Chrome.",
+      "twoTitle": "Open the menu",
+      "twoBody": "Next to the address bar, tap the three dots and choose “Install and create shortcut”. On some phones it appears as “Install app” or “Add to Home screen”.",
+      "threeTitle": "Confirm “Install”",
+      "threeBody": "The CLAREZA icon is placed on the home screen or in the app list and opens in its own window."
+    },
+    "iphoneSteps": {
+      "oneTitle": "Open in Safari",
+      "oneBody": "On iPhone, Safari is the most direct path. If you opened the link inside another app, choose to open it in Safari.",
+      "twoTitle": "Tap Share",
+      "twoBody": "It is the square with an upward arrow. In compact Safari it may sit inside the ⋯ menu.",
+      "threeTitle": "Add to Home Screen",
+      "threeBody": "Scroll down the share sheet and choose “Add to Home Screen”. If “Open as Web App” appears, keep it on; confirm with “Add”."
+    },
+    "missingOptionTitle": "Can't see the option?",
+    "missingOptionAndroid": "Check that you are using an up-to-date Chrome. Not every Android browser exposes web app installation.",
+    "missingOptionIphone": "In the share sheet, scroll to the end and tap “Edit Actions” to enable “Add to Home Screen”.",
+    "factsTitle": "What changes",
+    "factWindowTitle": "Its own window",
+    "factWindowBody": "No tabs or address bar — the reading takes over the screen.",
+    "factLaunchTitle": "Direct entry",
+    "factLaunchBody": "One tap on the icon opens the Warzone, without searching for the address.",
+    "factReadOnlyTitle": "The same observatory",
+    "factReadOnlyBody": "It remains read-only: no custody, no private keys and no recovery phrases.",
+    "connectionNote": "CLAREZA needs an internet connection. Because it handles live market data, it does not fake an offline mode with old numbers.",
+    "desktopNote": "On a computer, Chrome or Edge may show an install icon in the address bar when installation is available."
   }
 }

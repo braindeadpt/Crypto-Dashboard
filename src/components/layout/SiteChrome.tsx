@@ -6,6 +6,8 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/format";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
+import { InstallHeaderButton } from "@/components/pwa/InstallHeaderButton";
+import "@/components/pwa/installBus";
 import { LanguageToggle } from "./LanguageToggle";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -151,6 +153,7 @@ export function SiteHeader() {
         </nav>
         <div className="flex shrink-0 items-center gap-1.5">
           <LisbonClock />
+          <InstallHeaderButton />
           <ExpertiseDial compact />
           <ThemeToggle />
           <LanguageToggle />
@@ -193,6 +196,12 @@ export function SiteFooter() {
               className="text-label text-faint hover:text-accent"
             >
               {t("methodology")}
+            </Link>
+            <Link
+              href="/instalar"
+              className="text-label text-faint hover:text-accent"
+            >
+              {t("install")}
             </Link>
           </p>
         </div>

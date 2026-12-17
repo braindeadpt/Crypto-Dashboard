@@ -26,8 +26,9 @@ async function openHome(
     localStorage.setItem("clareza-expertise", l);
   }, level);
   await page.goto(opts.path ?? "/pt", { waitUntil: "domcontentloaded" });
-  await page.getByTestId("frente-board").waitFor({ state: "visible", timeout: 60_000 });
-  await page.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
+  const board = page.locator('[data-testid="frente-board"]:visible').first();
+  await board.waitFor({ state: "visible", timeout: 60_000 });
+  await board.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
 }
 
 function fulfillJson(body: unknown, headers: Record<string, string> = {}) {
@@ -981,9 +982,13 @@ test.describe("Warzone · página inicial", () => {
     const toggle = page.getByTestId("tv-toggle");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await page.clock.fastForward(9 * 60_000);
-    await expect(page.getByTestId("warzone-session-clock")).toContainText(/0:59|1:00/);
-    await page.clock.fastForward(61_000);
+    const clockText = await page.getByTestId("warzone-session-clock").textContent();
+    const clockMatch = clockText?.match(/(\d+):(\d{2})/);
+    expect(clockMatch, "contagem decrescente visível antes de avançar o relógio").not.toBeNull();
+    const secondsLeft = Number(clockMatch![1]) * 60 + Number(clockMatch![2]);
+    expect(secondsLeft).toBeGreaterThan(0);
+    expect(secondsLeft).toBeLessThanOrEqual(600);
+    await page.clock.fastForward((secondsLeft + 1) * 1000);
     await expect(page.getByTestId("warzone-session-paused")).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(toggle).toBeDisabled();

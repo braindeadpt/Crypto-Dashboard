@@ -1,6 +1,6 @@
 import { Archivo, Martian_Mono, Newsreader } from "next/font/google";
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { themeBootstrapScript } from "@/lib/theme";
 import { entryBootstrapScript } from "@/lib/motion";
 import "./globals.css";
@@ -40,14 +40,28 @@ const serif = Newsreader({
 });
 
 export const metadata: Metadata = {
+  applicationName: "CLAREZA Crypto",
   title: "CLAREZA Crypto — Observatório de mercado",
   description:
     "Observatório de mercado crypto para operadores: preços, derivados, liquidações ao vivo, DeFi e contexto — PT-PT.",
+  appleWebApp: {
+    capable: true,
+    title: "CLAREZA",
+    statusBarStyle: "black",
+  },
+  other: {
+    "apple-mobile-web-app-capable": "yes",
+  },
   alternates: {
     types: {
       "application/rss+xml": "/feed.xml",
     },
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#080a0d",
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -15,7 +15,8 @@
     "learn": "Aprender",
     "tools": "Carteira",
     "desk": "Mesa",
-    "aria": "Navegação principal"
+    "aria": "Navegação principal",
+    "install": "Instalar"
   },
   "theme": {
     "label": "Tema",
@@ -27,7 +28,8 @@
     "footerNote": "Read-only · Sem custódia · Liquidações via stream público",
     "styleGuide": "Sistema de design",
     "methodology": "Metodologia",
-    "skipToContent": "Saltar para o conteúdo"
+    "skipToContent": "Saltar para o conteúdo",
+    "install": "Instalar aplicação"
   },
   "style": {
     "title": "Sistema de design",
@@ -1956,5 +1958,53 @@
     "levTitle": "Alavancagem",
     "levTooltip": "Funding anualizado do activo (positivo = longs pagam a shorts) e fluxo diário líquido dos ETFs spot.",
     "fundingYr": "funding/ano"
+  },
+  "install": {
+    "eyebrow": "Instalação · 1 minuto",
+    "title": "O observatório no ecrã principal.",
+    "lead": "Instala a CLAREZA como aplicação web. Abre numa janela própria, sem barra de endereço, e volta sempre à Warzone.",
+    "statusInstalled": "Instalada neste dispositivo",
+    "statusInstalledBody": "Estás a usar a CLAREZA em janela própria.",
+    "statusNative": "Pronta para instalação directa",
+    "statusNativeBody": "Este navegador já pode instalar a CLAREZA sem passos manuais.",
+    "statusManual": "Instalação guiada pelo navegador",
+    "statusManualBody": "Segue os três passos do teu dispositivo. Não é preciso descarregar nada de uma loja.",
+    "installNow": "Instalar agora",
+    "installing": "A abrir o pedido…",
+    "installAccepted": "Pedido aceite — procura o ícone da CLAREZA no ecrã principal ou na lista de aplicações.",
+    "installDismissed": "Pedido fechado — segue os passos manuais.",
+    "platformGroup": "Escolher dispositivo",
+    "android": "Android",
+    "iphone": "iPhone",
+    "stepsLabel": "Passos de instalação",
+    "step": "Passo {number}",
+    "androidSteps": {
+      "oneTitle": "Abre no Chrome",
+      "oneBody": "Se chegaste por outra aplicação, abre a CLAREZA no Chrome do Android.",
+      "twoTitle": "Abre o menu",
+      "twoBody": "Junto à barra de endereço, toca nos três pontos e escolhe «Instalar e criar atalho». Em alguns telemóveis aparece «Instalar aplicação» ou «Adicionar ao ecrã principal».",
+      "threeTitle": "Confirma em «Instalar»",
+      "threeBody": "O ícone da CLAREZA fica no ecrã principal ou na lista de aplicações e abre em janela própria."
+    },
+    "iphoneSteps": {
+      "oneTitle": "Abre no Safari",
+      "oneBody": "No iPhone, o caminho mais directo é o Safari. Se abriste a ligação dentro de outra aplicação, escolhe abrir no Safari.",
+      "twoTitle": "Toca em Partilhar",
+      "twoBody": "É o quadrado com uma seta para cima. No Safari compacto pode estar dentro do menu ⋯.",
+      "threeTitle": "Adiciona ao ecrã principal",
+      "threeBody": "Desce na folha de partilha e escolhe «Adicionar ao ecrã principal». Se aparecer «Abrir como aplicação web», deixa activo; confirma em «Adicionar»."
+    },
+    "missingOptionTitle": "Não vês a opção?",
+    "missingOptionAndroid": "Confirma que estás no Chrome actualizado. Nem todos os navegadores Android expõem a instalação de aplicações web.",
+    "missingOptionIphone": "Na folha de partilha, desce até ao fim e toca em «Editar ações» para activar «Adicionar ao ecrã principal».",
+    "factsTitle": "O que muda",
+    "factWindowTitle": "Janela própria",
+    "factWindowBody": "Sem separadores nem barra de endereço — a leitura ocupa o ecrã.",
+    "factLaunchTitle": "Entrada directa",
+    "factLaunchBody": "Um toque no ícone abre a Warzone, sem procurar o endereço.",
+    "factReadOnlyTitle": "O mesmo observatório",
+    "factReadOnlyBody": "Continua read-only: sem custódia, sem chaves privadas e sem frases de recuperação.",
+    "connectionNote": "A CLAREZA precisa de ligação à internet. Por tratar dados de mercado ao vivo, não finge um modo offline com números antigos.",
+    "desktopNote": "Num computador, o Chrome ou Edge podem mostrar um ícone de instalação na barra de endereço quando a instalação estiver disponível."
   }
 }

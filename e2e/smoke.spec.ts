@@ -13,6 +13,7 @@ const DESTINATIONS = [
   "/pt/brief",
   "/pt/estilo",
   "/pt/metodologia",
+  "/pt/instalar",
 ] as const;
 
 const LEGACY_REDIRECTS = [

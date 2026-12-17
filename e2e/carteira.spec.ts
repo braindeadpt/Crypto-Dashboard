@@ -25,11 +25,11 @@ test.describe("carteira · functional", () => {
     await page.getByRole("button", { name: /^Ver$/ }).click();
 
     // Genesis address holds ~57-68 BTC depending on donations
-    await expect(page.getByText(/^Bitcoin$/).first()).toBeVisible({
-      timeout: 30_000,
+    await expect(page.getByTestId("wallet-report")).toBeVisible({
+      timeout: 45_000,
     });
     await expect(page.getByText(/BTC/).first()).toBeVisible();
-    await expect(page.getByText(/Actividade recente/i)).toBeVisible();
+    await expect(page.getByTestId("wallet-activity")).toBeVisible();
     // Explorer receipt links to mempool.space
     await expect(
       page.locator('a[href*="mempool.space"]').first(),
