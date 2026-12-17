@@ -1,5 +1,7 @@
 "use client";
 
+import { Edition } from "@/components/brand/Edition";
+
 import {
   WALLET_CHAINS,
   type WalletView,
@@ -303,12 +305,12 @@ export function CarteiraDesk() {
 
   return (
     <div className="obs-shell section-pad pb-16 pt-6 enter">
-      <header className="max-w-3xl">
+      <Edition motif="vault">
         <h1 className="font-display text-display text-ink">{t("title")}</h1>
         <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
-      </header>
+      </Edition>
 
-      <div className="mt-5 inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1" role="tablist" aria-label={t("title")}>
+      <div className="edition-tabs" role="tablist" aria-label={t("title")}>
         {CARTEIRA_TABS.map((id) => (
           <button
             key={id}
@@ -336,7 +338,7 @@ export function CarteiraDesk() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="rounded-xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-label text-muted">
+            <label htmlFor="wallet-address" className="text-label text-muted">
               {t("addressLabel")}{" "}
               {/* .text-label força maiúsculas: "0x" não pode virar "0X" */}
               <span style={{ textTransform: "none" }}>(0x… / bc1…)</span>
@@ -364,6 +366,7 @@ export function CarteiraDesk() {
 
           <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
             <input
+              id="wallet-address"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="0x… / bc1…"

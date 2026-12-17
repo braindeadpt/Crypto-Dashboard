@@ -22,7 +22,7 @@ test("os cinco activos e as cinco vistas cabem no telemóvel", async ({ page }) 
   await expect(page.locator(".cl-mode-seg button")).toHaveCount(5);
   for (const width of [320, 375, 430]) {
     await page.setViewportSize({ width, height: 812 });
-    for (const selector of [".site-bar", ".cl-ribbon", ".cl-mode-seg"]) {
+    for (const selector of [".site-bar", "#main .cl-ribbon[role=tablist]", "#main .cl-mode-seg"]) {
       const overflow = await page.locator(selector).evaluate(el => el.scrollWidth - el.clientWidth);
       expect(overflow, `${selector} a ${width}px`).toBeLessThanOrEqual(1);
     }

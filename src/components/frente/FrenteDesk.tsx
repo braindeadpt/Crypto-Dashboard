@@ -178,6 +178,9 @@ export function FrenteDesk({
   }, [coin, wantTriggers]);
   const [railMode, setRailMode] = useState<RailMode>("split");
   const [calmMode, setCalmMode] = useState(false);
+  const directory = useTranslations("directory");
+  const [focused, setFocused] = useState(false);
+  const focusButton = useRef<HTMLButtonElement>(null);
   const [tv, setTv] = useState(false);
   const deskRef = useRef<HTMLDivElement>(null);
   const tvRef = useRef<HTMLButtonElement>(null);
@@ -227,6 +230,16 @@ export function FrenteDesk({
     if (row) row.dataset.impact = "true";
   }, []);
   const [guideOpen, setGuideOpen] = useState(false);
+  useEffect(() => {
+    if (!focused || tv || recording) return;
+    function restore(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      setFocused(false);
+      focusButton.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", restore);
+    return () => window.removeEventListener("keydown", restore);
+  }, [focused, tv, recording]);
   const [heroFlash, setHeroFlash] = useState<"up" | "down" | null>(null);
   const prevHeroRef = useRef<number | null>(null);
 
@@ -682,7 +695,7 @@ export function FrenteDesk({
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div ref={deskRef} className="cl-shell" data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
+      <div ref={deskRef} className="cl-shell" data-focus={focused && !tv} data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
         {/* Faixa superior — 5 activos vivos em simultâneo */}
         <div className="cl-area-ribbon">
           <AssetRibbon
@@ -786,6 +799,15 @@ export function FrenteDesk({
                 <ControlIcon name={calmMode ? "play" : "pause"} />
                 <span>{calmMode ? t("calmModeOn") : t("calmModeOff")}</span>
               </button>
+              {!tv && (
+                <button type="button" className="cl-stage-focus" ref={focusButton}
+                  data-testid="stage-focus" aria-pressed={focused}
+                  title={directory(focused ? "restore" : "focus")}
+                  aria-label={directory(focused ? "restore" : "focus")}
+                  onClick={() => setFocused((value) => !value)}>
+                  <ControlIcon name={focused ? "restore" : "focus"} />
+                </button>
+              )}
               <button type="button" ref={tvRef} className="cl-tv" data-testid="tv-toggle"
                 aria-label={t(tv ? "desk.exit" : "desk.tv")} title={t(tv ? "desk.exit" : "desk.tv")}
                 aria-pressed={tv} disabled={!active && !tv} onClick={() => {
@@ -881,7 +903,10 @@ export function FrenteDesk({
                 )}
               </div>
             )}
-            {stageMode === "recap" && <RecapStage coin={coin} enabled={active} />}
+            {stageMode === "recap" && <RecapStage coin={coin} enabled={active} onReturn={() => {
+              setStageMode("topology");
+              deskRef.current?.querySelector<HTMLButtonElement>(".cl-mode-seg button")?.focus();
+            }} />}
             {stageMode === "flow" && (
               <OrderFlowStage coin={coin} battle={chartBattle} livePrice={livePrice} flowSrc={flowSrc} />
             )}

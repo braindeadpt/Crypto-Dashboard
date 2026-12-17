@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { LanguageToggle } from "./LanguageToggle";
 import { ThemeToggle } from "./ThemeToggle";
+import { SiteIndex } from "./SiteIndex";
 
 const LINKS: {
   href: "/" | "/mercado" | "/fluxos" | "/defi" | "/aprender" | "/ferramentas";
@@ -121,6 +122,7 @@ export function SiteHeader() {
         </nav>
         <div className="site-preferences">
           <LisbonClock />
+          <SiteIndex />
           <ExpertiseDial compact />
           <ThemeToggle />
           <LanguageToggle />

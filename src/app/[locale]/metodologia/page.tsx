@@ -108,24 +108,26 @@ export default async function MetodologiaPage({
         </p>
 
         <h3 className="mt-6 text-label text-faint">{t("postureTitle")}</h3>
-        <table className="mt-2 w-full max-w-2xl border border-line text-meta">
-          <thead>
-            <tr className="border-b border-line text-left text-label text-faint">
-              <th className="px-3 py-2 font-normal">{t("colPosture")}</th>
-              <th className="px-3 py-2 font-normal">{t("colCond")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {postureRows.map((r) => (
-              <tr key={r.name} className="border-b border-line/60 last:border-0">
-                <td className="px-3 py-1.5 text-ink">{r.name}</td>
-                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                  {r.cond}
-                </td>
+        <div className="max-w-full overflow-x-auto" tabIndex={0}>
+          <table className="mt-2 w-full max-w-2xl border border-line text-meta">
+            <thead>
+              <tr className="border-b border-line text-left text-label text-faint">
+                <th className="px-3 py-2 font-normal">{t("colPosture")}</th>
+                <th className="px-3 py-2 font-normal">{t("colCond")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {postureRows.map((r) => (
+                <tr key={r.name} className="border-b border-line/60 last:border-0">
+                  <td className="px-3 py-1.5 text-ink">{r.name}</td>
+                  <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                    {r.cond}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         <div className="mt-6 space-y-4">
           {REGIME_SIGNALS.map((sig) => (
@@ -190,60 +192,64 @@ export default async function MetodologiaPage({
             <p className="mt-1 max-w-3xl text-meta text-muted">
               {t(READING_INTRO[id])} {t("gapNote")}
             </p>
-            <table className="mt-4 w-full max-w-3xl border border-line text-meta">
-              <thead>
-                <tr className="border-b border-line text-left text-label text-faint">
-                  <th className="px-3 py-2 font-normal">{t("colIngredient")}</th>
-                  <th className="px-3 py-2 font-normal">{t("colWeight")}</th>
-                  <th className="px-3 py-2 font-normal">{t("colScale")}</th>
-                  <th className="px-3 py-2 font-normal">{t("colSource")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {spec.ingredients.map((ing) => (
-                  <tr
-                    key={ing.id}
-                    className="border-b border-line/60 last:border-0"
-                  >
-                    <td className="px-3 py-1.5 text-ink">
-                      {isPt ? ing.labelPt : ing.labelEn}
-                    </td>
-                    <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                      {ing.weight}
-                    </td>
-                    <td className="px-3 py-1.5 text-muted">
-                      {isPt ? ing.scalePt : ing.scaleEn}
-                    </td>
-                    <td className="px-3 py-1.5 text-faint">{ing.source}</td>
+            <div className="max-w-full overflow-x-auto" tabIndex={0}>
+              <table className="mt-4 w-full max-w-3xl border border-line text-meta">
+                <thead>
+                  <tr className="border-b border-line text-left text-label text-faint">
+                    <th className="px-3 py-2 font-normal">{t("colIngredient")}</th>
+                    <th className="px-3 py-2 font-normal">{t("colWeight")}</th>
+                    <th className="px-3 py-2 font-normal">{t("colScale")}</th>
+                    <th className="px-3 py-2 font-normal">{t("colSource")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {spec.ingredients.map((ing) => (
+                    <tr
+                      key={ing.id}
+                      className="border-b border-line/60 last:border-0"
+                    >
+                      <td className="px-3 py-1.5 text-ink">
+                        {isPt ? ing.labelPt : ing.labelEn}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                        {ing.weight}
+                      </td>
+                      <td className="px-3 py-1.5 text-muted">
+                        {isPt ? ing.scalePt : ing.scaleEn}
+                      </td>
+                      <td className="px-3 py-1.5 text-faint">{ing.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
             <h3 className="mt-6 text-label text-faint">{t("bandsTitle")}</h3>
-            <table className="mt-2 w-full max-w-2xl border border-line text-meta">
-              <thead>
-                <tr className="border-b border-line text-left text-label text-faint">
-                  <th className="px-3 py-2 font-normal">{t("colCond")}</th>
-                  <th className="px-3 py-2 font-normal">{t("colBand")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bands.map((b) => (
-                  <tr
-                    key={b.band}
-                    className="border-b border-line/60 last:border-0"
-                  >
-                    <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                      {isPt ? b.condPt : b.condEn}
-                    </td>
-                    <td className="px-3 py-1.5 text-ink">
-                      {t(BAND_LABEL[b.band])}
-                    </td>
+            <div className="max-w-full overflow-x-auto" tabIndex={0}>
+              <table className="mt-2 w-full max-w-2xl border border-line text-meta">
+                <thead>
+                  <tr className="border-b border-line text-left text-label text-faint">
+                    <th className="px-3 py-2 font-normal">{t("colCond")}</th>
+                    <th className="px-3 py-2 font-normal">{t("colBand")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {bands.map((b) => (
+                    <tr
+                      key={b.band}
+                      className="border-b border-line/60 last:border-0"
+                    >
+                      <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                        {isPt ? b.condPt : b.condEn}
+                      </td>
+                      <td className="px-3 py-1.5 text-ink">
+                        {t(BAND_LABEL[b.band])}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         );
       })}
@@ -261,28 +267,30 @@ export default async function MetodologiaPage({
         </ol>
 
         <h3 className="mt-6 text-label text-faint">{t("heatLevTableTitle")}</h3>
-        <table className="mt-2 w-full border border-line text-meta">
-          <thead>
-            <tr className="border-b border-line text-left text-label text-faint">
-              <th className="px-3 py-2 font-normal">{t("heatLevCol")}</th>
-              <th className="px-3 py-2 font-normal">{t("heatWeightCol")}</th>
-              <th className="px-3 py-2 font-normal">{t("heatDistCol")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(LEVERAGE_DIST).map(([lev, weight]) => (
-              <tr key={lev} className="border-b border-line/60 last:border-0">
-                <td className="px-3 py-1.5 font-mono tabular-nums text-ink">{lev}</td>
-                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                  {(weight * 100).toFixed(0)}%
-                </td>
-                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                  ±{((1 / parseInt(lev, 10) - MMR) * 100).toFixed(1)}%
-                </td>
+        <div className="max-w-full overflow-x-auto" tabIndex={0}>
+          <table className="mt-2 w-full border border-line text-meta">
+            <thead>
+              <tr className="border-b border-line text-left text-label text-faint">
+                <th className="px-3 py-2 font-normal">{t("heatLevCol")}</th>
+                <th className="px-3 py-2 font-normal">{t("heatWeightCol")}</th>
+                <th className="px-3 py-2 font-normal">{t("heatDistCol")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {Object.entries(LEVERAGE_DIST).map(([lev, weight]) => (
+                <tr key={lev} className="border-b border-line/60 last:border-0">
+                  <td className="px-3 py-1.5 font-mono tabular-nums text-ink">{lev}</td>
+                  <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                    {(weight * 100).toFixed(0)}%
+                  </td>
+                  <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                    ±{((1 / parseInt(lev, 10) - MMR) * 100).toFixed(1)}%
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         <dl className="mt-4 grid grid-cols-1 gap-2 text-meta sm:grid-cols-2">
           <div className="border border-line px-3 py-2">
@@ -304,47 +312,49 @@ export default async function MetodologiaPage({
       {/* Fontes — a tabela é o registo executado (src/lib/data/sources.ts) */}
       <section id="fontes" className="mt-14 scroll-mt-28">
         <h2 className="text-title text-ink">{t("sourcesTitle")}</h2>
-        <table className="mt-4 w-full max-w-3xl border border-line text-meta">
-          <thead>
-            <tr className="border-b border-line text-left text-label text-faint">
-              <th className="px-3 py-2 font-normal">{t("colSourceName")}</th>
-              <th className="px-3 py-2 font-normal">{t("colKind")}</th>
-              <th className="px-3 py-2 font-normal">{t("colTtl")}</th>
-              <th className="px-3 py-2 font-normal">{t("colKey")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.values(SOURCES).map((s) => (
-              <tr key={s.id} className="border-b border-line/60 last:border-0">
-                <td className="px-3 py-1.5 text-ink">
-                  <a
-                    href={s.docsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="transition hover:text-accent"
-                  >
-                    {s.name}
-                  </a>
-                </td>
-                <td className="px-3 py-1.5 text-muted">
-                  {t(`kind_${s.kind}`)}
-                </td>
-                <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
-                  {s.ttlSec === 0
-                    ? "—"
-                    : s.ttlSec >= 3600
-                      ? `${s.ttlSec / 3600} h`
-                      : s.ttlSec >= 60
-                        ? `${s.ttlSec / 60} min`
-                        : `${s.ttlSec} s`}
-                </td>
-                <td className="px-3 py-1.5 text-muted">
-                  {t(s.needsKey ? "keyYes" : "keyNo")}
-                </td>
+        <div className="max-w-full overflow-x-auto" tabIndex={0}>
+          <table className="mt-4 w-full max-w-3xl border border-line text-meta">
+            <thead>
+              <tr className="border-b border-line text-left text-label text-faint">
+                <th className="px-3 py-2 font-normal">{t("colSourceName")}</th>
+                <th className="px-3 py-2 font-normal">{t("colKind")}</th>
+                <th className="px-3 py-2 font-normal">{t("colTtl")}</th>
+                <th className="px-3 py-2 font-normal">{t("colKey")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {Object.values(SOURCES).map((s) => (
+                <tr key={s.id} className="border-b border-line/60 last:border-0">
+                  <td className="px-3 py-1.5 text-ink">
+                    <a
+                      href={s.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="transition hover:text-accent"
+                    >
+                      {s.name}
+                    </a>
+                  </td>
+                  <td className="px-3 py-1.5 text-muted">
+                    {t(`kind_${s.kind}`)}
+                  </td>
+                  <td className="px-3 py-1.5 font-mono tabular-nums text-muted">
+                    {s.ttlSec === 0
+                      ? "—"
+                      : s.ttlSec >= 3600
+                        ? `${s.ttlSec / 3600} h`
+                        : s.ttlSec >= 60
+                          ? `${s.ttlSec / 60} min`
+                          : `${s.ttlSec} s`}
+                  </td>
+                  <td className="px-3 py-1.5 text-muted">
+                    {t(s.needsKey ? "keyYes" : "keyNo")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

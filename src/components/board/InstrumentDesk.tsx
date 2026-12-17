@@ -94,6 +94,7 @@ export function InstrumentDesk({
 }: Props) {
   const t = useTranslations("board");
   const ti = useTranslations("instrumento");
+  const brief = useTranslations("brief");
   const tj = useTranslations("jargon");
   const locale = useLocale();
   const watch = useWatchlist();
@@ -134,10 +135,13 @@ export function InstrumentDesk({
 
   return (
     <div className="obs-shell section-pad pb-16 pt-3 enter">
-      <header className="mb-3">
+      <header className="section-lead mb-3 flex-wrap">
+        <div>
         <p className="text-label text-faint">{ti("eyebrow")}</p>
         <h1 className="font-display text-title text-ink">{ti("title")}</h1>
         <p className="mt-1 max-w-2xl text-meta text-muted">{ti("subtitle")}</p>
+        </div>
+        <Link href="/brief" className="shrink-0" transitionTypes={["nav-forward"]}>{brief("title")} →</Link>
       </header>
 
       {/* TAPE completa */}
@@ -378,7 +382,7 @@ export function InstrumentDesk({
             <h2 className="text-label text-faint">{t("spotVsLev")}</h2>
             <p className="text-meta text-faint">{t("spotVsLevHint")}</p>
           </div>
-          <div className={`mt-3 grid gap-3 ${etf ? "lg:grid-cols-2" : ""}`}>
+          <div className={`mt-3 grid grid-cols-1 gap-3 ${etf ? "lg:grid-cols-2" : ""}`}>
             {etf && (
               <div className="border border-line bg-bg-elevated p-3">
                 <div className="flex items-center justify-between gap-2">
@@ -395,7 +399,7 @@ export function InstrumentDesk({
                 <p className="mt-2 text-sm leading-snug text-ink">
                   {etf.stale ? t("etfDelayed") : locale === "pt" ? etf.signal.spotBidPt : etf.signal.spotBidEn}
                 </p>
-                <div className="mt-3 grid grid-cols-3 gap-2">
+                <div className="mt-3 grid grid-cols-1 gap-2 min-[510px]:grid-cols-3">
                   <EtfMini
                     label={["BTC", etf.btc.latest?.date].filter(Boolean).join(" · ")}
                     value={etf.btc.latest?.totalUsdM}
