@@ -70,11 +70,17 @@ export function MarketBubbles({
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const nodesRef = useRef<SimNode[]>([]);
+  const layoutDirty = useRef(true);
   const invalidate = useRef<(() => void) | null>(null);
   const [area, setArea] = useState(0);
   const hoverIdRef = useRef<string | null>(null);
   const dragRef = useRef<{ id: string; ox: number; oy: number; moved: boolean } | null>(null);
-  const [selected, setSelected] = useState<BubbleAsset | null>(null);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  const focusIndex = useRef(0);
+  const [announcement, announce] = useState("");
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [selectedAsset, setSelected] = useState<BubbleAsset | null>(null);
 
   const enriched = useMemo(
     () =>
@@ -85,12 +91,17 @@ export function MarketBubbles({
     [assets, liveTicks],
   );
 
+  const selected = selectedAsset ? enriched.find((asset) => asset.id === selectedAsset.id) ?? null : null;
+
   // Sincroniza nós mantendo posição suave ao mudar filtro/janela
   useEffect(() => {
     const wrap = wrapRef.current;
     const w = wrap ? wrap.clientWidth : 900;
     const h = wrap ? wrap.clientHeight : 540;
     const available = area || w * h;
+    if (nodesRef.current.length !== enriched.length || enriched.some((a, i) => a.id !== nodesRef.current[i]?.id)) {
+      layoutDirty.current = true;
+    }
     const prevById = new Map(nodesRef.current.map((n) => [n.id, n]));
 
     const weights = enriched.map((a) => {
@@ -128,6 +139,12 @@ export function MarketBubbles({
   }, [enriched, win, sizeBy, area]);
 
   useEffect(() => {
+    layoutDirty.current = true;
+    pausedRef.current = paused;
+    invalidate.current?.();
+  }, [paused, win, sizeBy, area]);
+
+  useEffect(() => {
     const cv = canvasRef.current;
     const wrap = wrapRef.current;
     if (!cv || !wrap) return;
@@ -135,26 +152,22 @@ export function MarketBubbles({
     if (!ctx) return;
 
     const readTheme = () => {
-      const light = document.documentElement.getAttribute("data-theme") === "light";
-      return light
-        ? {
-            bg: "#f7f5f0",
-            ink: "#0f172a",
-            muted: "#475569",
-            up: [4, 120, 87] as const,
-            down: [190, 18, 60] as const,
-            flat: [100, 116, 139] as const,
-            stockRing: "#b45309",
-          }
-        : {
-            bg: "#0b0e13",
-            ink: "#f1f5f9",
-            muted: "#94a3b8",
-            up: [16, 217, 142] as const,
-            down: [244, 63, 94] as const,
-            flat: [100, 116, 139] as const,
-            stockRing: "#f59e0b",
-          };
+      const style = getComputedStyle(wrap);
+      const token = (key: string) => style.getPropertyValue(key).trim();
+      const rgb = (key: string) => {
+        const color = parseInt(token(key).slice(1), 16);
+        return [color >> 16, (color >> 8) & 255, color & 255] as const;
+      };
+      return {
+        ink: token("--ink"),
+        muted: token("--muted"),
+        sans: token("--font-sans"),
+        mono: token("--font-mono"),
+        up: rgb("--up"),
+        down: rgb("--down"),
+        flat: rgb("--faint"),
+        stockRing: token("--warn"),
+      };
     };
     let T = readTheme();
     const obs = new MutationObserver(() => {
@@ -191,6 +204,7 @@ export function MarketBubbles({
     };
 
     const onDown = (ev: PointerEvent) => {
+      if ((ev.target as HTMLElement).closest("button")) return;
       const r = wrap.getBoundingClientRect();
       const mx = ev.clientX - r.left;
       const my = ev.clientY - r.top;
@@ -253,15 +267,15 @@ export function MarketBubbles({
     let raf = 0;
     let last = 0;
 
-    const stepAndDraw = (ms: number, dt: number, paint = true) => {
+    const stepAndDraw = (ms: number, dt: number, paint = true, frozen = false) => {
       const nodes = nodesRef.current;
       const cx = w / 2;
       const cy = h / 2;
 
       // 1. Física suave 2D (repulsão entre bolhas + atracção suave ao centro + flutuação)
-      for (let i = 0; i < nodes.length; i++) {
+      for (let i = 0; !frozen && i < nodes.length; i++) {
         const a = nodes[i];
-        a.r += (a.targetR - a.r) * (motion.subdued ? 1 : Math.min(1, dt * 7));
+        a.r += (a.targetR - a.r) * (motion.subdued || pausedRef.current ? 1 : Math.min(1, dt * 7));
         if (dragRef.current?.id === a.id) continue;
 
         // Atracção suave ao centro (mais forte na horizontal para encher ecrã widescreen)
@@ -331,7 +345,7 @@ export function MarketBubbles({
 
       if (!nodes.length) {
         ctx.fillStyle = T.muted;
-        ctx.font = "13px 'IBM Plex Sans', sans-serif";
+        ctx.font = `13px ${T.sans}, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(
@@ -351,24 +365,18 @@ export function MarketBubbles({
         const rgb = !Number.isFinite(d) || Math.abs(d) < 0.08 ? T.flat : d > 0 ? T.up : T.down;
         const intensity = Number.isFinite(d) ? Math.min(1, 0.28 + Math.abs(d) / 10) : 0;
 
-        const g = ctx.createRadialGradient(n.x, n.y - r * .12, 0, n.x, n.y, r);
-        g.addColorStop(0, T.bg);
-        g.addColorStop(.62, `rgba(${rgb},.09)`);
-        g.addColorStop(.91, `rgba(${rgb},${.16 + intensity * .42})`);
-        g.addColorStop(1, `rgba(${rgb},.86)`);
-
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = g;
+        ctx.fillStyle = `rgba(${rgb},${isHover ? .24 : .04 + intensity * .1})`;
         ctx.fill();
 
         ctx.lineWidth = isHover ? 2.2 : 1.3;
-        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${isHover ? 0.95 : 0.65})`;
+        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${isHover ? 0.95 : 0.32})`;
         ctx.stroke();
         if (r > 32 && Number.isFinite(d) && d !== 0) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, r - 3, -Math.PI / 2, -Math.PI / 2 + Math.sign(d) * Math.PI * 2 * Math.min(1, Math.abs(d) / 10), d < 0);
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.strokeStyle = `rgb(${rgb})`;
           ctx.stroke();
         }
@@ -388,17 +396,17 @@ export function MarketBubbles({
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const symSize = Math.max(9.5, Math.min(20, r * 0.33));
-        ctx.font = `700 ${symSize}px 'Sora', sans-serif`;
+        ctx.font = `700 ${symSize}px ${T.sans}, sans-serif`;
         ctx.fillStyle = T.ink;
         ctx.fillText(shortSymbol(n.asset.symbol), n.x, n.y - (r > 34 ? symSize * 0.55 : 4), r * 1.58);
 
         const pctSize = Math.max(8.5, Math.min(13, r * 0.22));
-        ctx.font = `600 ${pctSize}px 'Martian Mono', monospace`;
+        ctx.font = `600 ${pctSize}px ${T.mono}, monospace`;
         ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
         if (r >= 19) ctx.fillText(formatPct(d, 1, fl), n.x, n.y + (r > 34 ? pctSize * 0.6 : 7), r * 1.65);
 
         if (r >= 52) {
-          ctx.font = `500 11px 'Martian Mono', monospace`;
+          ctx.font = `500 11px ${T.mono}, monospace`;
           ctx.fillStyle = T.muted;
           ctx.fillText(
             formatNumber(n.asset.price, fl, {
@@ -411,26 +419,38 @@ export function MarketBubbles({
         }
         // empresa não cotada: o preço é de um token pré-IPO — diz-se na própria bolha
         if (n.asset.preIpo && r >= 40) {
-          ctx.font = `600 11px 'Martian Mono', monospace`;
+          ctx.font = `600 11px ${T.mono}, monospace`;
           ctx.fillStyle = T.stockRing;
           ctx.fillText(fl === "pt" ? "pré-IPO" : "pre-IPO", n.x, n.y + pctSize * (r >= 52 ? 3.1 : 1.9));
         }
       }
     };
 
+    let inView = true;
+    const visibility = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      last = 0;
+      if (!inView) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else invalidate.current?.();
+    });
+    visibility.observe(wrap);
     const loop = (ms: number) => {
       raf = 0;
-      if (document.hidden) return;
+      if (document.hidden || !inView) return;
       const dt = Math.min((ms - (last || ms)) / 1000, 0.04);
       last = ms;
-      if (motion.subdued) {
+      const frozen = pausedRef.current || motion.subdued;
+      if (motion.subdued || (pausedRef.current && layoutDirty.current)) {
         // Resolve overlaps before one static paint instead of drifting between ticks.
         for (let i = 0; i < 24; i++) stepAndDraw(ms, 0, false);
       }
-      stepAndDraw(ms, motion.subdued ? 0 : dt);
-      if (!motion.subdued) raf = requestAnimationFrame(loop);
+      layoutDirty.current = false;
+      stepAndDraw(ms, frozen ? 0 : dt, true, frozen);
+      if (!frozen) raf = requestAnimationFrame(loop);
     };
-    invalidate.current = () => { if (!raf && !document.hidden) raf = requestAnimationFrame(loop); };
+    invalidate.current = () => { if (!raf && !document.hidden && inView) raf = requestAnimationFrame(loop); };
     document.addEventListener("visibilitychange", invalidate.current);
     raf = requestAnimationFrame(loop);
 
@@ -438,6 +458,7 @@ export function MarketBubbles({
       cancelAnimationFrame(raf);
       if (invalidate.current) document.removeEventListener("visibilitychange", invalidate.current);
       invalidate.current = null;
+      visibility.disconnect();
       ro.disconnect();
       obs.disconnect();
       wrap.removeEventListener("pointerdown", onDown);
@@ -452,11 +473,57 @@ export function MarketBubbles({
     <div className="relative flex h-full w-full flex-col overflow-hidden" data-testid="market-bubbles">
       <div
         ref={wrapRef}
-        className="min-h-0 w-full flex-1 touch-none select-none"
-        role="img"
+        className="relative min-h-0 w-full flex-1 touch-pan-y select-none"
+        tabIndex={0}
+        role="group"
+        aria-describedby="bubble-keys"
+        onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const nodes = nodesRef.current;
+          if (!nodes.length) return;
+          if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(event.key)) {
+            event.preventDefault();
+            const direction = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : -1;
+            focusIndex.current = (focusIndex.current + direction + nodes.length) % nodes.length;
+            const next = nodes[focusIndex.current];
+            hoverIdRef.current = next.id;
+            announce(next.asset.name + " " + (Number.isFinite(next.delta) ? formatPct(next.delta, 2, fl) : "—"));
+            invalidate.current?.();
+          } else if (event.key === "Enter") {
+            event.preventDefault();
+            const node = nodes[focusIndex.current % nodes.length];
+            setSelected(node.asset);
+            requestAnimationFrame(() => closeRef.current?.focus());
+          }
+        }}
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const nodes = nodesRef.current;
+          focusIndex.current %= Math.max(1, nodes.length);
+          hoverIdRef.current = nodes[focusIndex.current]?.id ?? null;
+          invalidate.current?.();
+        }}
+        onBlur={(event) => {
+          if (event.currentTarget !== event.target) return;
+          hoverIdRef.current = null;
+          invalidate.current?.();
+        }}
         aria-label={isPt ? "Mapa interactivo de bolhas do mercado" : "Interactive market bubbles map"}
       >
-        <canvas ref={canvasRef} className="block" />
+        <canvas ref={canvasRef} className="block" aria-hidden="true" />
+        <span id="bubble-keys" className="sr-only">{t("bubbleKeys")}</span>
+        <span className="sr-only" aria-live="polite">{announcement}</span>
+        {!motion.subdued && <button
+          type="button"
+          className="absolute right-2 top-2 rounded-md border border-line bg-surface p-2 text-muted hover:text-ink focus-visible:outline-2"
+          aria-label={t(paused ? "resumeBubbles" : "pauseBubbles")}
+          title={t(paused ? "resumeBubbles" : "pauseBubbles")}
+          onClick={() => setPaused((value) => !value)}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            {paused ? <path d="M4 2.5 13 8l-9 5.5z" /> : <path d="M4 3h3v10H4zm5 0h3v10H9z" />}
+          </svg>
+        </button>}
       </div>
 
       {/* Legenda subtil */}
@@ -474,7 +541,14 @@ export function MarketBubbles({
       {/* Cartão flutuante de inspecção ao clicar numa bolha */}
       {selected && (
         <div
-          className="absolute right-4 top-4 z-20 w-72 rounded-xl border border-line-strong bg-surface/95 p-4 shadow-2xl"
+          className="absolute right-2 top-2 z-20 max-h-[95%] w-72 max-w-[95%] overflow-auto rounded-xl border border-line-strong bg-surface/95 p-4 shadow-2xl"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setSelected(null);
+              canvasRef.current?.parentElement?.focus();
+            }
+          }}
           role="dialog"
           aria-label={selected.name}
         >
@@ -501,8 +575,12 @@ export function MarketBubbles({
             </div>
             <button
               type="button"
-              onClick={() => setSelected(null)}
-              aria-label="Fechar"
+              ref={closeRef}
+              onClick={() => {
+                setSelected(null);
+                canvasRef.current?.parentElement?.focus();
+              }}
+              aria-label={t("closeBubble")}
               className="rounded px-1.5 py-0.5 text-xs text-faint hover:text-ink"
             >
               ✕

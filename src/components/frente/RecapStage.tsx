@@ -15,8 +15,9 @@ const REFRESH_MS = 10 * 60_000;
 
 type State = { coin: string; view: LqRecapView | null; failed: boolean };
 
-export function RecapStage({ coin, enabled = true }: { coin: string; enabled?: boolean }) {
+export function RecapStage({ coin, enabled = true, onReturn }: { coin: string; enabled?: boolean; onReturn: () => void }) {
   const t = useTranslations("frente.lq");
+  const directory = useTranslations("directory");
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const [state, setState] = useState<State>({ coin, view: null, failed: false });
@@ -54,10 +55,22 @@ export function RecapStage({ coin, enabled = true }: { coin: string; enabled?: b
   const time = (iso: string) =>
     new Date(iso).toLocaleTimeString(fl === "pt" ? "pt-PT" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
 
-  if (!view) {
+  function empty(reason: string) {
     return (
       <div className="cl-recap-stage" data-testid="recap-stage">
-        <p className="cl-recap-empty">{state.failed ? t("unavailable") : t("loading")}</p>
+        <div className="cl-recap-offline">
+          <h3>{directory("history")}</h3>
+          <p role="status">{reason}</p>
+          <button type="button" onClick={onReturn}>← {directory("map")}</button>
+        </div>
+      </div>
+    );
+  }
+  if (!view) {
+    if (state.failed && state.coin === coin) return empty(t("unavailable"));
+    return (
+      <div className="cl-recap-stage" data-testid="recap-stage">
+        <p className="cl-recap-empty">{t("loading")}</p>
       </div>
     );
   }
@@ -65,11 +78,7 @@ export function RecapStage({ coin, enabled = true }: { coin: string; enabled?: b
   const failedAll = Object.keys(view.errors).length >= 4;
   if (failedAll) {
     const code = Object.values(view.errors)[0];
-    return (
-      <div className="cl-recap-stage" data-testid="recap-stage">
-        <p className="cl-recap-empty">{t(`err.${code ?? "upstream"}`)}</p>
-      </div>
-    );
+    return empty(t(`err.${code ?? "upstream"}`));
   }
 
   const p = view.period;

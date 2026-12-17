@@ -26,7 +26,7 @@ async function openHome(
     localStorage.setItem("clareza-expertise", l);
   }, level);
   await page.goto(opts.path ?? "/pt", { waitUntil: "domcontentloaded" });
-  const board = page.locator('[data-testid="frente-board"]:visible').first();
+  const board = page.locator("#main").locator('[data-testid="frente-board"]:visible').first();
   await board.waitFor({ state: "visible", timeout: 60_000 });
   await board.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
 }

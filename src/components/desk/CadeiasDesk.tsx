@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@/i18n/navigation";
 import { ChainComparator } from "@/components/cadeias/ChainComparator";
 import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
 import { Instrumento } from "@/components/instrument/Instrumento";
@@ -16,6 +17,7 @@ import { useLocale, useTranslations } from "next-intl";
  */
 export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
   const t = useTranslations("cadeias");
+  const nav = useTranslations("nav");
   const locale = useLocale();
   const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const total = defi.chains.reduce((s, c) => s + c.tvl, 0);
@@ -75,7 +77,10 @@ export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
 
   return (
     <div className="obs-shell section-pad pb-16 pt-5">
-      {/* Herói — o comparador */}
+      <header className="section-lead">
+        <h1>{t("title")}</h1>
+        <Link href="/defi" transitionTypes={["nav-back"]}>← {nav("defi")}</Link>
+      </header>
       <Instrumento
         id="cadeias"
         title={t("compHeroTitle")}
@@ -89,7 +94,7 @@ export function CadeiasDesk({ defi }: { defi: DefiSnapshot }) {
             {chainSelect("b")}
           </span>
         }
-        className="sala-hero"
+        className="sala-hero chain-hero"
         bodyClassName="flex flex-col justify-center"
         style={{ viewTransitionName: "sala-cadeias" } as React.CSSProperties}
       >

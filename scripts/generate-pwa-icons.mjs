@@ -5,18 +5,16 @@ import path from "node:path";
 const outDir = path.join(process.cwd(), "public", "pwa");
 const appDir = path.join(process.cwd(), "src", "app");
 
-const BG = "#080a0d";
-const EDGE = "#2d3544";
-const CROSS = "#556072";
-const INK = "#f1f5f9";
-const LIVE = "#10d98e";
+const BG = "#0a0e14";
+const EDGE = "#273244";
+const INK = "#f4f6fb";
+const ACCENT = "#88acff";
 
 function symbol() {
   return `
-    <path d="M16 4.2V6.6M16 25.4V27.8M4.2 16H6.6M25.4 16H27.8" stroke="${CROSS}" stroke-width="1.2" stroke-linecap="round"/>
-    <path d="M22.2 10.6A8.2 8.2 0 1 0 22.2 21.4" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
-    <circle cx="16.4" cy="16" r="2.75" fill="${LIVE}"/>
-    <path d="M20.2 16H23.6" stroke="${LIVE}" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
+    <path d="M26.55 7.45a13.25 13.25 0 1 0 0 17.1" stroke="${ACCENT}" stroke-width="5"/>
+    <path d="M21.2 11.96a6.25 6.25 0 1 0 0 8.08" stroke="${INK}" stroke-width="5"/>
+    <path d="M24 16h7" stroke="${INK}" stroke-width="5"/>
   `;
 }
 
@@ -25,13 +23,13 @@ function iconSvg({ mode }) {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
       <rect width="32" height="32" rx="8" fill="${BG}"/>
       <rect x="1.25" y="1.25" width="29.5" height="29.5" rx="7" stroke="${EDGE}" stroke-width="1.2"/>
-      ${symbol()}
+      <g transform="translate(4.8 4.8) scale(0.7)">${symbol()}</g>
     </svg>`;
   }
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
     <rect width="32" height="32" fill="${BG}"/>
-    <g transform="translate(3.2 3.2) scale(0.8)">${symbol()}</g>
+    <g transform="translate(6.72 6.72) scale(0.58)">${symbol()}</g>
   </svg>`;
 }
 

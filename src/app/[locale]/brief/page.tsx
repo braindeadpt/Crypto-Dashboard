@@ -1,3 +1,4 @@
+import { Engraving } from "@/components/brand/Edition";
 import { DailyRitualCard } from "@/components/ritual/DailyRitualCard";
 import { JournalCard } from "@/components/desk/JournalCard";
 import { getFrontPageData } from "@/lib/data/bundle";
@@ -33,9 +34,10 @@ export default async function BriefPage({
             mono, a regra do formato por baixo. O cartão é a folha. */}
         <header className="mb-6 border-b-2 border-ink pb-4">
           <p className="text-tag text-faint">{t("masthead")}</p>
-          <h1 className="mt-2 font-display text-colossal uppercase leading-[0.9] tracking-tight text-ink">
-            {t("title")}
-          </h1>
+          <div className="edition-brief">
+            <h1>{t("title")}</h1>
+            <Engraving motif="dawn" />
+          </div>
           <p className="mt-3 flex flex-wrap items-baseline justify-between gap-2 font-mono text-meta tabular-nums text-faint">
             <span>{data.ritual.date}</span>
             <span>{t("format")}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlIcon } from "@/components/brand/ControlIcon";
 import type { HlTriggersView } from "@/lib/frente/lqTriggers";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -96,15 +97,15 @@ const ZOOMS = [
   { key: "±15%", pct: 0.15 },
 ] as const;
 
-// Espectro térmico da casa (Índigo → Violeta CLAREZA → Azul → Ciano saturado). Fica de propósito
+// Espectro térmico da casa (Índigo → Azul CLAREZA → Azul claro → Ciano). Fica de propósito
 // longe do verde/rosa, que são reservados ao efeito no preço, e longe das bandas âmbar/creme do
 // liquidate.fun. Sem branco no topo: em Papel o quente tem de continuar visível. A intensidade
 // vem do alfa (k × 200).
 const HEAT_STOPS: [number, [number, number, number]][] = [
-  [0, [52, 34, 128]],
-  [0.4, [112, 72, 228]],
-  [0.68, [72, 132, 255]],
-  [1, [0, 214, 255]],
+  [0, [30, 55, 113]],
+  [0.4, [55, 98, 210]],
+  [0.68, [45, 154, 240]],
+  [1, [77, 227, 255]],
 ];
 
 function heatRGB(t: number): readonly [number, number, number] {
@@ -418,32 +419,22 @@ export function FrontlineChart({
     const clock = new Intl.DateTimeFormat(fl, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" });
 
     const readC = () => {
-      const light = document.documentElement.getAttribute("data-theme") === "light";
-      return light
-        ? {
-            bg: "#fbfaf7",
-            panel: "#ffffff",
-            border: "#cbd5e1",
-            grid: "#475569",
-            ink: "#0f172a",
-            muted: "#475569",
-            faint: "#64748b",
-            amber: "#b45309",
-            up: "#047857",
-            down: "#be123c",
-          }
-        : {
-            bg: "#0b0e13",
-            panel: "#11161f",
-            border: "#232b38",
-            grid: "#94a3b8",
-            ink: "#f1f5f9",
-            muted: "#8b95a5",
-            faint: "#8b95a5",
-            amber: "#f59e0b",
-            up: "#10d98e",
-            down: "#f43f5e",
-          };
+      const style = getComputedStyle(wrap);
+      const token = (key: string) => style.getPropertyValue(key).trim();
+      return {
+        ink: token("--ink"),
+        muted: token("--muted"),
+        sans: token("--font-sans"),
+        mono: token("--font-mono"),
+        bg: token("--plot-bg"),
+        panel: token("--surface"),
+        border: token("--plot-border"),
+        grid: token("--muted"),
+        faint: token("--faint"),
+        amber: token("--warn"),
+        up: token("--up"),
+        down: token("--down"),
+      };
     };
     let C = readC();
     const themeObs = new MutationObserver(() => {
@@ -684,7 +675,7 @@ export function FrontlineChart({
       const step = niceStep(pHi - pLo);
       ctx.strokeStyle = hexA(C.grid, 0.06);
       ctx.fillStyle = C.muted;
-      ctx.font = "11px 'Martian Mono', monospace";
+      ctx.font = `11px ${C.mono}, monospace`;
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
@@ -763,7 +754,7 @@ export function FrontlineChart({
           const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
           const col = pk.p <= price ? C.down : C.up;
           const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
-          ctx.font = "600 11px 'Martian Mono', monospace";
+          ctx.font = `600 11px ${C.mono}, monospace`;
           const lw = ctx.measureText(lbl).width + 12;
           if (bx < lw / 2 || bx + lw / 2 > width ||
             placedX.some((p) => Math.abs(p.x - bx) < (p.w + lw) / 2 + 6)) continue;
@@ -780,7 +771,7 @@ export function FrontlineChart({
         }
 
         ctx.fillStyle = C.muted;
-        ctx.font = "600 11px 'IBM Plex Sans', sans-serif";
+        ctx.font = `600 11px ${C.sans}, sans-serif`;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
         ctx.fillText(
@@ -808,7 +799,7 @@ export function FrontlineChart({
       ctx.setLineDash([]);
 
       const tag = formatNumber(price, fl, { decimals });
-      ctx.font = "700 11.5px 'Martian Mono', monospace";
+      ctx.font = `700 11.5px ${C.mono}, monospace`;
       const tw = ctx.measureText(tag).width + 16;
       drawRoundRect(ctx, cx - tw / 2, MT - 24, tw, 20, 6);
       ctx.fillStyle = C.ink;
@@ -850,7 +841,7 @@ export function FrontlineChart({
           total: formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 }),
         });
         describe(`${l1} · ${l2}`);
-        ctx.font = "600 11px 'Martian Mono', monospace";
+        ctx.font = `600 11px ${C.mono}, monospace`;
         const tipW = Math.min(width - 12, Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18);
         const tipX = clamp(m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12, 6, width - tipW - 6);
         const tipY = clamp(m.y - 36, MT + 6, MT + plotH - 38);
@@ -879,7 +870,7 @@ export function FrontlineChart({
 
       if (!price) {
         ctx.fillStyle = C.muted;
-        ctx.font = "12px 'IBM Plex Sans', sans-serif";
+        ctx.font = `12px ${C.sans}, sans-serif`;
         ctx.textAlign = "center";
         ctx.fillText(t("canvasWaiting"), width / 2, height / 2);
         return;
@@ -1005,7 +996,7 @@ export function FrontlineChart({
       ctx.strokeStyle = hexA(C.grid, 0.06);
       ctx.fillStyle = C.muted;
       ctx.lineWidth = 1;
-      ctx.font = "11px 'Martian Mono', monospace";
+      ctx.font = `11px ${C.mono}, monospace`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
@@ -1060,7 +1051,7 @@ export function FrontlineChart({
         if (trg.length) {
           trigGutter = maxW * 2 + 6;
           // legenda mínima da coluna: o que são estas barras
-          ctx.font = "600 11px 'IBM Plex Mono', monospace";
+          ctx.font = `600 11px ${C.mono}, monospace`;
           ctx.fillStyle = hexA(C.ink, 0.7);
           ctx.textAlign = "left";
           ctx.textBaseline = "bottom";
@@ -1148,7 +1139,7 @@ export function FrontlineChart({
             currency: "USD",
             decimals: 1,
           })}${ageTxt}${movedTxt}`;
-          ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
+          ctx.font = `500 11px ${C.sans}, sans-serif`;
           const tw = ctx.measureText(lbl).width + 18;
           if (!reserve(ML + 8 + trigGutter, wy, tw)) continue;
           drawRoundRect(ctx, ML + 8 + trigGutter, wy - 10, tw, 20, 6);
@@ -1188,7 +1179,7 @@ export function FrontlineChart({
           ctx.stroke();
           ctx.setLineDash([]);
           const tag2 = `${ol.label} · ${formatNumber(ol.p, fl, { decimals: 0 })}`;
-          ctx.font = "600 11px 'Martian Mono', monospace";
+          ctx.font = `600 11px ${C.mono}, monospace`;
           const tw2 = ctx.measureText(tag2).width + 14;
           if (!reserve(width / 2 - tw2 / 2, oy, tw2)) continue;
           drawRoundRect(ctx, width / 2 - tw2 / 2, oy - 9, tw2, 18, 5);
@@ -1234,7 +1225,7 @@ export function FrontlineChart({
             currency: "USD",
             decimals: 1,
           })} ${armed ? t("desk.armed") : isShort ? "Shorts" : "Longs"} · ${formatPct(distPct, 1, fl)}`;
-          ctx.font = "600 11px 'Martian Mono', monospace";
+          ctx.font = `600 11px ${C.mono}, monospace`;
           const bw = ctx.measureText(mainTxt).width + 16;
           const bx = width - MR - bw - 14;
           if (!reserve(bx, cy, bw)) continue;
@@ -1342,7 +1333,7 @@ export function FrontlineChart({
           .filter((em) => em.usd >= 100_000 && !em.est)
           .sort((a, b) => b.usd - a.usd)
           .slice(0, DENSITY[levelRef.current].labels);
-        ctx.font = "700 11.5px 'Martian Mono', monospace";
+        ctx.font = `700 11.5px ${C.mono}, monospace`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         for (const em of big) {
@@ -1376,7 +1367,7 @@ export function FrontlineChart({
       ctx.fill();
 
       const priceTxt = formatNumber(price, fl, { decimals });
-      ctx.font = "700 11.5px 'Martian Mono', monospace";
+      ctx.font = `700 11.5px ${C.mono}, monospace`;
       const pillW = Math.max(MR - 12, ctx.measureText(priceTxt).width + 14);
       drawRoundRect(ctx, width - MR + 4, py - 11, pillW, 22, 6);
       ctx.fillStyle = C.ink;
@@ -1389,7 +1380,7 @@ export function FrontlineChart({
       // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.font = "11px 'Martian Mono', monospace";
+      ctx.font = `11px ${C.mono}, monospace`;
       const intervals = Math.max(1, Math.min(5, Math.floor(plotW / 76)));
       for (let i = 0; i <= intervals; i++) {
         const ms = t0w + ((tEnd - t0w) * i) / intervals;
@@ -1527,7 +1518,7 @@ export function FrontlineChart({
             : ` · ▲ ${fmtUsd(totB)} ${t("volBuy")} · ▼ ${fmtUsd(totS)} ${t("volSell")} · CVD ${
                 totB - totS >= 0 ? "▲" : "▼"
               } ${fmtUsd(Math.abs(totB - totS))}${sinceTxt}`;
-        ctx.font = "600 11.5px 'IBM Plex Sans', sans-serif";
+        ctx.font = `600 11.5px ${C.sans}, sans-serif`;
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         const compact = ctx.measureText(head + body).width + 12 > plotW;
@@ -1566,7 +1557,7 @@ export function FrontlineChart({
         });
         const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
         const wTip = `${ts} · ▲ ${fmtUsd(hoverBin.b)} ${t("volBuy")} · ▼ ${fmtUsd(hoverBin.s)} ${t("volSell")}`;
-        ctx.font = "600 11.5px 'Martian Mono', monospace";
+        ctx.font = `600 11.5px ${C.mono}, monospace`;
         describe(wTip);
         const tw = Math.min(width - 12, ctx.measureText(wTip).width + 16);
         const tx = clamp(m.x - tw / 2, 6, width - 6 - tw);
@@ -1609,7 +1600,7 @@ export function FrontlineChart({
 
         const tip = t("desk.axis", { price: `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)})`, time: timeStr });
         describe(`${tip} ${heatLine}`);
-        ctx.font = "600 11px 'Martian Mono', monospace";
+        ctx.font = `600 11px ${C.mono}, monospace`;
         const tipW = Math.min(width - 12, Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18);
         const tipH = heatLine ? 34 : 20;
         const tipX = clamp(m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12, 6, width - tipW - 6);
@@ -1670,7 +1661,7 @@ export function FrontlineChart({
           ctx.lineTo(sp.x, sp.y + dir * sp.len);
           ctx.stroke();
           if (sp.label && alpha > 0.25) {
-            ctx.font = "600 11px 'Martian Mono', monospace";
+            ctx.font = `600 11px ${C.mono}, monospace`;
             ctx.fillStyle = hexA(sp.color, alpha);
             ctx.textAlign = "center";
             ctx.fillText(sp.label, sp.x, sp.y - dir * 6);
@@ -1739,14 +1730,14 @@ export function FrontlineChart({
         txt.life -= dt;
         txt.y -= 11 * dt;
         const a = clamp(txt.life / txt.max, 0, 1);
-        ctx.font = "700 11.5px 'Martian Mono', monospace";
+        ctx.font = `700 11.5px ${C.mono}, monospace`;
         ctx.strokeStyle = hexA(C.bg, 0.92 * a);
         ctx.lineWidth = 3.5;
         ctx.strokeText(txt.txt, txt.x, txt.y);
         ctx.fillStyle = hexA(txt.color, a);
         ctx.fillText(txt.txt, txt.x, txt.y);
         if (txt.sub) {
-          ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
+          ctx.font = `500 11px ${C.sans}, sans-serif`;
           ctx.strokeText(txt.sub, txt.x, txt.y + 11);
           ctx.fillStyle = hexA(C.ink, 0.75 * a);
           ctx.fillText(txt.sub, txt.x, txt.y + 11);
@@ -1954,7 +1945,7 @@ export function FrontlineChart({
           <>
           <button type="button" className="cl-layer-toggle" ref={layerToggleRef} aria-expanded={layersOpen}
             onClick={() => setLayersOpen((open) => !open)}>
-            {t("desk.layers")}
+            <ControlIcon name="layers" /> {t("desk.layers")}
           </button>
           <div className={`cl-seg cl-hud-layers${layersOpen ? " is-open" : ""}`} role="group" aria-label={t("layersAria")}>
             {(

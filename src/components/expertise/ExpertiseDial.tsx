@@ -25,12 +25,12 @@ export function ExpertiseDial({ compact = false }: { compact?: boolean }) {
 
   return (
     <div
-      className="flex items-center gap-0.5 border border-line bg-surface p-0.5 sm:gap-1"
+      className="site-density"
       role="radiogroup"
       aria-label={t("label")}
       title={t("hint")}
     >
-      {EXPERTISE_LEVELS.map((id) => {
+      {EXPERTISE_LEVELS.map((id, index) => {
         const active = level === id;
         return (
           <button
@@ -39,18 +39,25 @@ export function ExpertiseDial({ compact = false }: { compact?: boolean }) {
             role="radio"
             aria-checked={active}
             aria-label={t(`levels.${id}`)}
-            onClick={() => choose(id as ExpertiseLevel)}
+            title={t(`levels.${id}`)}
+            tabIndex={active ? 0 : -1}
+            onClick={() => choose(id)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                choose(id as ExpertiseLevel);
-              }
+              const last = EXPERTISE_LEVELS.length - 1;
+              const targets: Record<string, number> = {
+                ArrowLeft: index === 0 ? last : index - 1,
+                ArrowUp: index === 0 ? last : index - 1,
+                ArrowRight: index === last ? 0 : index + 1,
+                ArrowDown: index === last ? 0 : index + 1,
+                Home: 0,
+                End: last,
+              };
+              const next = targets[e.key];
+              if (next == null) return;
+              e.preventDefault();
+              choose(EXPERTISE_LEVELS[next]);
+              e.currentTarget.parentElement?.querySelectorAll("button")[next]?.focus();
             }}
-            className={`flex h-7 items-center px-1.5 text-[0.6875rem] transition sm:px-2 ${
-              active
-                ? "bg-accent-dim text-accent"
-                : "text-faint hover:text-muted"
-            }`}
           >
             {compact ? (
               <>

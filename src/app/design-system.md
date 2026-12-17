@@ -12,11 +12,11 @@ Pergunta de teste: *parece um instrumento com escala, ou mais um dashboard SaaS?
 | **Martian Mono** (dados, V5) | Variable `wght` 100–800 + `wdth` 75–112.5, base `wdth 87.5`. Todos os números tabulares com `tabular-nums slashed-zero` (classe `.num`). |
 | **Respiração tipográfica** | `@property --wght/--wdth` + `.breathe`: a letra respira ±40 wght / ±4 wdth na cadência do Maestro (`--cadence`, `--breathe-amp` saem do `MotionProvider`). Só display/títulos, nunca corpo. |
 | **Placas numeradas** | Cada acto é uma placa gravada: número mono, título serif, coordenada à direita, idade da fonte. `.placa-head` + `ActHead` (prop `num`). |
-| **«Noite» como default, «Papel» a um clique** | Noite (`#05070e`) é o tema de entrada desde V4 — a luz em movimento precisa de fundo escuro para se ler. «Papel» editorial quente (`#f4f1e9`) fica sempre a um clique. |
-| **Acento = violeta de instrumento** | `#9b6cff` (Noite) / `#5b2bd9` (Dia). Marca, links, live. Separado de sobe/desce e de regime. |
-| **Ênfase = ciano** | `--accent-2` (`#22e6ff`/`#0a7ea8`) — destaques secundários, campo ambiental. |
-| **Direcção = teal / âmbar + ▲▼** | Mais seguro para daltonismo do que verde/vermelho isolados. |
-| **Foco = tinta/papel invertido** | Anel de acessibilidade distinto do acento. |
+| **Noite e Papel** | Noite (`#0a0e14`) é o tema de entrada. O botão com o sol abre Papel (`#f5f4ee`). A lua repõe Noite. |
+| **Azul de selecção** | `--accent` usa `#88acff` em Noite e `#2351bc` em Papel. Identifica a marca, o activo e os controlos seleccionados. |
+| **Ciano** | `--accent-2` usa `#38bdf8` em Noite e `#006d8c` em Papel para destaques secundários. |
+| **Direcção** | Verde e coral acompanham sinais, setas e termos como long e short. O âmbar identifica avisos. |
+| **Foco** | O contorno `--focus` fica dentro dos elementos das barras com deslocação horizontal. |
 | **Elevação por superfície + sombra curta** | Poucos níveis claros; sem glassmorphism / blur. |
 | **Radius 2px** | Instrumento, não cartão app. |
 | **Movimento só com significado** | Flash em mudança de valor; limiar; live-dot. Tokens `--dur-*` / `--ease-*`. `prefers-reduced-motion` desliga animações. |
@@ -55,6 +55,19 @@ Classes: `.text-micro` … `.text-colossal`, `.text-serif-display`, `.num`,
 | `--phosphor` (V5) | Texto "ao vivo" — só timestamps e o ponto de ligação |
 | `--stale` (V5) | Âmbar de "desactualizado", sempre com glifo ◌ |
 
+## Marca e controlos
+
+Os dois arcos do C partilham a abertura e deixam passar um traço horizontal.
+O símbolo e o nome usam `Wordmark` no cabeçalho e no rodapé. O nome usa Archivo
+com largura 116 e peso 820. Para as cotações em destaque, a largura desce
+para 92 e o peso para 715. Os ícones de separador replicam a geometria do C.
+
+Os símbolos dos cinco activos em `AssetMark` acompanham sempre o código.
+As linhas em miniatura representam sete dias, enquanto a percentagem mede
+a variação em 24 horas. As cores podem diferir entre as duas leituras.
+Os gráficos em canvas lêem a paleta e as famílias tipográficas do CSS
+ao montar e quando o tema muda.
+
 ## Glifos (V5 §2.3)
 
 Conjunto próprio em SVG (`src/components/brand/Glyph.tsx`), 12/16 px, traço
@@ -91,13 +104,12 @@ Pares principais (aproximação WCAG sobre sRGB):
 
 | Par | Tema claro | Tema escuro |
 |-----|------------|-------------|
-| ink / bg | ~14.6:1 | ~14.8:1 |
-| muted / bg | ~6.2:1 | ~7.2:1 |
-| accent / bg | ~6.9:1 | ~7.1:1 |
-| up / bg | ~5.2:1 | ~9.3:1 |
-| down / bg | ~5.1:1 | ~8.3:1 |
-
-Faint sobre bg (~3.8:1 claro / ~4.1:1 escuro) só para chrome terciário (rótulos de instrumento). Texto operacional usa `muted` ou `ink`.
+| ink / bg | 15.7:1 | 17.9:1 |
+| muted / bg | 7.5:1 | 9.5:1 |
+| faint / bg | 5.6:1 | 7.0:1 |
+| accent / bg | 6.4:1 | 8.6:1 |
+| up / bg | 5.5:1 | 10.8:1 |
+| down / bg | 5.6:1 | 7.3:1 |
 
 ## O Maestro (movimento)
 

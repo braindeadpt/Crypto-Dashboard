@@ -48,7 +48,7 @@ test.describe("Fluxos · reservas e transferências grandes", () => {
   test("reservas: total, variações com ▲▼ e leitura em PT-PT sem causalidade", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("clareza-expertise", "operator"));
     await page.goto("/pt/fluxos", { waitUntil: "domcontentloaded" });
-    const sec = page.getByTestId("lq-flows");
+    const sec = page.locator("#main").getByTestId("lq-flows");
     await expect(sec).toContainText("Reservas nas corretoras");
     await expect(sec).toContainText("▼ 7844");
     await expect(sec).toContainText("saíram 7844 BTC das corretoras acompanhadas — consistente com");
@@ -60,7 +60,7 @@ test.describe("Fluxos · reservas e transferências grandes", () => {
   test("transferências: total, quem recebeu/enviou, e as maiores com nome só no Operador", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("clareza-expertise", "operator"));
     await page.goto("/pt/fluxos", { waitUntil: "domcontentloaded" });
-    const sec = page.getByTestId("lq-flows");
+    const sec = page.locator("#main").getByTestId("lq-flows");
     await expect(sec).toContainText("1140 transferências nas últimas 24 h");
     await expect(sec).toContainText("Quem recebeu e enviou mais");
     await sec.locator("details summary").click();
@@ -74,7 +74,7 @@ test.describe("Fluxos · reservas e transferências grandes", () => {
   test("Essencial: sem a lista das maiores", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("clareza-expertise", "citizen"));
     await page.goto("/pt/fluxos", { waitUntil: "domcontentloaded" });
-    const sec = page.getByTestId("lq-flows");
+    const sec = page.locator("#main").getByTestId("lq-flows");
     await expect(sec).toContainText("Quem recebeu e enviou mais");
     await expect(sec).not.toContainText("Base → Kraken");
   });

@@ -16,9 +16,9 @@ export function CaseDesk({ caseFile }: { caseFile: CaseFile }) {
   const options = locale === "pt" ? quiz?.optionsPt : quiz?.optionsEn;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-20 pt-6 md:px-6 enter">
-      <div className="flex items-baseline justify-between gap-3">
-        <Link href="/casos" className="text-meta text-accent">
+    <div className="mx-auto max-w-4xl px-4 pb-20 pt-6 md:px-6 enter">
+      <div className="flex items-baseline justify-between gap-3 border-b border-line pb-4">
+        <Link href="/casos" className="text-sm font-semibold text-accent" transitionTypes={["nav-back"]}>
           ← {t("back")}
         </Link>
         <DataAge at={caseFile.createdAt} className="text-meta" />

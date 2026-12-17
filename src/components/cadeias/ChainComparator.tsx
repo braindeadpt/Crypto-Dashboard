@@ -105,7 +105,7 @@ export function ChainComparator({
           { sel: a, set: setA, s: sa, side: "a" },
           { sel: b, set: setB, s: sb, side: "b" },
         ] as const).map(({ sel, set, s, side }) => (
-          <div key={side} className={plain ? "p-4" : "bg-surface p-4"}>
+          <div key={side} className={plain ? "chain-column" : "bg-surface p-4"}>
             {plain ? (
               <p className="font-display text-title text-ink">{sel || "—"}</p>
             ) : (
@@ -145,6 +145,9 @@ export function ChainComparator({
                 </div>
                 <div>
                   <dt className="text-meta text-faint">{t("share")}</dt>
+                  {plain && <dd aria-hidden="true" className="chain-share">
+                    <div style={{ transform: `scaleX(${Math.min(1, Math.max(0, s.share / 100))})` }} />
+                  </dd>}
                   <dd className="mt-0.5 font-mono text-data tabular-nums text-ink">
                     <AnimatedNumber
                       value={s.share}

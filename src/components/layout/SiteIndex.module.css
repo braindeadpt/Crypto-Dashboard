@@ -1,0 +1,51 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 36px;
+  min-height: 38px;
+  color: var(--muted);
+  font: 560 .85rem var(--font-sans);
+}
+.trigger svg { width: 19px; height: 19px; }
+.index {
+  color: var(--ink);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  width: min(810px, 94vw);
+  margin: auto;
+  padding: 0;
+  box-shadow: 0 24px 80px #04091544;
+  overscroll-behavior: contain;
+}
+.index::backdrop { background: #070e1db0; backdrop-filter: blur(6px); }
+:global(html):has(.index[open]) { overflow: hidden; }
+.sheet { padding: clamp(16px, 3vw, 32px); }
+.top, .groups a, .search { display: flex; align-items: center; justify-content: space-between; }
+.top h2 { font: 750 2rem/1 var(--font-display); letter-spacing: -.05em; }
+.top button { display: grid; place-items: center; width: 40px; height: 40px; }
+.top svg { width: 23px; height: 23px; }
+.search { margin: 18px 0; gap: 10px; padding: 0 14px; background: var(--surface-2); border-radius: 6px; }
+.search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.search input { width: 100%; min-width: 0; height: 48px; outline: none; font-size: 1rem; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,205px),1fr)); gap: 20px; }
+.groups h3 { font: 650 .85rem var(--font-sans); color: var(--accent); margin: 10px 0; letter-spacing: .01em; }
+.groups a { border-top: 1px solid var(--line); gap: 5px; font-size: .96rem; font-weight: 550; min-height: 43px; }
+.groups a svg { opacity: .48; flex: none; }
+.groups a:is(:hover,:focus-visible) { color: var(--accent); background: var(--accent-dim); }
+.groups a:is(:hover,:focus-visible) svg { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .index[open] { animation: reveal .21s cubic-bezier(.22,1,.36,1); }
+  .groups a { transition: padding .18s, background-color .18s; }
+  .groups a:is(:hover,:focus-visible) { padding-inline: 8px; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(10px); } }
+}
+@media (max-width: 1280px) { .trigger span { display: none; } }
+@media (max-width: 739px) {
+  .index { max-height: 88dvh; }
+  .sheet { display: flex; flex-direction: column; max-height: 87dvh; }
+  .groups { overflow: auto; overscroll-behavior: contain; }
+  .search { margin: 12px 2px; }
+}

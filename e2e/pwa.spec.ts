@@ -43,7 +43,7 @@ test.describe("pwa · manifest e metadata", () => {
   test("head exposes manifest, theme colour and iOS web app metadata", async ({ page }) => {
     await page.goto("/pt/instalar", { waitUntil: "domcontentloaded" });
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#080a0d");
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#0a0e14");
     await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute("content", "yes");
     await expect(page.locator('meta[name="mobile-web-app-capable"]')).toHaveAttribute("content", "yes");
     await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("sizes", "180x180");

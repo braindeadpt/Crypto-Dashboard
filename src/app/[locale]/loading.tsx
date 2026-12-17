@@ -1,19 +1,25 @@
-/** Shape-matched board skeleton — reserves ritual + pulso space (CLS). */
+import { useTranslations } from "next-intl";
+
+/** Reserva espaço para a fita, o gráfico e a coluna de notícias. */
 export default function BoardLoading() {
+  const t = useTranslations("chrome");
   return (
-    <div
-      className="obs-shell section-pad pb-16 pt-3"
-      aria-busy="true"
-      aria-label="A carregar"
-    >
-      <div className="skeleton h-[11rem] sm:h-[9rem]" />
-      <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,320px)_1fr]">
-        <div className="skeleton mx-auto aspect-square w-full max-w-[320px]" />
-        <div className="skeleton min-h-[10rem]" />
+    <div role="status" className="board-loading">
+      <span className="sr-only">{t("loading")}</span>
+      <div className="cl-ribbon" aria-hidden="true">
+        {Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton h-[54px]" />)}
       </div>
-      <div className="skeleton mt-3 h-16" />
-      <div className="skeleton mt-3 h-14" />
-      <div className="skeleton mt-3 h-44" />
+      <div className="grid grow grid-cols-1 gap-px min-[1180px]:grid-cols-[1fr_27%]" aria-hidden="true">
+        <div className="flex flex-col gap-px">
+          <div className="skeleton h-[9.5rem]" />
+          <div className="skeleton min-h-[340px] grow" />
+          <div className="skeleton h-32" />
+        </div>
+        <div className="hidden grid-rows-2 gap-px min-[1180px]:grid">
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
+      </div>
     </div>
   );
 }

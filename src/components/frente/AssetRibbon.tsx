@@ -1,18 +1,20 @@
 "use client";
 
+import { AssetMark } from "@/components/brand/AssetMark";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { FRENTE_COINS, type FrenteCoin } from "@/lib/frente/coins";
 import type { FrentePerpSeed } from "@/lib/frente/seeds";
 
-function MiniSpark({ data, up }: { data?: number[]; up: boolean }) {
+function MiniSpark({ data }: { data?: number[] }) {
   if (!data || data.length < 3) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
   const span = Math.max(1e-9, max - min);
   const w = 52;
   const h = 18;
+  const change = data[data.length - 1] - data[0];
   const pts = data
     .map((v, i) => {
       const x = (i / (data.length - 1)) * w;
@@ -25,7 +27,7 @@ function MiniSpark({ data, up }: { data?: number[]; up: boolean }) {
       <polyline
         points={pts}
         fill="none"
-        stroke={up ? "var(--wz-up)" : "var(--wz-down)"}
+        stroke={change === 0 ? "var(--wz-muted)" : change > 0 ? "var(--wz-up)" : "var(--wz-down)"}
         strokeWidth="1.4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -117,6 +119,7 @@ export function AssetRibbon({
             key={c}
             type="button"
             role="tab"
+            title={t("periods")}
             tabIndex={active ? 0 : -1}
             aria-selected={active}
             onClick={() => onSelect(c)}
@@ -124,6 +127,7 @@ export function AssetRibbon({
           >
             <div className="cl-asset-top">
               <span className="cl-asset-sym">
+                <AssetMark coin={c} />
                 {c}
               </span>
               {chg != null && (
@@ -138,7 +142,7 @@ export function AssetRibbon({
               >
                 {px != null ? formatNumber(px, fl, { decimals, currency: "USD" }) : "—"}
               </strong>
-              <MiniSpark data={seed.sparkline7d} up={up} />
+              <MiniSpark data={seed.sparkline7d} />
             </div>
           </button>
         );

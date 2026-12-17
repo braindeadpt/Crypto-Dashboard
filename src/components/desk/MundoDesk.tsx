@@ -1,5 +1,7 @@
 "use client";
 
+import { Edition } from "@/components/brand/Edition";
+
 import { ActHead } from "@/components/board/boardShared";
 import { CaseEffectStage } from "@/components/cases/CaseEffectStage";
 import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
@@ -98,14 +100,14 @@ export function MundoDesk({ sectors, market, cases, asOf }: Props) {
 
   return (
     <div className="obs-shell section-pad pb-16 pt-6 enter">
-      <header className="max-w-3xl">
+      <Edition motif="lens">
         <p className="text-label text-faint">{t("eyebrow")}</p>
         <h1 className="mt-1 font-display text-display text-ink">{t("title")}</h1>
         <ExpertiseGate section="readings">
           <p className="mt-2 text-body text-muted">{t("subtitle")}</p>
         </ExpertiseGate>
         <p className="mt-3 text-meta text-faint">{tCase("correlationNote")}</p>
-      </header>
+      </Edition>
 
       {/* —— CENTREPIECE: Caso & Efeito —— */}
       <div className="board-act mt-8">
@@ -142,7 +144,7 @@ export function MundoDesk({ sectors, market, cases, asOf }: Props) {
                   >
                     {c.symbol}{" "}
                     <span className={deltaClass(c.change24h)}>
-                      {formatPct(c.change24h)}
+                      {formatPct(c.change24h, 2, loc)}
                     </span>
                   </a>
                 );
@@ -205,7 +207,7 @@ export function MundoDesk({ sectors, market, cases, asOf }: Props) {
               >
                 {m.name}{" "}
                 <span className={deltaClass(m.change24h)}>
-                  {m.change24h >= 0 ? "▲" : "▼"} {formatPct(m.change24h)}
+                  {m.change24h >= 0 ? "▲" : "▼"} {formatPct(m.change24h, 2, loc)}
                 </span>
               </button>
             ))}
@@ -231,7 +233,7 @@ export function MundoDesk({ sectors, market, cases, asOf }: Props) {
                   >
                     {c.symbol}{" "}
                     <span className={deltaClass(c.change24h)}>
-                      {formatPct(c.change24h)}
+                      {formatPct(c.change24h, 2, loc)}
                     </span>
                   </a>
                 </li>
@@ -326,7 +328,7 @@ export function MundoDesk({ sectors, market, cases, asOf }: Props) {
                       )}
                     </span>
                     <span className={`font-mono ${deltaClass(c.change24h)}`}>
-                      {c.change24h >= 0 ? "▲" : "▼"} {formatPct(c.change24h)}
+                      {c.change24h >= 0 ? "▲" : "▼"} {formatPct(c.change24h, 2, loc)}
                     </span>
                   </li>
                 );

@@ -1,0 +1,28 @@
+.edition {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) clamp(220px,32vw,460px);
+  align-items: center;
+  gap: 20px;
+  padding-block: 4px 20px;
+}
+.edition h1 {
+  font: 745 clamp(3rem,5.5vw,6.6rem)/1 var(--font-display);
+  letter-spacing: -.065em;
+  font-variation-settings: "wdth" 105;
+}
+.edition p { max-width: 62ch; text-wrap: pretty; }
+.engraving { display: block; width: 100%; color: var(--accent); stroke-width: 1.15; }
+@media (prefers-reduced-motion: no-preference) {
+  .engraving path[pathLength] { animation: etch .85s cubic-bezier(.22,1,.36,1) backwards; stroke-dasharray: 1; }
+  @keyframes etch {
+    from { stroke-dashoffset: 1; opacity: 0; }
+    to { stroke-dashoffset: 0; opacity: 1; }
+  }
+}
+@media (max-width: 680px) {
+  .edition { position: relative; display: block; padding-block: 0 14px; }
+  .edition h1 { font-size: clamp(2.2rem,10vw,3.8rem); padding-right: 28%; }
+  .edition p { font-size: .89rem; line-height: 1.4; }
+  .edition p:first-child { max-width: 65%; }
+  .edition .engraving { position: absolute; right: 0; top: 0; width: 29%; }
+}

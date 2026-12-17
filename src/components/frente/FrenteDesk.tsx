@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlIcon } from "@/components/brand/ControlIcon";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { MotionProvider } from "@/lib/motion/useMotion";
@@ -177,6 +178,9 @@ export function FrenteDesk({
   }, [coin, wantTriggers]);
   const [railMode, setRailMode] = useState<RailMode>("split");
   const [calmMode, setCalmMode] = useState(false);
+  const directory = useTranslations("directory");
+  const [focused, setFocused] = useState(false);
+  const focusButton = useRef<HTMLButtonElement>(null);
   const [tv, setTv] = useState(false);
   const deskRef = useRef<HTMLDivElement>(null);
   const tvRef = useRef<HTMLButtonElement>(null);
@@ -226,6 +230,16 @@ export function FrenteDesk({
     if (row) row.dataset.impact = "true";
   }, []);
   const [guideOpen, setGuideOpen] = useState(false);
+  useEffect(() => {
+    if (!focused || tv || recording) return;
+    function restore(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      setFocused(false);
+      focusButton.current?.focus({ preventScroll: true });
+    }
+    window.addEventListener("keydown", restore);
+    return () => window.removeEventListener("keydown", restore);
+  }, [focused, tv, recording]);
   const [heroFlash, setHeroFlash] = useState<"up" | "down" | null>(null);
   const prevHeroRef = useRef<number | null>(null);
 
@@ -660,6 +674,7 @@ export function FrenteDesk({
         : battle.connection === "unsupported"
           ? t("vitalNoData")
           : t("vitalConnecting");
+  const sessionTime = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   const boardTotalsComplete = longs24 != null && shorts24 != null;
   const oiScope =
     battle.troops?.oiAll != null
@@ -680,7 +695,7 @@ export function FrenteDesk({
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div ref={deskRef} className="cl-shell" data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
+      <div ref={deskRef} className="cl-shell" data-focus={focused && !tv} data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
         {/* Faixa superior — 5 activos vivos em simultâneo */}
         <div className="cl-area-ribbon">
           <AssetRibbon
@@ -722,8 +737,10 @@ export function FrenteDesk({
               </div>
               {priceSrc && (
                 <p className="cl-hero-src" suppressHydrationWarning>
-                  {priceSrc}
-                  {boardTime
+                  {boardTime && boardTotalsComplete && battle.price != null && !usesVenuePrice
+                    ? t("boardAt", { src: srcLq, time: boardTime })
+                    : priceSrc}
+                  {boardTime && (!boardTotalsComplete || usesVenuePrice || battle.price == null)
                     ? ` · ${boardTotalsComplete ? t("boardAt", { src: srcLq, time: boardTime }) : t("boardShort", { time: boardTime })}`
                     : ""}
                 </p>
@@ -752,10 +769,12 @@ export function FrenteDesk({
                     role="tab"
                     tabIndex={stageMode === k ? 0 : -1}
                     aria-selected={stageMode === k}
+                    aria-label={label}
                     onClick={() => setStageMode(k)}
                     className={stageMode === k ? "is-active" : ""}
                   >
-                    {label}
+                    <span className="cl-mode-long">{label}</span>
+                    <span className="cl-mode-short">{t(`desk.short.${k}`)}</span>
                   </button>
                 ))}
               </div>
@@ -766,18 +785,31 @@ export function FrenteDesk({
                 onClick={() => setGuideOpen((v) => !v)}
                 className={`cl-calm-btn${guideOpen ? " is-active" : ""}`}
               >
+                <ControlIcon name="guide" />
                 {t("desk.guide")}
               </button>
               <button
                 type="button"
+                aria-label={calmMode ? t("calmModeOn") : t("calmModeOff")}
                 aria-pressed={calmMode}
                 onClick={() => setCalmMode((v) => !v)}
                 className={`cl-calm-btn${calmMode ? " is-active" : ""}`}
                 title={t("calmModeHint")}
               >
-                {calmMode ? t("calmModeOn") : t("calmModeOff")}
+                <ControlIcon name={calmMode ? "play" : "pause"} />
+                <span>{calmMode ? t("calmModeOn") : t("calmModeOff")}</span>
               </button>
+              {!tv && (
+                <button type="button" className="cl-stage-focus" ref={focusButton}
+                  data-testid="stage-focus" aria-pressed={focused}
+                  title={directory(focused ? "restore" : "focus")}
+                  aria-label={directory(focused ? "restore" : "focus")}
+                  onClick={() => setFocused((value) => !value)}>
+                  <ControlIcon name={focused ? "restore" : "focus"} />
+                </button>
+              )}
               <button type="button" ref={tvRef} className="cl-tv" data-testid="tv-toggle"
+                aria-label={t(tv ? "desk.exit" : "desk.tv")} title={t(tv ? "desk.exit" : "desk.tv")}
                 aria-pressed={tv} disabled={!active && !tv} onClick={() => {
                   if (tv) return leaveTv();
                   setTv(true);
@@ -787,11 +819,13 @@ export function FrenteDesk({
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                   <path d={tv ? "M1 5h4V1M11 1v4h4M15 11h-4v4M5 15v-4H1" : "M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"} />
                 </svg>
-                {t(tv ? "desk.exit" : "desk.tv")}
+                <span>{t(tv ? "desk.exit" : "desk.tv")}</span>
               </button>
               {active ? (
-                <span data-testid="warzone-session-clock" aria-live={remaining === 60 ? "polite" : "off"}>
-                  {t("sessionLimit.remaining", { time: `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}` })}
+                <span className="cl-countdown" data-testid="warzone-session-clock" aria-live={remaining === 60 ? "polite" : "off"}>
+                  <ControlIcon name="timer" />
+                  <span>{t("sessionLimit.remaining", { time: sessionTime })}</span>
+                  <b aria-hidden="true">{sessionTime}</b>
                 </span>
               ) : (
                 <>
@@ -869,7 +903,10 @@ export function FrenteDesk({
                 )}
               </div>
             )}
-            {stageMode === "recap" && <RecapStage coin={coin} enabled={active} />}
+            {stageMode === "recap" && <RecapStage coin={coin} enabled={active} onReturn={() => {
+              setStageMode("topology");
+              deskRef.current?.querySelector<HTMLButtonElement>(".cl-mode-seg button")?.focus();
+            }} />}
             {stageMode === "flow" && (
               <OrderFlowStage coin={coin} battle={chartBattle} livePrice={livePrice} flowSrc={flowSrc} />
             )}
