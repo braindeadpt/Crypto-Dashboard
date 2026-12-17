@@ -37,6 +37,9 @@ export function snapshotAgeMs(at: number, headers: Headers): number {
   return Math.max(0, served - at) + (Number(headers.get("age")) || 0) * 1000;
 }
 
+export const retryDelay = (failures: number) =>
+  Math.min(60_000, (LQ_SNAPSHOT_MS / 2) * 2 ** Math.min(2, failures - 1));
+
 export function openLqStream(coin: string, h: LqStreamHandlers, mode = LQ_MODE): LqStream {
   return mode === "live" ? openLive(coin, h) : openSnapshots(coin, h);
 }
@@ -44,15 +47,22 @@ export function openLqStream(coin: string, h: LqStreamHandlers, mode = LQ_MODE):
 function openSnapshots(coin: string, h: LqStreamHandlers): LqStream {
   const ctl = new AbortController();
   let lastAt = 0;
+  let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const tick = async () => {
     let wait = LQ_SNAPSHOT_MS;
     try {
-      const res = await fetch(`/api/frente/lqsnap?coin=${coin.toLowerCase()}`, { signal: ctl.signal });
+      const res = await fetch(`/api/frente/lqsnap?coin=${coin.toLowerCase()}`, {
+        signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(12_000)]),
+      });
       if (!res.ok) throw new Error(String(res.status));
       const snap = (await res.json()) as { at: number; msgs: unknown[] };
       if (ctl.signal.aborted) return;
+      if (!Number.isFinite(snap.at) || snap.at <= 0 || !Array.isArray(snap.msgs) || !snap.msgs.length) {
+        throw new Error("invalid snapshot");
+      }
+      failures = 0;
       if (snap.at > lastAt) {
         if (!lastAt) h.onOpen();
         lastAt = snap.at;
@@ -62,7 +72,8 @@ function openSnapshots(coin: string, h: LqStreamHandlers): LqStream {
     } catch {
       if (ctl.signal.aborted) return;
       h.onInterrupted();
-      wait = LQ_SNAPSHOT_MS / 2;
+      failures += 1;
+      wait = retryDelay(failures);
     }
     timer = setTimeout(() => void tick(), wait);
   };

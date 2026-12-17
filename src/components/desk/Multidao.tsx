@@ -124,8 +124,11 @@ export function Multidao({
         </text>
 
         {/* o rasto — mais antigo = mais ténue */}
-        <polyline
-          points={data.days.map((d) => `${x(d.ratio)},${y(d.chgPct)}`).join(" ")}
+        <path
+          d={data.days.map((d, i) => {
+            const adjacent = i > 0 && Date.parse(d.t) - Date.parse(data.days[i - 1].t) === 86400000;
+            return `${adjacent ? "L" : "M"}${x(d.ratio)},${y(d.chgPct)}`;
+          }).join(" ")}
           fill="none"
           stroke="var(--accent)"
           strokeOpacity="0.35"

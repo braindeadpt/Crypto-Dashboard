@@ -2,9 +2,9 @@
 
 import { liqKey } from "@/lib/frente/lqMerge";
 import { openLqStream, type LqStream } from "@/lib/frente/lqStreamClient";
+import { isBoardExpired, LQ_STALE_MS } from "@/lib/frente/lqMode";
 import { useEffect, useRef, useState } from "react";
-import type { FrenteCoin } from "@/lib/frente/coins";
-import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { LQFUN_COINS, type FrenteCoin } from "@/lib/frente/coins";
 import type { FlowBucket } from "@/lib/frente/orderflowAgg";
 
 export type LqConnection = "connecting" | "live" | "reconnecting" | "offline" | "unsupported";
@@ -199,6 +199,8 @@ export type LqOptions = {
 
 export type LqBattleState = {
   supported: boolean;
+  coin: FrenteCoin;
+  fallback: boolean;
   connection: LqConnection;
   price: number | null;
   heat: LqHeatProfile | null;
@@ -213,6 +215,7 @@ export type LqBattleState = {
   troops: LqTroops | null;
   rest: LqRest | null;
   vflow: Record<string, LqVenueFlowEntry>;
+  venueAt: number | null;
   pressure: LqPressure | null;
   options: LqOptions | null;
   whales: LqWhale[];
@@ -267,8 +270,10 @@ type RawMsg = {
   at?: number;
 };
 
-const EMPTY = (supported: boolean): LqBattleState => ({
+const EMPTY = (supported: boolean, coin: FrenteCoin): LqBattleState => ({
   supported,
+  coin,
+  fallback: !supported,
   connection: supported ? "connecting" : "unsupported",
   price: null,
   heat: null,
@@ -283,6 +288,7 @@ const EMPTY = (supported: boolean): LqBattleState => ({
   troops: null,
   rest: null,
   vflow: {},
+  venueAt: null,
   pressure: null,
   options: null,
   whales: [],
@@ -332,9 +338,109 @@ function addFlowBucket(buckets: FlowBucket[], frame: LqFlowFrame): FlowBucket[] 
   return [...next, { time: minute, buyUsd: frame.b, sellUsd: frame.s }];
 }
 
-export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
+function isObj(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+function isNum(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function asObj<T extends object>(v: T | undefined): T | null {
+  return isObj(v) ? v : null;
+}
+
+function cleanCas(cas: LqCasualties | undefined): LqCasualties | null {
+  if (!isObj(cas)) return null;
+  const total = (n: unknown) => (isNum(n) && n >= 0 ? n : undefined);
+  return { ...cas, L24: total(cas.L24), S24: total(cas.S24) };
+}
+
+function validHeat(heat: LqHeatProfile | undefined): heat is LqHeatProfile {
+  return !!heat?.grid && Array.isArray(heat.live) && Array.isArray(heat.levels);
+}
+
+function validFlowPayload(raw: {
+  b?: unknown;
+  s?: unknown;
+  n?: unknown;
+  nb?: unknown;
+  ns?: unknown;
+  sb?: unknown;
+  ss?: unknown;
+  sn?: unknown;
+  prem?: unknown;
+  big?: unknown;
+  w?: unknown;
+}): boolean {
+  return (
+    isNum(raw.b) ||
+    isNum(raw.s) ||
+    isNum(raw.n) ||
+    isNum(raw.nb) ||
+    isNum(raw.ns) ||
+    isNum(raw.sb) ||
+    isNum(raw.ss) ||
+    isNum(raw.sn) ||
+    isNum(raw.prem) ||
+    Array.isArray(raw.big) ||
+    isObj(raw.w)
+  );
+}
+
+function validKnownPayload(d: RawMsg): boolean {
+  switch (d.t) {
+    case "snap":
+      return !!(
+        (isNum(d.price) && d.price > 0) ||
+        validHeat(d.heat) ||
+        Array.isArray(d.walls) ||
+        Array.isArray(d.liqs) ||
+        isObj(d.cas) ||
+        (d.flow && validFlowPayload(d.flow)) ||
+        isObj(d.troops) ||
+        isObj(d.rest) ||
+        isObj(d.opt) ||
+        Array.isArray(d.whales) ||
+        Array.isArray(d.gens) ||
+        Array.isArray(d.events)
+      );
+    case "gens":
+      return Array.isArray(d.whales) || Array.isArray(d.gens);
+    case "options":
+      return isObj(d.o);
+    case "intel":
+      return isObj(d.vflow) || isObj(d.pressure);
+    case "vflow":
+      return isObj(d.v);
+    case "pressure":
+      return isObj(d.p) && isNum((d.p as LqPressure).score);
+    case "rest":
+      return isObj(d.b);
+    case "troops":
+      return isObj(d.troops);
+    case "px":
+      return isNum(d.p) && d.p > 0;
+    case "heat":
+      return validHeat(d.heat);
+    case "walls":
+      return Array.isArray(d.walls);
+    case "liq":
+      return validLiq(d.e);
+    case "flow":
+      return validFlowPayload(d);
+    case "cas":
+      return isObj(d.cas);
+    case "ev":
+      return typeof d.ev?.kind === "string" && d.ev.kind.length > 0;
+    default:
+      return false;
+  }
+}
+
+export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleState {
   const supported = LQFUN_COINS.includes(coin);
-  const [state, setState] = useState<LqBattleState>(() => EMPTY(supported));
+  const [state, setState] = useState<LqBattleState>(() => EMPTY(supported, coin));
 
   const stateRef = useRef(state);
   const dirtyRef = useRef(false);
@@ -346,21 +452,25 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
   const watchdogTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const stoppedRef = useRef(false);
   const lastFrameAtRef = useRef(0);
+  const generationRef = useRef(0);
 
   useEffect(() => {
-    const initial = EMPTY(supported);
+    const initial = EMPTY(supported, coin);
     stateRef.current = initial;
     connRef.current = initial.connection;
+    lastFrameAtRef.current = 0;
+    backoffRef.current = 1000;
     dirtyRef.current = true;
-    const reset = setTimeout(() => setState(initial), 0);
+    const reset = setTimeout(() => setState({ ...initial }), 0);
     return () => clearTimeout(reset);
   }, [coin, supported]);
 
   // Seed 1-second live price trail (885 ticks) + 24h liquidation timeline buckets
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !enabled) return;
     let alive = true;
-    fetch(`/api/frente/lqtrail?coin=${coin}`)
+    const controller = new AbortController();
+    fetch(`/api/frente/lqtrail?coin=${coin}`, { signal: controller.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { ticks?: { t: number; p: number }[]; timeline?: LqTimelineBucket[] } | null) => {
         if (!alive || !d) return;
@@ -382,12 +492,14 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       .catch(() => undefined);
     return () => {
       alive = false;
+      controller.abort();
     };
-  }, [coin, supported]);
+  }, [coin, supported, enabled]);
 
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !enabled) return;
     stoppedRef.current = false;
+    const startedAt = Date.now();
 
     const markDirty = () => {
       dirtyRef.current = true;
@@ -412,8 +524,25 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       });
     };
 
+    const expireBoard = (now: number) => {
+      const conn = connRef.current;
+      const down = conn === "offline" || conn === "unsupported";
+      if (!down && !isBoardExpired(now, startedAt, stateRef.current.lastMessageAt)) return;
+      const cur = stateRef.current;
+      if (cur.fallback) return;
+      if (conn === "live") connRef.current = "reconnecting";
+      const clean = EMPTY(supported, coin);
+      clean.connection = connRef.current;
+      clean.fallback = true;
+      clean.priceTrail = cur.priceTrail;
+      clean.timeline24h = cur.timeline24h;
+      stateRef.current = clean;
+      markDirty();
+    };
+
     const setConnection = (connection: LqConnection) => {
       connRef.current = connection;
+      if (connection === "offline") expireBoard(Date.now());
       markDirty();
     };
 
@@ -425,6 +554,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
     };
 
     const disposeSocket = () => {
+      generationRef.current += 1;
       const ws = wsRef.current;
       wsRef.current = null;
       if (!ws) return;
@@ -460,38 +590,51 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       markDirty();
     };
 
-    const handleMsg = (d: RawMsg, at: number) => {
-      if (!d || (d.c && d.c !== coin) || (d.coin && d.coin !== coin)) return;
+    const handleMsg = (d: RawMsg, at: number): boolean => {
+      if (!d || (d.c && d.c !== coin) || (d.coin && d.coin !== coin)) return false;
+      const now = Date.now();
+      expireBoard(now);
+      if (!validKnownPayload(d) || now - at > LQ_STALE_MS) return false;
+
       lastFrameAtRef.current = at;
-      if (connRef.current !== "live") connRef.current = "live";
+      connRef.current = "live";
       const cur = stateRef.current;
-      cur.lastMessageAt = lastFrameAtRef.current;
+      cur.lastMessageAt = at;
+      cur.fallback = false;
+      markDirty();
 
       switch (d.t) {
         case "snap": {
-          if (typeof d.price === "number") {
-            cur.price = d.price;
-            if (!cur.priceTrail.length) cur.priceTrail = [{ t: at, p: d.price }];
-          }
-          if (d.heat?.grid && Array.isArray(d.heat.live)) cur.heat = d.heat;
+          // O "snap" é o quadro inteiro: omissões são ausência, não valores a conservar.
+          cur.price = isNum(d.price) && d.price > 0 ? d.price : null;
+          if (cur.price != null && !cur.priceTrail.length) cur.priceTrail = [{ t: at, p: cur.price }];
+          cur.heat = validHeat(d.heat) ? d.heat : null;
           cur.walls = Array.isArray(d.walls) ? d.walls : [];
           if (Array.isArray(d.liqs)) cur.liquidations = mergeLiqs(cur.liquidations, d.liqs);
-          if (d.cas) cur.casualties = d.cas;
-          if (d.flow) ingestFlow(d.flow);
-          if (d.troops) cur.troops = d.troops;
-          if (d.rest) cur.rest = d.rest;
-          if (d.opt) {
-            cur.options = {
-              ts: d.opt.ts,
-              pain: typeof d.opt.pain === "number" ? d.opt.pain : null,
-              exp: d.opt.exp ?? null,
-              flip: typeof d.opt.flip === "number" ? d.opt.flip : null,
-              strikes: Array.isArray(d.opt.k) ? d.opt.k : [],
-            };
-          }
-          if (Array.isArray(d.whales)) cur.whales = d.whales;
-          if (Array.isArray(d.gens)) cur.gens = d.gens;
-          if (Array.isArray(d.events)) cur.battleEvents = d.events.slice(0, MAX_BATTLE_EVENTS);
+          cur.flowFrames = [];
+          cur.flowBuckets = [];
+          cur.flowWindows = {};
+          cur.premium = null;
+          if (d.flow && validFlowPayload(d.flow)) ingestFlow(d.flow);
+          cur.casualties = cleanCas(d.cas);
+          cur.troops = asObj(d.troops);
+          cur.rest = asObj(d.rest);
+          const opt = asObj(d.opt);
+          cur.options = opt
+            ? {
+                ts: opt.ts,
+                pain: typeof opt.pain === "number" ? opt.pain : null,
+                exp: opt.exp ?? null,
+                flip: typeof opt.flip === "number" ? opt.flip : null,
+                strikes: Array.isArray(opt.k) ? opt.k : [],
+              }
+            : null;
+          cur.whales = Array.isArray(d.whales) ? d.whales : [];
+          cur.gens = Array.isArray(d.gens) ? d.gens : [];
+          cur.battleEvents = Array.isArray(d.events) ? d.events.slice(0, MAX_BATTLE_EVENTS) : [];
+          cur.vflow = {};
+          cur.venueAt = null;
+          cur.pressure = null;
           markDirty();
           break;
         }
@@ -515,14 +658,16 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
           break;
         }
         case "intel": {
-          if (d.vflow) cur.vflow = d.vflow;
-          if (d.pressure) cur.pressure = d.pressure;
+          cur.vflow = asObj(d.vflow) ?? cur.vflow;
+          if (isObj(d.vflow)) cur.venueAt = at;
+          cur.pressure = asObj(d.pressure) ?? cur.pressure;
           markDirty();
           break;
         }
         case "vflow": {
           if (d.v) {
             cur.vflow = d.v;
+            cur.venueAt = at;
             markDirty();
           }
           break;
@@ -535,7 +680,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
           break;
         }
         case "rest": {
-          if (d.b && typeof d.b === "object") {
+          if (isObj(d.b)) {
             cur.rest = { at: d.at, price: d.price, b: d.b as Record<string, [number, number]> };
             markDirty();
           }
@@ -560,7 +705,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
           }
           break;
         case "heat":
-          if (d.heat?.grid && Array.isArray(d.heat.live)) {
+          if (validHeat(d.heat)) {
             cur.heat = d.heat;
             markDirty();
           }
@@ -578,12 +723,14 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
         case "flow":
           ingestFlow(d);
           break;
-        case "cas":
-          if (d.cas) {
-            cur.casualties = d.cas;
+        case "cas": {
+          const cas = cleanCas(d.cas);
+          if (cas) {
+            cur.casualties = cas;
             markDirty();
           }
           break;
+        }
         case "ev":
           if (d.ev?.kind) {
             cur.battleEvents = [d.ev, ...cur.battleEvents].slice(0, MAX_BATTLE_EVENTS);
@@ -593,6 +740,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
         default:
           break;
       }
+      return true;
     };
 
     const connect = () => {
@@ -604,11 +752,13 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
 
       clearReconnect();
       disposeSocket();
+      const generation = ++generationRef.current;
       setConnection(backoffRef.current > 1000 ? "reconnecting" : "connecting");
 
       let gotData = false;
       wsRef.current = openLqStream(coin, {
         onOpen: () => {
+          if (generation !== generationRef.current) return;
           if (stoppedRef.current) {
             disposeSocket();
             return;
@@ -616,19 +766,21 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
           lastFrameAtRef.current = 0;
         },
         onMessage: (m, at) => {
-          // A espera só volta ao mínimo com dados: ligar e cair logo não conta.
-          if (!gotData) {
-            gotData = true;
-            backoffRef.current = 1000;
-          }
+          if (generation !== generationRef.current || stoppedRef.current) return;
+          let accepted = false;
           try {
-            handleMsg(m as RawMsg, at);
+            accepted = handleMsg(m as RawMsg, at);
           } catch {
             /* mensagem malformada — ignorar */
           }
+          // A espera só volta ao mínimo com dados aceites: ligar e cair logo não conta.
+          if (accepted && !gotData) {
+            gotData = true;
+            backoffRef.current = 1000;
+          }
         },
         onInterrupted: () => {
-          if (!stoppedRef.current) setConnection("reconnecting");
+          if (generation === generationRef.current && !stoppedRef.current) setConnection("reconnecting");
         },
       });
     };
@@ -638,7 +790,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
         clearReconnect();
         disposeSocket();
         setConnection("offline");
-      } else if (!stoppedRef.current) {
+      } else if (!stoppedRef.current && !wsRef.current) {
         backoffRef.current = 1000;
         connect();
       }
@@ -648,6 +800,13 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
     document.addEventListener("visibilitychange", onVisibility);
 
     publishTimer.current = setInterval(() => {
+      expireBoard(Date.now());
+      const current = stateRef.current;
+      if (current.venueAt && Date.now() - current.venueAt > LQ_STALE_MS) {
+        current.venueAt = null;
+        current.vflow = {};
+        markDirty();
+      }
       if (dirtyRef.current) publishNow();
     }, PUBLISH_MS);
 
@@ -673,7 +832,7 @@ export function useLiquidateBattle(coin: FrenteCoin): LqBattleState {
       if (watchdogTimer.current) clearInterval(watchdogTimer.current);
       disposeSocket();
     };
-  }, [coin, supported]);
+  }, [coin, supported, enabled]);
 
-  return state;
+  return state.coin === coin ? state : EMPTY(supported, coin);
 }

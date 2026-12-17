@@ -1,6 +1,27 @@
 import type { ForceLiqEvent } from "@/lib/hooks/useForceLiquidations";
 import type { LqLiquidation } from "@/lib/hooks/useLiquidateBattle";
 
+type ImpactCandidate = Pick<LqLiquidation, "id" | "ts" | "usd" | "est">;
+export const IMPACT_WINDOW_MS = 4_000;
+
+/** Consumir também em repouso: voltar ao directo não reproduz a pausa. */
+export function createImpactGate() {
+  const seen = new Map<string, number>();
+  return function take<T extends ImpactCandidate>(events: readonly T[], now: number, enabled: boolean): T[] {
+    for (const [id, expires] of seen) if (expires < now) seen.delete(id);
+    const fresh: T[] = [];
+    for (const event of events) {
+      const age = now - event.ts;
+      if (!Number.isFinite(age) || age > IMPACT_WINDOW_MS || seen.has(event.id)) continue;
+      seen.set(event.id, now + IMPACT_WINDOW_MS);
+      if (enabled && age >= 0 && !event.est && Number.isFinite(event.usd) && event.usd > 0) {
+        fresh.push(event);
+      }
+    }
+    return fresh;
+  };
+}
+
 /**
  * Identidade de uma liquidação. A Binance chega por dois caminhos — directo da
  * bolsa e dentro do quadro da liquidate.fun — com a mesma hora, lado e preço

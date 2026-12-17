@@ -29,6 +29,20 @@ export function formatUsd(value: number, compact = false): string {
   }).format(value);
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function formatter(locale: string, digits: number, sign?: "exceptZero" | "auto") {
+  const key = `${locale}:${digits}:${sign ?? "max"}`;
+  let fmt = numberFormats.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: digits,
+      ...(sign ? { signDisplay: sign, minimumFractionDigits: digits } : {}),
+    });
+    numberFormats.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatPct(
   value: number,
   digits = 2,
@@ -38,11 +52,7 @@ export function formatPct(
 ): string {
   if (!Number.isFinite(value)) return "—";
   const intl = locale === "pt" ? "pt-PT" : "en-US";
-  const num = new Intl.NumberFormat(intl, {
-    signDisplay: signed ? "exceptZero" : "auto",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
+  const num = formatter(intl, digits, signed ? "exceptZero" : "auto").format(value);
   return locale === "pt" ? `${num}\u202f%` : `${num}%`;
 }
 
@@ -101,14 +111,10 @@ export function formatNumber(
     const abs = Math.abs(value);
     const step = COMPACT_STEPS.find(([d]) => abs >= d);
     const [div, sufEn, sufPt] = step ?? [1, "", ""];
-    num = new Intl.NumberFormat(intl, {
-      maximumFractionDigits: opts.decimals ?? 1,
-    }).format(value / div);
+    num = formatter(intl, opts.decimals ?? 1).format(value / div);
     suffix = locale === "pt" ? (sufPt === "biliões" && num === "1" ? "bilião" : sufPt) : sufEn;
   } else {
-    num = new Intl.NumberFormat(intl, {
-      maximumFractionDigits: opts.decimals ?? 2,
-    }).format(value);
+    num = formatter(intl, opts.decimals ?? 2).format(value);
   }
   if (opts.sign && value > 0) num = `+${num}`;
   let s = suffix ? `${num} ${suffix}` : num;

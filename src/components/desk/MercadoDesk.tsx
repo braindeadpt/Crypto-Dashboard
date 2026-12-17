@@ -12,11 +12,11 @@ import {
   type MapWindow,
 } from "@/components/board/MarketMap";
 import { Sparkline } from "@/components/board/Sparkline";
-import { computeBreadthPct } from "@/lib/regime/engine";
 import { deltaClass, formatNumber, formatPct, priceDecimals } from "@/lib/format";
 import type { MapLayers } from "@/lib/data/mapLayers";
 import type { TokenizedSnapshot } from "@/lib/data/tokenized";
 import type { StockPerp } from "@/lib/data/stockPerps";
+import type { TradfiSnapshot } from "@/lib/data/tradfi";
 import { StockPerpsStrip } from "./StockPerpsStrip";
 import type { ReadingSet } from "@/lib/reading";
 import type { AssetQuote, MarketSnapshot } from "@/lib/types";
@@ -26,19 +26,13 @@ import { MotionProvider } from "@/lib/motion/useMotion";
 import { Link } from "@/i18n/navigation";
 import { isFrenteCoin } from "@/lib/frente/coins";
 import { useLocale, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Universe = "crypto" | "tokenized" | "all";
 type ViewType = "bubbles" | "treemap" | "list";
 
-/**
- * MERCADO — Universo Vivo de Bolhas (Cripto + Acções Tokenizadas & RWA).
- * Acaba com a tabela Top-40 gigante a desperdiçar ecrã: o centro absoluto é
- * o universo interactivo de bolhas a 60fps, com alternância para Acções Tokenizadas
- * (NVIDIA, Tesla, SpaceX, Alphabet, MicroStrategy, Circle, Ouro, BlackRock BUIDL),
- * Mapa (Treemap) ou Lista compacta sob pedido.
- */
 export function MercadoDesk({
+  tradfi,
   market,
   tokenized = null,
   stockPerps = null,
@@ -47,6 +41,7 @@ export function MercadoDesk({
   volRealizedPct = null,
 }: {
   market: MarketSnapshot;
+  tradfi: TradfiSnapshot | null;
   tokenized?: TokenizedSnapshot | null;
   /** null = não pedido; [] = pedido e a Binance falhou. */
   stockPerps?: StockPerp[] | null;
@@ -71,67 +66,44 @@ export function MercadoDesk({
 
   const [universe, setUniverse] = useState<Universe>("crypto");
   const [view, setView] = useState<ViewType>("bubbles");
+  const [immersive, setImmersive] = useState(false);
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    if (!tradfi) return;
+    const id = setTimeout(() => setExpired(true), Math.max(0, tradfi.at + 300_000 - Date.now()));
+    return () => clearTimeout(id);
+  }, [tradfi]);
+  useEffect(() => {
+    if (!immersive) return;
+    const exit = (e: KeyboardEvent) => { if (e.key === "Escape") setImmersive(false); };
+    document.addEventListener("keydown", exit);
+    return () => document.removeEventListener("keydown", exit);
+  }, [immersive]);
   const [win, setWin] = useState<BubbleWindow>("24h");
   const [sizeBy, setSizeBy] = useState<BubbleSizeBy>("change");
   const [layer, setLayer] = useState<MapColorLayer>("price");
   const [query, setQuery] = useState("");
 
-  const breadth = computeBreadthPct(market.top);
+  const sample = market.top.filter((a) => !a.missingChange24h && Number.isFinite(a.change24h));
+  const up = sample.filter((a) => a.change24h > 0).length;
+  const down = sample.filter((a) => a.change24h < 0).length;
+  const stamp = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso))
+    ? new Intl.DateTimeFormat(isPt ? "pt-PT" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }).format(Date.parse(iso))
+    : "—";
   const pct = (n: number, d = 1) => formatPct(n, d, fl);
   const usd = (n: number, dec = 1) =>
     formatNumber(n, fl, { compact: true, currency: "USD", decimals: dec });
 
-  const cryptoBubbles = useMemo<BubbleAsset[]>(
-    () =>
-      market.top
-        .filter(
-          (a) =>
-            !/^(usdt|usdc|usds|usdg|usd1|dai|pyusd|rlusd|usde|usdy|usyc|eursafo|buidl|xaut|paxg)$/i.test(
-              a.symbol,
-            ),
-        )
-        .slice(0, 32)
-        .map((a) => ({ ...a, assetClass: "crypto" as const })),
-    [market.top],
-  );
-
-  // Combina acções tokenizadas + âncoras RWA (Ouro XAUT, BlackRock BUIDL, Ondo USDY) já no snapshot
-  const rwaFromTop = useMemo<BubbleAsset[]>(
-    () =>
-      market.top
-        .filter((a) => /^(xaut|paxg|buidl|usdy|usyc|figr_heloc)$/i.test(a.symbol))
-        .map((a) => ({
-          ...a,
-          assetClass: "rwa" as const,
-          issuer: /xaut/i.test(a.symbol)
-            ? "Tether Gold"
-            : /buidl/i.test(a.symbol)
-              ? "BlackRock"
-              : /usdy/i.test(a.symbol)
-                ? "Ondo"
-                : "RWA",
-        })),
-    [market.top],
-  );
-
-  const tokenizedBubbles = useMemo<BubbleAsset[]>(
-    () => [
-      ...(tokenized?.items ?? []).map((a) => ({
-        ...a,
-        assetClass: a.assetClass,
-        issuer: a.issuer,
-        preIpo: a.privateCo,
-      })),
-      ...rwaFromTop,
-    ],
-    [tokenized, rwaFromTop],
-  );
-
+  const crypto = useMemo(() => market.top.map((a) => ({
+    ...a, assetClass: /^(xaut|paxg|buidl|usdy|usyc|figr_heloc)$/i.test(a.symbol) ? "rwa" as const : "crypto" as const,
+  })), [market.top]);
   const activeAssets = useMemo<BubbleAsset[]>(() => {
-    if (universe === "tokenized") return tokenizedBubbles;
-    if (universe === "all") return [...cryptoBubbles.slice(0, 22), ...tokenizedBubbles.slice(0, 14)];
-    return cryptoBubbles;
-  }, [universe, cryptoBubbles, tokenizedBubbles]);
+    if (universe === "crypto") return crypto;
+    const tokens = (tokenized?.items ?? []).map((a) => ({ ...a, preIpo: a.privateCo }));
+    const base = universe === "all" ? crypto : crypto.filter((a) => a.assetClass === "rwa");
+    return [...new Map([...base, ...tokens].map((a) => [a.id, a])).values()]
+      .sort((a, b) => b.marketCap - a.marketCap);
+  }, [universe, crypto, tokenized]);
 
   const listRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -149,90 +121,53 @@ export function MercadoDesk({
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div className="obs-shell section-pad space-y-4 pb-12 pt-4">
-        {/* Topo: 4 KPIs compactos (inclui Acções Tokenizadas / RWA) */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-line bg-surface px-4 py-3">
-            <span className="text-[0.7rem] text-muted">
-              {isPt ? "Capitalização Cripto" : "Crypto Market Cap"}
-            </span>
-            <div className="mt-0.5 flex items-baseline gap-2">
-              <strong className="font-display text-xl font-bold tabular-nums text-ink">
-                {usd(g.totalMarketCap, 2)}
-              </strong>
-              <span className={`font-mono text-xs font-semibold ${deltaClass(g.marketCapChange24h)}`}>
-                {g.marketCapChange24h >= 0 ? "▲" : "▼"} {pct(g.marketCapChange24h, 2)}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-line bg-surface px-4 py-3">
-            <span className="text-[0.7rem] text-muted">{t("domTitle")}</span>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <strong className="font-display text-xl font-bold tabular-nums text-ink">
-                {formatPct(g.btcDominance, 1, fl, false)}
-              </strong>
-              <span className="font-mono text-xs text-muted">
-                ETH {formatPct(g.ethDominance ?? 0, 1, fl, false)}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-line bg-surface px-4 py-3">
-            <span className="text-[0.7rem] text-muted">
-              {isPt ? "Amplitude Top-40" : "Top-40 Breadth"}
-            </span>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <strong
-                className={`font-display text-xl font-bold tabular-nums ${
-                  breadth != null && breadth >= 50 ? "text-up" : "text-down"
-                }`}
-              >
-                {breadth != null ? formatPct(breadth, 0, fl, false) : "—"}
-              </strong>
-              <span className="font-mono text-xs text-muted">
-                Vol {usd(g.totalVolume, 0)}
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setUniverse("tokenized")}
-            className="rounded-xl border border-line bg-surface px-4 py-3 text-left transition hover:border-line-strong"
-          >
-            <span className="flex items-center justify-between text-[0.7rem] text-muted">
-              <span>{isPt ? "Acções Tokenizadas & RWA" : "Tokenized Stocks & RWA"}</span>
-              <span className="font-mono text-[0.62rem] text-warn">24/7 On-chain</span>
-            </span>
-            <div className="mt-0.5 flex items-baseline justify-between">
-              <strong className="font-display text-xl font-bold tabular-nums text-ink">
-                {tokenized ? usd(tokenized.totalMarketCap, 2) : "—"}
-              </strong>
-              <span className="font-mono text-xs text-muted">
-                {tokenized ? `${tokenized.items.length} ${isPt ? "activos" : "assets"}` : "—"}
-              </span>
-            </div>
-          </button>
+      <div className="obs-shell section-pad desk-market pb-12 pt-4" data-immersive={immersive}>
+        <header className="desk-mast">
+          <div><h1>{t("title")}</h1><small>CoinGecko · {stamp(market.updatedAt)} {market.stale && t("late")}</small></div>
+          <div><span>{t("globalCap")}</span><b>{usd(g.totalMarketCap, 2)}</b>
+            <small className={deltaClass(g.marketCapChange24h)}>{pct(g.marketCapChange24h, 2)} · 24 h</small></div>
+          <div><span>{t("domTitle")}</span><b>{formatPct(g.btcDominance, 1, fl, false)}</b>
+            <small>ETH {g.ethDominance == null ? "—" : formatPct(g.ethDominance, 1, fl, false)}</small></div>
+          <div><span>{t("volumeDay")}</span><b>{usd(g.totalVolume)}</b>
+            <small>{t("notFlow")}</small></div>
+        </header>
+        <div className="desk-breadth">
+          <span>{t("breadthLabel", { n: sample.length })}</span>
+          <b className="text-up">▲ {up}</b>
+          <div aria-hidden="true"><i style={{flex:up}}/><i style={{flex:sample.length-up-down}}/><i style={{flex:down}}/></div>
+          <b className="text-down">▼ {down}</b>
         </div>
 
-        {/* Barra de Comando Unificada do Palco */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-2.5">
+        <section className="tradfi" aria-label={t("tradTitle")} data-testid="tradfi">
+          <div><h2>{t("tradTitle")}</h2><small>Hyperliquid · xyz<br/>{stamp(tradfi ? new Date(tradfi.at).toISOString() : null)} {expired && t("late")}</small></div>
+          {(["SP500", "GOLD", "XYZ100", "SILVER", "BRENTOIL"] as const).map((key) => {
+            const q = tradfi?.quotes[key];
+            const change = q?.change;
+            return <div key={key}>
+              <span>{t(`reference.${key}`)}</span>
+              <b>{q ? formatNumber(q.price, fl, { currency: "USD", decimals: 2 }) : "—"}</b>
+              <small className={change == null ? "" : deltaClass(change)}>
+                {change == null ? "—" : `${change > 0 ? "▲" : change < 0 ? "▼" : ""} ${pct(change, 2)}`}
+              </small>
+            </div>;
+          })}
+          <p>{tradfi ? t("tradNote") : t("tradMissing")}</p>
+        </section>
+        <div className="desk-tools">
           {/* Universo: Cripto · Acções Tokenizadas · Tudo */}
-          <div className="inline-flex rounded-lg border border-line bg-bg p-0.5" role="tablist" aria-label="Universo">
+          <div role="group" aria-label={t("universe")}>
             {(
               [
-                ["crypto", isPt ? "Cripto" : "Crypto"],
-                ["tokenized", isPt ? "Acções Tokenizadas & RWA" : "Tokenized Stocks & RWA"],
-                ["all", isPt ? "Tudo Junto" : "Combined"],
+                ["crypto", t("top")],
+                ["tokenized", t("tokens")],
+                ["all", t("combined")],
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
-                role="tab"
-                aria-selected={universe === k}
-                onClick={() => setUniverse(k)}
+                aria-pressed={universe === k}
+                onClick={() => { setUniverse(k); setQuery(""); setLayer("price"); }}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                   universe === k ? "bg-ink text-bg" : "text-muted hover:text-ink"
                 }`}
@@ -244,7 +179,7 @@ export function MercadoDesk({
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Janela temporal */}
-            <div className="inline-flex rounded-lg border border-line bg-bg p-0.5" role="group" aria-label={tm("windowAria")}>
+            {(view === "bubbles" || (view === "treemap" && layer === "price")) && <div role="group" aria-label={tm("windowAria")}>
               {(["1h", "24h", "7d"] as const).map((w) => (
                 <button
                   key={w}
@@ -258,14 +193,14 @@ export function MercadoDesk({
                   {w}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {/* Tamanho das bolhas */}
             {view === "bubbles" && (
-              <div className="inline-flex rounded-lg border border-line bg-bg p-0.5" role="group" aria-label="Tamanho">
+              <div role="group" aria-label={t("size")}>
                 {(
                   [
-                    ["change", isPt ? "Variação" : "Move"],
+                    ["change", t("move")],
                     ["mcap", "Cap."],
                     ["volume", "Vol."],
                   ] as const
@@ -286,9 +221,11 @@ export function MercadoDesk({
             )}
 
             {/* Camadas do Treemap */}
-            {view === "treemap" && layers && (
-              <div className="inline-flex rounded-lg border border-line bg-bg p-0.5" role="group" aria-label={tm("layerAria")}>
-                {(["price", "funding", "volume", "sector"] as const).map((l) => (
+            {view === "treemap" && (
+              <div role="group" aria-label={tm("layerAria")}>
+                {(["price", "funding", "volume", "sector"] as const).filter((l) =>
+                  l === "price" || l === "volume" || (universe === "crypto" && layers)
+                ).map((l) => (
                   <button
                     key={l}
                     type="button"
@@ -304,20 +241,19 @@ export function MercadoDesk({
               </div>
             )}
 
-            {/* Vista: Bolhas (padrão) · Mapa · Lista */}
-            <div className="inline-flex rounded-lg border border-line bg-bg p-0.5" role="group" aria-label="Vista">
+            <div role="group" aria-label={t("view")}>
               {(
                 [
-                  ["bubbles", isPt ? "Bolhas" : "Bubbles"],
-                  ["treemap", isPt ? "Mapa" : "Treemap"],
-                  ["list", isPt ? "Lista" : "List"],
+                  ["treemap", t("mapView")],
+                  ["bubbles", t("bubbleView")],
+                  ["list", t("listView")],
                 ] as const
               ).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
                   aria-pressed={view === k}
-                  onClick={() => setView(k)}
+                  onClick={() => { setView(k); setQuery(""); }}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     view === k ? "bg-surface-2 font-semibold text-ink" : "text-faint hover:text-ink"
                   }`}
@@ -326,24 +262,35 @@ export function MercadoDesk({
                 </button>
               ))}
             </div>
+            <button aria-pressed={immersive} data-testid="market-tv" onClick={() => setImmersive(!immersive)}>
+              {t(immersive ? "leaveTv" : "enterTv")}
+            </button>
           </div>
         </div>
 
-        {/* Palco Principal Cinematográfico (Bolhas 60fps por defeito!) */}
-        <div className="overflow-hidden rounded-xl border border-line bg-surface" style={{ height: view === "list" ? "auto" : "min(66vh, 600px)", minHeight: "420px" }}>
-          {view === "bubbles" && (
+        <div className="desk-legend">
+          {view === "treemap" && t("area", { n: activeAssets.filter((a) => a.marketCap > 0).length, total: activeAssets.length })}
+          {view === "treemap" && layer === "funding" && ` · Binance ${stamp(layers?.fundingAt)}`}
+          {view === "treemap" && layer === "sector" && ` · CoinGecko ${stamp(layers?.sectorAt)}`}
+          {universe !== "crypto" && ` · ${t("tokens")} · CoinGecko ${stamp(tokenized?.updatedAt)} ${tokenized?.stale ? t("late") : ""}`}
+          {view === "bubbles" && live.lastUpdate && ` · Binance BTC/ETH/SOL ${stamp(new Date(live.lastUpdate).toISOString())}`}
+        </div>
+        <div key={universe} className="desk-stage" data-view={view}>
+          {view !== "list" && !activeAssets.some((a) => view === "bubbles" || a.marketCap > 0) && <p>{t("empty")}</p>}
+          {view === "bubbles" && activeAssets.length > 0 && (
             <MarketBubbles
               assets={activeAssets}
               win={win}
               sizeBy={sizeBy}
-              liveTicks={live.quotes}
+              liveTicks={live.lastUpdate ? live.quotes : undefined}
             />
           )}
 
-          {view === "treemap" && (
-            <div className="h-full p-2">
+          {view === "treemap" && activeAssets.some((a) => a.marketCap > 0) && (
+            <div className="h-full">
               <MarketMap
-                assets={universe === "crypto" ? market.top : activeAssets}
+                assets={activeAssets}
+                limit={activeAssets.length}
                 layers={layers}
                 liveTicks={live.quotes}
                 fill
@@ -361,13 +308,15 @@ export function MercadoDesk({
             <div className="p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <span className="text-xs text-muted">
-                  {listRows.length} {isPt ? "ativos" : "assets"}
+                  {t("assetCount", { n: listRows.length })}
                 </span>
                 <input
+                  type="search"
+                  aria-label={t("filterAsset")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={isPt ? "Filtrar (ex. BTC, NVDA, TSLA…)" : "Filter (e.g. BTC, NVDA, TSLA…)"}
-                  className="w-60 rounded-lg border border-line bg-bg px-3 py-1.5 text-meta text-ink placeholder:text-faint"
+                  placeholder={t("filterAsset")}
+                  className="w-60 min-w-0 border border-line bg-bg px-3 py-1.5 text-meta text-ink placeholder:text-faint"
                 />
               </div>
               <div className="overflow-x-auto">
@@ -417,13 +366,13 @@ export function MercadoDesk({
                             {formatNumber(a.price, fl, { currency: "USD", decimals: priceDecimals(a.price) })}
                           </td>
                           <td className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(a.change24h)}`}>
-                            {pct(a.change24h, 2)}
+                            {a.missingChange24h ? "—" : pct(a.change24h, 2)}
                           </td>
                           <td className={`px-3 py-2 text-right font-mono tabular-nums ${a.change7d == null ? "text-faint" : deltaClass(a.change7d)}`}>
                             {a.change7d == null ? "—" : pct(a.change7d, 2)}
                           </td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums text-muted">
-                            {usd(a.marketCap)}
+                            {a.marketCap > 0 ? usd(a.marketCap) : "—"}
                           </td>
                           <td className="px-3 py-2 text-right">
                             {a.sparkline7d && a.sparkline7d.length > 2 ? (
@@ -442,7 +391,7 @@ export function MercadoDesk({
           )}
         </div>
 
-        {stockPerps && <StockPerpsStrip items={stockPerps} />}
+        {!immersive && stockPerps && <StockPerpsStrip items={stockPerps} />}
 
         {/* Rodapé compacto de 3 destaques reais: Subidas · Quedas · Acções Tokenizadas S&P / Tech */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

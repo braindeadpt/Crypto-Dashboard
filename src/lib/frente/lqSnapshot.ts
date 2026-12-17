@@ -13,6 +13,15 @@ export type LqSnapshot = {
   msgs: Record<string, unknown>[];
 };
 
+/** O "intel" completo traz históricos e profundidade que a Warzone não consome. */
+const INTEL_KEYS = ["t", "c", "coin", "vflow", "pressure"] as const;
+
+function slimIntel(m: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of INTEL_KEYS) if (m[k] !== undefined) out[k] = m[k];
+  return out;
+}
+
 /** Só o que a Warzone usa: o resto do "snap" é peso a viajar para nada. */
 const SNAP_KEYS = [
   "t", "c", "coin", "price", "heat", "walls", "gens", "whales", "liqs",
@@ -75,7 +84,7 @@ export function takeLqSnapshot(
           snap = slimSnap(m);
           intelTimer = setTimeout(() => end(), timing.intelMs);
         } else if (m?.t === "intel" && !intel) {
-          intel = m;
+          intel = slimIntel(m);
         }
       }
       if (snap && intel) end();

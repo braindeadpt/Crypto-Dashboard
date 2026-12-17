@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, type Ref } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, type FormatLocale } from "@/lib/format";
 import type { LqBattleEvent, LqCasualties } from "@/lib/hooks/useLiquidateBattle";
@@ -16,7 +16,8 @@ export type TapeEvent = {
   est?: boolean;
 };
 
-type Filter = "all" | "10k" | "100k" | "1m";
+export const tapeLimits = { all: 0, "10k": 10_000, "100k": 100_000, "1m": 1_000_000 };
+export type TapeFilter = keyof typeof tapeLimits;
 
 /**
  * Coluna Esquerda — BAIXAS 24H (com total de liquidações, maior liquidação 24h,
@@ -27,48 +28,49 @@ export function LiquidationTape({
   casualties,
   dispatches = [],
   aggregate,
+  venueLive,
   connectionLabel,
-  defaultFilter = "10k",
+  filter,
+  onFilter,
+  listRef,
 }: {
   events: TapeEvent[];
   casualties: LqCasualties | null;
   dispatches?: LqBattleEvent[];
   aggregate: boolean;
+  /** A fita pública da Binance está mesmo viva (não só ligada como reserva). */
+  venueLive: boolean;
   connectionLabel: string;
-  /** Filtro inicial (o dial escolhe: Essencial ≥100 mil, Analista todas). */
-  defaultFilter?: "all" | "10k" | "100k" | "1m";
+  filter: TapeFilter;
+  onFilter: (filter: TapeFilter) => void;
+  listRef: Ref<HTMLOListElement>;
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
+  const clock = useMemo(
+    () => new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      timeZone: "Europe/Lisbon",
+    }),
+    [locale],
+  );
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
-  const [filter, setFilter] = useState<Filter>(defaultFilter);
+  const filtered = useMemo(() => events.filter((e) => e.usd >= tapeLimits[filter]).slice(0, 60), [events, filter]);
 
-  const filtered = useMemo(() => {
-    const min =
-      filter === "1m"
-        ? 1_000_000
-        : filter === "100k"
-          ? 100_000
-          : filter === "10k"
-            ? 10_000
-            : 0;
-    return events.filter((e) => e.usd >= min).slice(0, 60);
-  }, [events, filter]);
-
-  const totals = useMemo(() => {
-    let longs = 0;
-    let shorts = 0;
-    for (const e of events) {
-      if (e.side === "long") longs += e.usd;
-      else shorts += e.usd;
-    }
-    return { longs, shorts };
-  }, [events]);
-
-  const longVal = casualties?.L24 ?? totals.longs;
-  const shortVal = casualties?.S24 ?? totals.shorts;
-  const sum = longVal + shortVal;
-  const longPct = sum > 0 ? (longVal / sum) * 100 : 50;
+  const totals24 = aggregate ? casualties : null;
+  const longVal = totals24?.L24 ?? null;
+  const shortVal = totals24?.S24 ?? null;
+  const sum = (longVal ?? 0) + (shortVal ?? 0);
+  const showBalance = longVal != null && shortVal != null && sum > 0;
+  const longPct = showBalance ? (longVal / sum) * 100 : 50;
+  const sourceLabel = aggregate
+    ? t("tapeSourceAggregate")
+    : venueLive
+      ? t("tapeSourceFallback")
+      : t("tapeSourceWaiting");
 
   const recentDispatches = useMemo(
     () =>
@@ -83,57 +85,63 @@ export function LiquidationTape({
       <header className="liq-tape-head">
         <div>
           <h2>{t("feedTitle")}</h2>
-          <p>{aggregate ? t("tapeSourceAggregate") : t("tapeSourceFallback")}</p>
+          <p>{sourceLabel}</p>
         </div>
         <span className="liq-tape-conn">{connectionLabel}</span>
       </header>
 
       <div className="liq-tape-totals">
         <div className="is-long">
-          <span>{casualties?.L24 != null ? t("tapeLongs24") : t("tapeLongsSession")}</span>
+          <span>{t("tapeLongs24")}</span>
           <strong>
-            {formatNumber(longVal, fl, { compact: true, currency: "USD", decimals: 1 })}
+            {longVal != null
+              ? formatNumber(longVal, fl, { compact: true, currency: "USD", decimals: 1 })
+              : "—"}
           </strong>
         </div>
         <div className="is-short">
-          <span>{casualties?.S24 != null ? t("tapeShorts24") : t("tapeShortsSession")}</span>
+          <span>{t("tapeShorts24")}</span>
           <strong>
-            {formatNumber(shortVal, fl, { compact: true, currency: "USD", decimals: 1 })}
+            {shortVal != null
+              ? formatNumber(shortVal, fl, { compact: true, currency: "USD", decimals: 1 })
+              : "—"}
           </strong>
         </div>
       </div>
 
-      <div className="liq-tape-balance" aria-hidden="true">
-        <div className="liq-tape-balance-long" style={{ width: `${longPct}%` }} />
-        <div className="liq-tape-balance-short" style={{ width: `${100 - longPct}%` }} />
-      </div>
+      {showBalance && (
+        <div className="liq-tape-balance" aria-hidden="true">
+          <div className="liq-tape-balance-long" style={{ width: `${longPct}%` }} />
+          <div className="liq-tape-balance-short" style={{ width: `${100 - longPct}%` }} />
+        </div>
+      )}
 
       {/* Estatísticas 24h (como Casualties da referência) */}
-      {(casualties?.n24 != null || casualties?.big24?.usd != null || casualties?.mines24 != null) && (
+      {(totals24?.n24 != null || totals24?.big24?.usd != null || totals24?.mines24 != null) && (
         <div className="liq-stats-grid">
-          {casualties?.n24 != null && (
+          {totals24?.n24 != null && (
             <div className="liq-stat-row">
-              <span>Liquidações 24h</span>
-              <strong>{formatNumber(casualties.n24, fl, { decimals: 0 })}</strong>
+              <span>{t("tapeStatCount24")}</span>
+              <strong>{formatNumber(totals24.n24, fl, { decimals: 0 })}</strong>
             </div>
           )}
-          {casualties?.big24?.usd != null && (
+          {totals24?.big24?.usd != null && (
             <div className="liq-stat-row">
-              <span>Maior 24h</span>
-              <strong className={casualties.big24.side === "short" ? "is-up" : "is-down"}>
-                {formatNumber(casualties.big24.usd, fl, {
+              <span>{t("tapeStatLargest24")}</span>
+              <strong className={totals24.big24.side === "short" ? "is-up" : "is-down"}>
+                {formatNumber(totals24.big24.usd, fl, {
                   compact: true,
                   currency: "USD",
                   decimals: 1,
                 })}
-                {casualties.big24.venue ? ` · ${casualties.big24.venue}` : ""}
+                {totals24.big24.venue ? ` · ${totals24.big24.venue}` : ""}
               </strong>
             </div>
           )}
-          {casualties?.mines24 != null && (
+          {totals24?.mines24 != null && (
             <div className="liq-stat-row">
-              <span>Clusters rompidos</span>
-              <strong>{casualties.mines24}</strong>
+              <span>{t("tapeStatClusters")}</span>
+              <strong>{totals24.mines24}</strong>
             </div>
           )}
         </div>
@@ -145,7 +153,7 @@ export function LiquidationTape({
             key={f}
             type="button"
             aria-pressed={filter === f}
-            onClick={() => setFilter(f)}
+            onClick={() => onFilter(f)}
             className={filter === f ? "is-active" : ""}
           >
             {t(`filter.${f}`)}
@@ -153,10 +161,14 @@ export function LiquidationTape({
         ))}
       </div>
 
-      <ol className="liq-tape-list">
+      <ol className="liq-tape-list" ref={listRef}>
         {filtered.map((e) => (
           <li
             key={e.id}
+            data-liq-id={e.id}
+            onAnimationEnd={(event) => {
+              if (event.animationName === "cl-impact") event.currentTarget.removeAttribute("data-impact");
+            }}
             className={`${e.side === "long" ? "is-long" : "is-short"}${e.est ? " is-est" : ""}${e.usd >= 500_000 ? " is-mega" : ""}`}
           >
             <span className="liq-tape-side">{e.side === "long" ? "LONG" : "SHORT"}</span>
@@ -169,13 +181,7 @@ export function LiquidationTape({
               })}
             </strong>
             <time dateTime={new Date(e.ts).toISOString()} suppressHydrationWarning>
-              {new Date(e.ts).toLocaleTimeString(locale, {
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                hour12: false,
-                timeZone: "Europe/Lisbon",
-              })}
+              {clock.format(e.ts)}
             </time>
             <span className="liq-tape-meta">
               {e.est
@@ -188,7 +194,13 @@ export function LiquidationTape({
         ))}
         {!filtered.length && (
           <li className="liq-tape-empty">
-            <span>{t("feedWaiting")}</span>
+            <span>
+              {events.length
+                ? t("tapeEmptyFilter")
+                : aggregate || venueLive
+                  ? t("tapeEmptyValid")
+                  : t("tapeEmptyUnavailable")}
+            </span>
           </li>
         )}
       </ol>
@@ -196,15 +208,15 @@ export function LiquidationTape({
       {/* Alertas tácticos / Dispatches */}
       {recentDispatches.length > 0 && (
         <div className="liq-dispatches">
-          <div className="liq-dispatches-head">ALERTAS DE MERCADO</div>
+          <div className="liq-dispatches-head">{t("desk.alerts")}</div>
           {recentDispatches.map((ev, i) => (
             <div key={`${ev.ts ?? i}-${ev.kind}-${i}`} className="liq-dispatch-row">
               <span className="liq-dispatch-kind">
                 {ev.kind === "wall_pulled"
-                  ? "MURALHA RETIRADA"
+                  ? t("desk.pulled")
                   : ev.kind === "cascade"
-                    ? "CASCATA"
-                    : "ESCARAMUÇA"}
+                    ? t("desk.cascade")
+                    : t("desk.clash")}
               </span>
               <strong>
                 {ev.usd

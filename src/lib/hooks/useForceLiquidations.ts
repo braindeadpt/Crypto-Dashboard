@@ -144,7 +144,8 @@ export function useForceLiquidations(
   opts: { enabled?: boolean; symbols?: readonly ForceLiqSymbol[] } = {},
 ): ForceLiqWindow {
   const { enabled = true, symbols = DEFAULT_SYMBOLS } = opts;
-  const [state, setState] = useState<ForceLiqWindow>(EMPTY);
+  const scope = symbols.join(",");
+  const [state, setState] = useState({ scope, window: EMPTY });
   const eventsRef = useRef<ForceLiqEvent[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
   const connRef = useRef<ForceLiqConnection>("connecting");
@@ -159,13 +160,14 @@ export function useForceLiquidations(
   const watchdogTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     stoppedRef.current = false;
     const allowed = new Set<string>(symbols);
 
     const publish = (connection: ForceLiqConnection) => {
       connRef.current = connection;
       eventsRef.current = prune(eventsRef.current);
-      setState(summarize(eventsRef.current, connection));
+      setState({ scope, window: summarize(eventsRef.current, connection) });
     };
 
     const clearReconnect = () => {
@@ -253,18 +255,16 @@ export function useForceLiquidations(
         clearReconnect();
         disposeSocket();
         publish("offline");
-      } else if (!stoppedRef.current) {
+      } else if (!stoppedRef.current && !wsRef.current) {
         backoffRef.current = 1000;
         connect();
       }
     };
 
-    if (enabled) {
-      connect();
-      document.addEventListener("visibilitychange", onVisibility);
-    }
+    connect();
+    document.addEventListener("visibilitychange", onVisibility);
     pruneTimer.current = setInterval(() => {
-      publish(connRef.current);
+      if (!document.hidden) publish(connRef.current);
     }, 30_000);
 
     // Watchdog do pipe — se o socket está aberto mas nem o canário de 1s
@@ -299,7 +299,7 @@ export function useForceLiquidations(
       disposeSocket();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- symbols é identidade estável por serialize
-  }, [enabled, symbols.join(",")]);
+  }, [enabled, scope]);
 
-  return state;
+  return state.scope === scope ? state.window : EMPTY;
 }

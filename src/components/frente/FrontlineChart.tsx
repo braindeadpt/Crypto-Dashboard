@@ -12,6 +12,7 @@ import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
+import { createImpactGate, IMPACT_WINDOW_MS } from "@/lib/frente/lqMerge";
 
 /**
  * CLAREZA TOPOLOGIA DE LIQUIDEZ — Visualização 100% original.
@@ -71,11 +72,11 @@ type Layers = { heat: boolean; sparks: boolean; walls: boolean; clusters: boolea
 /** Densidade pelo dial: Essencial mostra só o que pesa, Analista mostra tudo. */
 const DENSITY: Record<
   ExpertiseLevel,
-  { emberMin: number; burstMin: number; labels: number; walls: number; clustersPerSide: number }
+  { labels: number; walls: number; clustersPerSide: number }
 > = {
-  citizen: { emberMin: 100_000, burstMin: 100_000, labels: 3, walls: 2, clustersPerSide: 1 },
-  operator: { emberMin: 5_000, burstMin: 10_000, labels: 4, walls: 5, clustersPerSide: 3 },
-  analyst: { emberMin: 1_000, burstMin: 10_000, labels: 6, walls: 6, clustersPerSide: 4 },
+  citizen: { labels: 3, walls: 2, clustersPerSide: 1 },
+  operator: { labels: 4, walls: 5, clustersPerSide: 3 },
+  analyst: { labels: 6, walls: 6, clustersPerSide: 4 },
 };
 type ViewMode = "curve" | "profile";
 
@@ -163,6 +164,8 @@ export function FrontlineChart({
   heatmap,
   livePrice,
   liquidations,
+  minUsd,
+  onImpact,
   calmMode = false,
   fallbackSrc,
   boardTime,
@@ -177,6 +180,8 @@ export function FrontlineChart({
   heatmap: HeatmapData | null;
   livePrice: number | null;
   liquidations: SpawnLiq[];
+  minUsd: number;
+  onImpact: (id: string) => void;
   calmMode?: boolean;
   /** Fonte de reserva activa quando o stream principal caiu (ex.: "Binance"). */
   fallbackSrc?: string;
@@ -200,6 +205,7 @@ export function FrontlineChart({
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("curve");
+  const [layersOpen, setLayersOpen] = useState(false);
   const [winIdx, setWinIdx] = useState(0); // LIVE (5m 1s smooth ribbon)
   const [zoomIdx, setZoomIdx] = useState(1); // ±2%
   const [layers, setLayers] = useState<Layers>({
@@ -210,7 +216,7 @@ export function FrontlineChart({
     options: false,
   });
 
-  const dataRef = useRef({ battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers });
+  const dataRef = useRef({ battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc });
   const modeRef = useRef(viewMode);
   const winRef = useRef(winIdx);
   const zoomRef = useRef(zoomIdx);
@@ -219,7 +225,8 @@ export function FrontlineChart({
   /** Versão Papel: as zonas frias ficam transparentes (no claro viravam um véu lilás). */
   const heatBmpLightRef = useRef<HTMLCanvasElement | null>(null);
   const heatMetaRef = useRef<{ colMs: number; t0: number; priceTop: number } | null>(null);
-  const seenRef = useRef<Set<string> | null>(null);
+  const gateRef = useRef<ReturnType<typeof createImpactGate> | null>(null);
+  const seededRef = useRef(false);
   const lastFlowAtRef = useRef<number>(0);
   const queueRef = useRef<SpawnLiq[]>([]);
   const particlesRef = useRef<Particle[]>([]);
@@ -233,6 +240,8 @@ export function FrontlineChart({
   const agitRef = useRef(motion.agitation);
   const levelRef = useRef<ExpertiseLevel>(level);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
+  const detailRef = useRef<HTMLSpanElement>(null);
+  const layerToggleRef = useRef<HTMLButtonElement>(null);
 
   const cfg = FRENTE_COIN_CONFIG[coin];
   const decimals = cfg.priceDecimals;
@@ -243,18 +252,8 @@ export function FrontlineChart({
   );
 
   useEffect(() => {
-    dataRef.current = { battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers };
-    if (seenRef.current == null) {
-      seenRef.current = new Set(liquidations.map((e) => e.id));
-      return;
-    }
-    const seen = seenRef.current;
-    for (const e of liquidations) {
-      if (seen.has(e.id)) continue;
-      seen.add(e.id);
-      queueRef.current.push(e);
-    }
-  }, [battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers]);
+    dataRef.current = { battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc };
+  }, [battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc]);
 
   useEffect(() => {
     modeRef.current = viewMode;
@@ -276,8 +275,14 @@ export function FrontlineChart({
   }, [level]);
 
   useEffect(() => {
-    seenRef.current = null;
-    lastFlowAtRef.current = 0;
+    gateRef.current = createImpactGate();
+    gateRef.current(dataRef.current.liquidations, Date.now(), false);
+    seededRef.current = false;
+    ownTrailRef.current = [];
+  }, [coin]);
+
+  useEffect(() => {
+    lastFlowAtRef.current = Date.now();
     queueRef.current = [];
     particlesRef.current = [];
     ringsRef.current = [];
@@ -285,8 +290,21 @@ export function FrontlineChart({
     sparksRef.current = [];
     flashesRef.current = [];
     shakeRef.current = { y: 0, v: 0 };
-    ownTrailRef.current = [];
-  }, [coin]);
+  }, [coin, subdued, viewMode, minUsd, winIdx, zoomIdx]);
+
+  const boardReady = battle.lastMessageAt != null && !battle.fallback;
+  useEffect(() => {
+    const take = gateRef.current;
+    if (!take) return;
+    // A fita pode montar vazia. A primeira fotografia assíncrona também é histórico.
+    if (!seededRef.current && boardReady) take(battle.liquidations, Date.now(), false);
+    seededRef.current = boardReady;
+    const batch = take(liquidations, Date.now(), !subdued && viewMode === "curve" && !document.hidden);
+    for (const event of batch) {
+      if (event.usd >= minUsd && Number.isFinite(event.p) && event.p > 0) queueRef.current.push(event);
+    }
+    if (queueRef.current.length > 60) queueRef.current.splice(0, queueRef.current.length - 60);
+  }, [battle.liquidations, boardReady, liquidations, minUsd, subdued, viewMode, coin]);
 
   // Bitmap offscreen do campo topográfico de liquidez
   useEffect(() => {
@@ -387,10 +405,17 @@ export function FrontlineChart({
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
+    const detail = detailRef.current;
     if (!canvas || !wrap) return;
-    const maybeCtx = canvas.getContext("2d");
-    if (!maybeCtx) return;
-    const ctx = maybeCtx;
+    const surface = document.createElement("canvas");
+    const output = canvas.getContext("2d", { alpha: false });
+    const base = surface.getContext("2d", { alpha: false });
+    if (!base || !output) return;
+    const ctx = base;
+    const screen = output;
+    let economical = false;
+    let invalid = true;
+    const clock = new Intl.DateTimeFormat(fl, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" });
 
     const readC = () => {
       const light = document.documentElement.getAttribute("data-theme") === "light";
@@ -414,7 +439,7 @@ export function FrontlineChart({
             grid: "#94a3b8",
             ink: "#f1f5f9",
             muted: "#8b95a5",
-            faint: "#556072",
+            faint: "#8b95a5",
             amber: "#f59e0b",
             up: "#10d98e",
             down: "#f43f5e",
@@ -423,6 +448,8 @@ export function FrontlineChart({
     let C = readC();
     const themeObs = new MutationObserver(() => {
       C = readC();
+      invalid = true;
+      if (subdued) requestPaint();
     });
     themeObs.observe(document.documentElement, {
       attributes: true,
@@ -431,45 +458,100 @@ export function FrontlineChart({
 
     let width = 0;
     let height = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = Math.max(260, rect.width);
       height = Math.max(240, rect.height);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
+      surface.width = canvas.width;
+      surface.height = canvas.height;
+      invalid = true;
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
     };
-    resize();
-    const ro = new ResizeObserver(resize);
+    const ro = new ResizeObserver(() => {
+      resize();
+      if (subdued) requestPaint();
+    });
     ro.observe(wrap);
 
-    const onMove = (ev: MouseEvent) => {
+    // Uma leitura por gesto, não um anúncio a cada fotograma do mercado.
+    let announce = false;
+    let pinned = false;
+    const describe = (text: string) => {
+      if (announce && detail) detail.textContent = text;
+      announce = false;
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerType !== "mouse" || pinned) return;
       const rect = wrap.getBoundingClientRect();
       mouseRef.current = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      if (subdued) requestPaint();
+    };
+    const clearDetail = () => {
+      pinned = false;
+      announce = false;
+      if (detail) detail.textContent = "";
+      mouseRef.current = null;
+      if (subdued) requestPaint();
     };
     const onLeave = () => {
-      mouseRef.current = null;
+      if (!pinned) clearDetail();
     };
-    wrap.addEventListener("mousemove", onMove);
-    wrap.addEventListener("mouseleave", onLeave);
+    const inspect = (x: number, y: number) => {
+      pinned = true;
+      if (detail) detail.textContent = "";
+      announce = true;
+      mouseRef.current = { x, y };
+      if (subdued) requestPaint();
+    };
+    const onTap = (ev: MouseEvent) => {
+      const rect = wrap.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const prev = mouseRef.current;
+      if (pinned && prev && Math.hypot(prev.x - x, prev.y - y) < 14) return clearDetail();
+      wrap.focus({ preventScroll: true });
+      inspect(x, y);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") return clearDetail();
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(ev.key)) return;
+      ev.preventDefault();
+      const profile = modeRef.current === "profile";
+      const prev = mouseRef.current ?? { x: width / 2, y: height / 2 };
+      const dx = ev.key === "ArrowRight" ? 12 : ev.key === "ArrowLeft" ? -12 : 0;
+      const dy = ev.key === "ArrowDown" ? 12 : ev.key === "ArrowUp" ? -12 : 0;
+      inspect(clamp(prev.x + dx, profile ? 56 : 14, width - (profile ? 56 : 86)),
+        clamp(prev.y + dy, 56, height - 90));
+    };
+    wrap.addEventListener("pointermove", onMove);
+    wrap.addEventListener("pointerleave", onLeave);
+    wrap.addEventListener("click", onTap);
+    wrap.addEventListener("keydown", onKey);
+    wrap.addEventListener("blur", clearDetail);
 
     const staticMode = subdued;
 
     // Explosão com direcção: um long liquidado é uma venda forçada → os estilhaços caem (▼ rosa);
     // um short liquidado é uma compra forçada → sobem (▲ verde). Depois fica a brasa (secção 6).
     const spawnPop = (e: SpawnLiq, x: number, y: number) => {
-      if (staticMode || e.usd < DENSITY[levelRef.current].burstMin) return; // as pequenas ficam só como brasa
+      if (staticMode || document.hidden || e.usd < minUsd) return;
+      onImpact(e.id);
       const color = e.side === "long" ? C.down : C.up;
       const dirY = e.side === "long" ? 1 : -1;
       const tier = e.usd >= 1_000_000 ? 3 : e.usd >= 100_000 ? 2 : 1;
       const mag = clamp(Math.log10(e.usd) - 4, 0, 2.6); // 10 mil → 0, 1 M → 2
-      const life = 0.32 + tier * 0.08;
-      flashesRef.current.push({ x, y, r: 7 + mag * 9, life, max: life, color });
-      const n = tier === 1 ? 9 : tier === 2 ? 18 : 32;
-      for (let i = 0; i < n && particlesRef.current.length < 360; i++) {
+      const life = e.usd < 10_000 ? 0.12 : tier === 1 ? 0.28 : 0.48;
+      if (flashesRef.current.length < 24) flashesRef.current.push({ x, y, r: e.usd < 10_000 ? 3 : 7 + mag * 9, life, max: life, color });
+      if (e.usd < 10_000) return;
+      const n = Math.round((tier === 1 ? 9 : tier === 2 ? 18 : 32) * (0.5 + agitRef.current) * (economical ? 0.5 : 1));
+      for (let i = 0; i < n && particlesRef.current.length < 180; i++) {
         const debris = i % 5 === 4; // um em cinco é estilhaço solto, em qualquer direcção
         const a = debris
           ? Math.random() * Math.PI * 2
@@ -486,8 +568,10 @@ export function FrontlineChart({
           color: Math.random() < 0.18 ? C.ink : color,
         });
       }
-      if (tier >= 2) ringsRef.current.push({ x, y, r1: 26 + mag * 18, life: 0.75, max: 0.75, color });
-      if (tier === 3) ringsRef.current.push({ x, y, r1: 56 + mag * 22, life: 1.05, max: 1.05, color });
+      if (tier >= 2 && ringsRef.current.length < 12) {
+        const duration = tier === 3 ? 1.05 : 0.75;
+        ringsRef.current.push({ x, y, r1: (tier === 3 ? 56 : 26) + mag * 18, life: duration, max: duration, color });
+      }
       if (tier >= 2) {
         // um único empurrão na direcção da ordem forçada (mola amortecida, tecto de 2px),
         // mais forte quando o mercado está agitado — nunca tremor aleatório
@@ -496,7 +580,7 @@ export function FrontlineChart({
     };
 
     const spawnSparks = (nowX: number, py: number, frames: LqBattleState["flowFrames"]) => {
-      if (staticMode || !layersRef.current.sparks || !frames.length) return;
+      if (staticMode || !layersRef.current.sparks || !frames.length || frames[frames.length - 1].at <= lastFlowAtRef.current) return;
       for (const f of frames) {
         if (f.at <= lastFlowAtRef.current) continue;
         lastFlowAtRef.current = f.at;
@@ -522,8 +606,8 @@ export function FrontlineChart({
         // Rajada contínua proporcional ao volume real do frame (nunca morto)
         const buyVol = f.b || 0;
         const sellVol = f.s || 0;
-        const buyCount = buyVol > 5_000 ? clamp(Math.ceil(Math.log10(buyVol) - 3), 1, 3) : 0;
-        const sellCount = sellVol > 5_000 ? clamp(Math.ceil(Math.log10(sellVol) - 3), 1, 3) : 0;
+        const buyCount = buyVol > 5_000 ? clamp(Math.ceil(Math.log10(buyVol) - 3), 1, economical ? 1 : 3) : 0;
+        const sellCount = sellVol > 5_000 ? clamp(Math.ceil(Math.log10(sellVol) - 3), 1, economical ? 1 : 3) : 0;
         for (let i = 0; i < buyCount && sparksRef.current.length < 90; i++) {
           sparksRef.current.push({
             x: nowX + (Math.random() - 0.5) * 22,
@@ -671,18 +755,19 @@ export function FrontlineChart({
 
         // Etiquetas arredondadas dos maiores ímanes de liquidez
         const peaks = [...bins].filter((b) => b.usd > maxBar * 0.28).sort((a, b) => b.usd - a.usd);
-        const placedX: number[] = [];
+        const placedX: { x: number; w: number }[] = [];
         for (const pk of peaks) {
           if (placedX.length >= 6) break;
           const bx = px(pk.p);
-          if (placedX.some((ox) => Math.abs(ox - bx) < 78)) continue;
-          placedX.push(bx);
           const bh = (pk.usd / maxBar) * (plotH * 0.68);
           const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
           const col = pk.p <= price ? C.down : C.up;
           const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
           ctx.font = "600 11px 'Martian Mono', monospace";
           const lw = ctx.measureText(lbl).width + 12;
+          if (bx < lw / 2 || bx + lw / 2 > width ||
+            placedX.some((p) => Math.abs(p.x - bx) < (p.w + lw) / 2 + 6)) continue;
+          placedX.push({ x: bx, w: lw });
           drawRoundRect(ctx, bx - lw / 2, by, lw, 18, 5);
           ctx.fillStyle = hexA(C.panel, 0.95);
           ctx.fill();
@@ -742,7 +827,7 @@ export function FrontlineChart({
         const { pTop, step: hStep, n, unit } = liveHeat.grid;
         const scale = hStep / Math.max(1, unit || 100);
         const row = Math.round((pTop - hoverP) / hStep);
-        const atLevel = row >= 0 && row < Math.min(n, liveHeat.live.length) ? (liveHeat.live[row] || 0) * scale : 0;
+        const atLevel = row >= 0 && row < Math.min(n, liveHeat.live.length) ? liveHeat.live[row] * scale : null;
         let cumToHere = 0;
         for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
           const rp = pTop - r * hStep;
@@ -760,10 +845,14 @@ export function FrontlineChart({
 
         const sideTxt = hoverP >= price ? "Shorts" : "Longs";
         const l1 = `${formatNumber(hoverP, fl, { decimals })} · ${sideTxt}`;
-        const l2 = `Nível ${formatNumber(atLevel, fl, { compact: true, currency: "USD", decimals: 1 })} · Acum. ${formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 })}`;
+        const l2 = atLevel == null ? t("desk.noLevel") : t("desk.depth", {
+          amount: formatNumber(atLevel, fl, { compact: true, currency: "USD", decimals: 1 }),
+          total: formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 }),
+        });
+        describe(`${l1} · ${l2}`);
         ctx.font = "600 11px 'Martian Mono', monospace";
-        const tipW = Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18;
-        const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
+        const tipW = Math.min(width - 12, Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18);
+        const tipX = clamp(m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12, 6, width - tipW - 6);
         const tipY = clamp(m.y - 36, MT + 6, MT + plotH - 38);
         drawRoundRect(ctx, tipX, tipY, tipW, 34, 6);
         ctx.fillStyle = hexA(C.panel, 0.96);
@@ -775,30 +864,16 @@ export function FrontlineChart({
         ctx.fillStyle = hoverP >= price ? C.up : C.down;
         ctx.fillText(l1, tipX + 9, tipY + 11);
         ctx.fillStyle = C.ink;
-        ctx.fillText(l2, tipX + 9, tipY + 24);
+        ctx.fillText(l2, tipX + 9, tipY + 24, tipW - 18);
       }
     };
 
-    const draw = (nowMs: number, dt: number) => {
+    const drawScene = () => {
       const d = dataRef.current;
       const price = d.livePrice ?? d.battle.price;
       const ly = layersRef.current;
 
-      // mola crítica: o empurrão de uma liquidação grande volta ao sítio sem oscilar
-      const sh = shakeRef.current;
-      if (staticMode) {
-        sh.y = 0;
-        sh.v = 0;
-      } else {
-        const k = 320;
-        sh.v += (-k * sh.y - 2 * Math.sqrt(k) * sh.v) * dt;
-        sh.y = clamp(sh.y + sh.v * dt, -2, 2);
-      }
-      const sxOff = 0;
-      const syOff = sh.y;
-
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = C.bg;
       ctx.fillRect(0, 0, width, height);
 
@@ -816,7 +891,6 @@ export function FrontlineChart({
       }
 
       ctx.save();
-      ctx.translate(sxOff, syOff);
 
       const ML = 14;
       const MR = 86;
@@ -926,18 +1000,6 @@ export function FrontlineChart({
         ctx.globalAlpha = 1;
       }
 
-      // 1b. Varrimento Radar Térmico CLAREZA (feixe vertical subtil a cada 6,5s)
-      if (!staticMode) {
-        const sweepT = (nowMs % 6500) / 6500;
-        const sweepX = ML + sweepT * plotW;
-        const sweepG = ctx.createLinearGradient(sweepX - 72, 0, sweepX + 4, 0);
-        sweepG.addColorStop(0, hexA(C.ink, 0));
-        sweepG.addColorStop(0.85, hexA(C.ink, 0.045));
-        sweepG.addColorStop(1, hexA(C.ink, 0.14));
-        ctx.fillStyle = sweepG;
-        ctx.fillRect(Math.max(ML, sweepX - 72), MT, Math.min(76, sweepX - ML + 4), plotH);
-      }
-
       // 2. Grelha horizontal subtil + eixo de preço à direita (limpo, moderno)
       const step = niceStep(pHi - pLo);
       ctx.strokeStyle = hexA(C.grid, 0.06);
@@ -952,6 +1014,7 @@ export function FrontlineChart({
         ctx.moveTo(ML, gy);
         ctx.lineTo(width - MR, gy);
         ctx.stroke();
+        if (Math.abs(gy - py) < 19) continue;
         ctx.fillText(
           formatNumber(p, fl, { decimals: step >= 100 ? 0 : decimals + 1 }),
           width - MR + 10,
@@ -1021,6 +1084,16 @@ export function FrontlineChart({
         }
       }
 
+      // Reservar a faixa do preço e do alerta antes das etiquetas secundárias.
+      const boxes: { left: number; right: number; y: number }[] = [];
+      const reserve = (left: number, cy: number, w: number) => {
+        const right = left + w;
+        if (left < ML || right > width - MR || cy < MT + 38 || cy > MT + plotH - 12 ||
+          Math.abs(cy - py) < 17 ||
+          boxes.some((b) => Math.abs(b.y - cy) < 24 && b.left < right + 6 && left < b.right + 6)) return false;
+        boxes.push({ left, right, y: cy });
+        return true;
+      };
       // 4. Muralhas de livro como escudos de energia com brilho proporcional ao tamanho
       if (ly.walls) {
         const walls = [...d.battle.walls]
@@ -1042,22 +1115,20 @@ export function FrontlineChart({
           const isBid = w.side === "bid";
           const col = isBid ? C.up : C.down;
           const strength = clamp(w.usd / maxWall, 0.25, 1);
-          const shimmer = staticMode ? 0.65 : 0.55 + 0.45 * Math.sin(nowMs * 0.003 + wy * 0.04);
 
           // Aura de escudo de energia (altura proporcional à força da muralha)
           const shieldH = 5 + strength * 7;
           const sg = ctx.createLinearGradient(0, wy - shieldH, 0, wy + shieldH);
           sg.addColorStop(0, hexA(col, 0));
-          sg.addColorStop(0.5, hexA(col, (0.09 + strength * 0.12) * shimmer));
+          sg.addColorStop(0.5, hexA(col, 0.045 + strength * 0.105));
           sg.addColorStop(1, hexA(col, 0));
           ctx.fillStyle = sg;
           ctx.fillRect(ML, wy - shieldH, plotW, shieldH * 2);
 
-          // Linha núcleo com onda de energia a correr
+          // A posição e a intensidade dependem do livro, não do relógio.
           ctx.strokeStyle = hexA(col, 0.36 + strength * 0.28);
           ctx.lineWidth = 1 + strength * 0.7;
           ctx.setLineDash([8, 6]);
-          ctx.lineDashOffset = staticMode ? 0 : -(nowMs * 0.018 * (isBid ? 1 : -1));
           ctx.beginPath();
           ctx.moveTo(ML, wy);
           ctx.lineTo(width - MR, wy);
@@ -1071,14 +1142,15 @@ export function FrontlineChart({
               : w.age != null && w.age > 0
                 ? ` · ${Math.round(w.age)}s`
                 : "";
-          const movedTxt = w.moved ? " · movida" : "";
-          const lbl = `${isBid ? "Muralha de compra" : "Muralha de venda"} · ${formatNumber(w.usd, fl, {
+          const movedTxt = w.moved ? ` · ${t("desk.moved")}` : "";
+          const lbl = `${t(isBid ? "desk.bid" : "desk.ask")} · ${formatNumber(w.usd, fl, {
             compact: true,
             currency: "USD",
             decimals: 1,
           })}${ageTxt}${movedTxt}`;
           ctx.font = "500 11px 'IBM Plex Sans', sans-serif";
           const tw = ctx.measureText(lbl).width + 18;
+          if (!reserve(ML + 8 + trigGutter, wy, tw)) continue;
           drawRoundRect(ctx, ML + 8 + trigGutter, wy - 10, tw, 20, 6);
           ctx.fillStyle = hexA(C.panel, 0.94);
           ctx.fill();
@@ -1118,6 +1190,7 @@ export function FrontlineChart({
           const tag2 = `${ol.label} · ${formatNumber(ol.p, fl, { decimals: 0 })}`;
           ctx.font = "600 11px 'Martian Mono', monospace";
           const tw2 = ctx.measureText(tag2).width + 14;
+          if (!reserve(width / 2 - tw2 / 2, oy, tw2)) continue;
           drawRoundRect(ctx, width / 2 - tw2 / 2, oy - 9, tw2, 18, 5);
           ctx.fillStyle = hexA(C.panel, 0.94);
           ctx.fill();
@@ -1141,9 +1214,8 @@ export function FrontlineChart({
           .filter((lv) => lv.p < price)
           .sort((a, b) => b.usd - a.usd)
           .slice(0, DENSITY[levelRef.current].clustersPerSide);
-        const pulse = 0.55 + 0.45 * Math.sin(nowMs * 0.008);
         const clusterY: number[] = [];
-        for (const lv of [...topShorts, ...topLongs]) {
+        for (const lv of [...topShorts, ...topLongs].sort((a, b) => b.usd - a.usd)) {
           const cy = y(lv.p);
           if (
             cy < MT + 14 ||
@@ -1153,7 +1225,6 @@ export function FrontlineChart({
           ) {
             continue;
           }
-          clusterY.push(cy);
           const distPct = ((lv.p - price) / price) * 100;
           const armed = Math.abs(distPct) <= 0.5;
           const isShort = lv.p > price;
@@ -1162,14 +1233,16 @@ export function FrontlineChart({
             compact: true,
             currency: "USD",
             decimals: 1,
-          })} ${armed ? "ARMADO" : isShort ? "Shorts" : "Longs"} · ${formatPct(distPct, 1, fl)}`;
+          })} ${armed ? t("desk.armed") : isShort ? "Shorts" : "Longs"} · ${formatPct(distPct, 1, fl)}`;
           ctx.font = "600 11px 'Martian Mono', monospace";
           const bw = ctx.measureText(mainTxt).width + 16;
           const bx = width - MR - bw - 14;
+          if (!reserve(bx, cy, bw)) continue;
+          clusterY.push(cy);
           drawRoundRect(ctx, bx, cy - 10, bw, 20, 6);
           ctx.fillStyle = hexA(C.panel, 0.94);
           ctx.fill();
-          ctx.strokeStyle = hexA(col, armed ? 0.55 + 0.45 * pulse : 0.65);
+          ctx.strokeStyle = hexA(col, armed ? 0.95 : 0.65);
           ctx.lineWidth = armed ? 1.4 : 1;
           ctx.stroke();
           ctx.fillStyle = col;
@@ -1188,6 +1261,10 @@ export function FrontlineChart({
           const trendUp = visPts[visPts.length - 1].p >= visPts[0].p;
           const tint = trendUp ? C.up : C.down;
 
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ML, MT, plotW, plotH);
+          ctx.clip();
           ctx.beginPath();
           visPts.forEach((p, idx) => {
             const px2 = x(p.t);
@@ -1219,6 +1296,7 @@ export function FrontlineChart({
           areaG.addColorStop(1, hexA(C.bg, 0));
           ctx.fillStyle = areaG;
           ctx.fill();
+          ctx.restore();
         }
       }
 
@@ -1229,7 +1307,7 @@ export function FrontlineChart({
       const embers: { x: number; y: number; usd: number; side: "long" | "short"; est?: boolean; age: number }[] = [];
       for (const e of d.liquidations) {
         if (e.ts < t0w || e.ts > now) continue;
-        if (e.usd < DENSITY[levelRef.current].emberMin || (e.est && e.usd < 10_000)) continue; // pó na linha
+        if (e.usd < minUsd || !(e.usd > 0) || !(e.p > 0)) continue;
         const ex = x(e.ts);
         const ey = y(e.p);
         if (ex < ML || ex > width - MR || ey < MT || ey > MT + plotH) continue;
@@ -1237,7 +1315,7 @@ export function FrontlineChart({
       }
       for (const em of embers) {
         const col = em.side === "long" ? C.down : C.up;
-        const heat = staticMode ? 0 : clamp(1 - em.age / 25, 0, 1);
+        const heat = staticMode || em.est ? 0 : clamp(1 - em.age / 25, 0, 1);
         const r = clamp(1.6 + (Math.log10(Math.max(em.usd, 1000)) - 3) * 1.2, 2.2, 6.5);
         if (heat > 0.05) {
           const g = ctx.createRadialGradient(em.x, em.y, 0, em.x, em.y, r * 3.2);
@@ -1267,7 +1345,6 @@ export function FrontlineChart({
         ctx.font = "700 11.5px 'Martian Mono', monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        const placed: { x: number; y: number; w: number }[] = [];
         for (const em of big) {
           const txt = `${em.side === "long" ? "▼" : "▲"} ${formatNumber(em.usd, fl, {
             compact: true,
@@ -1276,10 +1353,8 @@ export function FrontlineChart({
           })}`;
           const w = ctx.measureText(txt).width + 10;
           const ly2 = em.side === "long" ? em.y + 14 : em.y - 14;
-          // Evita a coluna dos cartões de clusters à direita (zero colisão visual)
-          const lx = clamp(em.x, ML + w / 2, Math.max(ML + w / 2, width - MR - 185 - w / 2));
-          if (placed.some((p) => Math.abs(p.x - lx) < (p.w + w) / 2 && Math.abs(p.y - ly2) < 16)) continue;
-          placed.push({ x: lx, y: ly2, w });
+          const lx = clamp(em.x, ML + w / 2, width - MR - w / 2);
+          if (!reserve(lx - w / 2, ly2, w)) continue;
           drawRoundRect(ctx, lx - w / 2, ly2 - 8, w, 16, 4);
           ctx.fillStyle = hexA(C.bg, 0.86);
           ctx.fill();
@@ -1287,21 +1362,6 @@ export function FrontlineChart({
           ctx.fillText(txt, lx, ly2 + 0.5);
         }
       }
-      // explosões das liquidações novas: no máximo duas por frame, para as cascatas se encadearem
-      for (let spawned = 0; queueRef.current.length && spawned < 2; spawned++) {
-        const e = queueRef.current.shift();
-        if (e && e.ts >= Math.max(t0w, now - 4000)) spawnPop(e, x(e.ts), y(e.p));
-      }
-
-      // 8. Pulso sonar na cabeça do preço vivo + pill arredondada no eixo direito
-      spawnSparks(nowX, py, d.battle.flowFrames);
-      const beacon = staticMode ? 0.5 : (nowMs % 2000) / 2000;
-      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.45);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(nowX, py, 4 + beacon * 18, 0, Math.PI * 2);
-      ctx.stroke();
-
       ctx.strokeStyle = hexA(C.ink, 0.25);
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
@@ -1326,8 +1386,276 @@ export function FrontlineChart({
       ctx.textBaseline = "middle";
       ctx.fillText(priceTxt, width - MR + 4 + pillW / 2, py + 0.5);
 
+      // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.font = "11px 'Martian Mono', monospace";
+      const intervals = Math.max(1, Math.min(5, Math.floor(plotW / 76)));
+      for (let i = 0; i <= intervals; i++) {
+        const ms = t0w + ((tEnd - t0w) * i) / intervals;
+        const tx = x(ms);
+        const label = clock.format(ms);
+        ctx.fillStyle = C.faint;
+        ctx.fillText(label, clamp(tx, ML + 20, width - MR - 20), MT + plotH + (plotW < 480 ? 3 : 8));
+      }
+      // 10b. Volume a mercado no MESMO tempo do gráfico: compras ▲ verde para cima, vendas ▼ rosa
+      //      para baixo, linha = saldo acumulado. Altura = ritmo ($/s), para comparar barras de
+      //      larguras diferentes. Recente: fotogramas do fluxo; mais antigo: agregados por minuto.
+      //      Antes de a página abrir não há dados — diz-se, não se inventa.
+      const laneTop = height - WAVE_H - 4;
+      const frames = d.battle.flowFrames;
+      const oldestFrame = frames.length ? frames[0].at : Infinity;
+      const binMs = Math.max(winMs / Math.max(40, Math.floor(plotW / 5)), 5_000);
+      type VBin = { t: number; dur: number; b: number; s: number; hist?: boolean };
+      const vbins: VBin[] = [];
+      if (binMs < 60_000) {
+        const byIdx = new Map<number, VBin>();
+        for (const f of frames) {
+          if (f.at < t0w || f.at > now) continue;
+          const k = Math.floor(f.at / binMs);
+          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
+          bin.b += f.b;
+          bin.s += f.s;
+          byIdx.set(k, bin);
+        }
+        vbins.push(...byIdx.values());
+        for (const bk of d.battle.flowBuckets) {
+          const t = bk.time * 1000;
+          if (t + 60_000 > oldestFrame || t + 60_000 < t0w) continue; // sem contar duas vezes
+          vbins.push({ t, dur: 60_000, b: bk.buyUsd, s: bk.sellUsd });
+        }
+      } else {
+        const byIdx = new Map<number, VBin>();
+        for (const bk of d.battle.flowBuckets) {
+          const t = bk.time * 1000;
+          if (t < t0w - binMs || t > now) continue;
+          const k = Math.floor(t / binMs);
+          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
+          bin.b += bk.buyUsd;
+          bin.s += bk.sellUsd;
+          byIdx.set(k, bin);
+        }
+        vbins.push(...byIdx.values());
+      }
+      vbins.sort((a2, b2) => a2.t - b2.t);
+      // histórico (só Binance) até onde começa o fluxo em directo — mais claro e fora dos totais
+      const liveStart = vbins.length ? vbins[0].t : now;
+      const hist = d.flowHistory ?? [];
+      let histFrom: number | null = null;
+      if (hist.length) {
+        const hb = binMs < 60_000 ? 60_000 : binMs;
+        const byIdx = new Map<number, VBin>();
+        for (const bk of hist) {
+          const t = bk.time * 1000;
+          if (t + 60_000 > liveStart || t < t0w - hb) continue;
+          const k = Math.floor(t / hb);
+          const bin = byIdx.get(k) ?? { t: k * hb, dur: hb, b: 0, s: 0, hist: true };
+          bin.b += bk.buyUsd;
+          bin.s += bk.sellUsd;
+          byIdx.set(k, bin);
+        }
+        const hbins = [...byIdx.values()].filter((v) => v.t + v.dur <= liveStart + 1);
+        if (hbins.length) {
+          histFrom = Math.min(...hbins.map((v) => v.t));
+          vbins.unshift(...hbins.sort((a2, b2) => a2.t - b2.t));
+        }
+      }
+      {
+        const mid = laneTop + WAVE_H * 0.58;
+        const amp = WAVE_H * 0.38;
+        ctx.fillStyle = hexA(C.grid, 0.14);
+        ctx.fillRect(ML, mid, plotW, 1);
+        // escalas separadas: o histórico (só Binance) e o directo (agregado) são fontes diferentes —
+        // na mesma escala o histórico ficava invisível; cada um mostra a sua forma, o histórico mais claro
+        const rateMax = (live: boolean) =>
+          Math.max(1e-9, ...vbins.filter((v) => !v.hist === live).map((v) => Math.max(v.b, v.s) / v.dur));
+        const maxLive = rateMax(true);
+        const maxHist = rateMax(false);
+        let totB = 0;
+        let totS = 0;
+        let cum = 0;
+        const cumPts: [number, number, boolean][] = [];
+        let previousEnd = 0;
+        for (const v of vbins) {
+          const x0 = Math.max(ML, x(v.t));
+          const x1 = Math.min(ML + plotW, x(v.t + v.dur));
+          if (x1 <= x0) continue;
+          const w = Math.max(1, x1 - x0 - 1);
+          const maxRate = v.hist ? maxHist : maxLive;
+          const hb = (v.b / v.dur / maxRate) * amp;
+          const hs = (v.s / v.dur / maxRate) * amp;
+          const alpha = v.hist ? 0.38 : 0.72;
+          ctx.fillStyle = hexA(C.up, alpha);
+          ctx.fillRect(x0, mid - hb, w, hb);
+          ctx.fillStyle = hexA(C.down, alpha);
+          ctx.fillRect(x0, mid + 1, w, hs);
+          if (v.hist) continue; // o histórico é de outra fonte: não entra nos totais nem no saldo
+          totB += v.b;
+          totS += v.s;
+          cum += v.b - v.s;
+          cumPts.push([(x0 + x1) / 2, cum, v.t > previousEnd]);
+          previousEnd = v.t + v.dur;
+        }
+        const maxCum = Math.max(1e-9, ...cumPts.map(([, c]) => Math.abs(c)));
+        if (cumPts.length > 1) {
+          ctx.strokeStyle = hexA(C.ink, 0.85);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          cumPts.forEach(([cx, c, gap]) => {
+            const cy = mid - (c / maxCum) * amp * 0.9;
+            if (gap) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          });
+          ctx.stroke();
+        }
+        const liveBins = vbins.filter((v) => !v.hist);
+        const covStart = liveBins.length ? liveBins[0].t : null;
+        const hhmm = clock.format;
+        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
+        const sinceTxt =
+          covStart == null
+            ? t("volWaiting")
+            : histFrom != null
+              ? ` · ${t("volHistBefore", { time: hhmm(covStart) })}`
+              : covStart > t0w + binMs
+                ? ` · ${t("volSince", { time: hhmm(covStart) })}`
+                : "";
+        const head = d.flowSrc ? t("volLaneSrc", { src: d.flowSrc }) : t("volLane");
+        const body =
+          covStart == null
+            ? ` · ${sinceTxt}`
+            : ` · ▲ ${fmtUsd(totB)} ${t("volBuy")} · ▼ ${fmtUsd(totS)} ${t("volSell")} · CVD ${
+                totB - totS >= 0 ? "▲" : "▼"
+              } ${fmtUsd(Math.abs(totB - totS))}${sinceTxt}`;
+        ctx.font = "600 11.5px 'IBM Plex Sans', sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const compact = ctx.measureText(head + body).width + 12 > plotW;
+        const suffix = compact ? (covStart == null ? ` · ${sinceTxt}` : sinceTxt) : body;
+        const wrap = compact && ctx.measureText(head + suffix).width + 12 > plotW;
+        const tw = ctx.measureText(head + suffix).width + 12;
+        ctx.fillStyle = hexA(C.bg, 0.82);
+        ctx.fillRect(ML, laneTop - 1, Math.min(tw, plotW), 15);
+        ctx.fillStyle = C.ink;
+        ctx.fillText(head, ML + 6, laneTop + 6.5);
+        ctx.fillStyle = C.muted;
+        if (wrap) {
+          ctx.fillText(suffix.replace(/^ · /, ""), ML + 6, laneTop - 6, plotW - 12);
+        } else {
+          ctx.fillText(suffix, ML + 6 + ctx.measureText(head).width, laneTop + 6.5);
+        }
+      }
+
+      // 11. Crosshair forense arredondado (inclui liquidez estimada no cursor + onda 24h)
+      const m = mouseRef.current;
+      const waveTop = laneTop;
+      const hoverBin =
+        m && m.x >= ML && m.x <= width - MR && m.y >= waveTop && m.y <= height - 4
+          ? vbins.find((v) => {
+              const hm = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
+              return hm >= v.t && hm < v.t + v.dur;
+            })
+          : undefined;
+      if (m && hoverBin) {
+        const ts = new Date(hoverBin.t).toLocaleTimeString(fl, {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: hoverBin.dur < 60_000 ? "2-digit" : undefined,
+          hour12: false,
+          timeZone: "Europe/Lisbon",
+        });
+        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
+        const wTip = `${ts} · ▲ ${fmtUsd(hoverBin.b)} ${t("volBuy")} · ▼ ${fmtUsd(hoverBin.s)} ${t("volSell")}`;
+        ctx.font = "600 11.5px 'Martian Mono', monospace";
+        describe(wTip);
+        const tw = Math.min(width - 12, ctx.measureText(wTip).width + 16);
+        const tx = clamp(m.x - tw / 2, 6, width - 6 - tw);
+        drawRoundRect(ctx, tx, waveTop - 26, tw, 20, 6);
+        ctx.fillStyle = hexA(C.panel, 0.96);
+        ctx.fill();
+        ctx.strokeStyle = C.border;
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(wTip, tx + 8, waveTop - 16, tw - 16);
+      } else if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH) {
+        const hoverPrice = pLo + (1 - (m.y - MT) / plotH) * (pHi - pLo);
+        const hoverMs = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
+        ctx.strokeStyle = hexA(C.ink, 0.22);
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ML, m.y);
+        ctx.lineTo(width - MR, m.y);
+        ctx.moveTo(m.x, MT);
+        ctx.lineTo(m.x, MT + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const distPct = ((hoverPrice - price) / price) * 100;
+        const timeStr = clock.format(hoverMs);
+
+        let heatLine = "";
+        if (liveHeat?.grid && liveHeat.live.length) {
+          const row = Math.round((liveHeat.grid.pTop - hoverPrice) / liveHeat.grid.step);
+          if (row >= 0 && row < Math.min(liveHeat.grid.n, liveHeat.live.length)) {
+            const usd = (liveHeat.live[row] || 0) * (liveHeat.grid.step / Math.max(1, liveHeat.grid.unit || 100));
+            if (usd > 1000) {
+              heatLine = t("desk.risk", { side: hoverPrice >= price ? "Shorts" : "Longs", amount: formatNumber(usd, fl, { compact: true, currency: "USD", decimals: 1 }) });
+            }
+          }
+        }
+
+        const tip = t("desk.axis", { price: `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)})`, time: timeStr });
+        describe(`${tip} ${heatLine}`);
+        ctx.font = "600 11px 'Martian Mono', monospace";
+        const tipW = Math.min(width - 12, Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18);
+        const tipH = heatLine ? 34 : 20;
+        const tipX = clamp(m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12, 6, width - tipW - 6);
+        const tipY = clamp(m.y - tipH - 6, MT + 36, MT + plotH - tipH - 4);
+        drawRoundRect(ctx, tipX, tipY, tipW, tipH, 6);
+        ctx.fillStyle = hexA(C.panel, 0.96);
+        ctx.fill();
+        ctx.strokeStyle = C.border;
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tip, tipX + 9, tipY + 10, tipW - 18);
+        if (heatLine) {
+          ctx.fillStyle = hoverPrice >= price ? C.down : C.up;
+          ctx.fillText(heatLine, tipX + 9, tipY + 24, tipW - 18);
+        }
+      }
+
+      ctx.restore();
+      return { x, y, nowX, py, pLo, pHi, plotH, MT, ML, plotW };
+    };
+
+    const paintEffects = (ctx: CanvasRenderingContext2D, scene: NonNullable<ReturnType<typeof drawScene>>, nowMs: number, dt: number) => {
+      const { x, y, nowX, py, pLo, pHi } = scene;
+      const now = Date.now();
+      const d = dataRef.current;
+      const ly = layersRef.current;
+      // explosões das liquidações novas: no máximo duas por frame, para as cascatas se encadearem
+      for (let spawned = 0; queueRef.current.length && spawned < 2; spawned++) {
+        const e = queueRef.current.shift();
+        if (e && e.ts >= now - IMPACT_WINDOW_MS && e.p >= pLo && e.p <= pHi) spawnPop(e, x(e.ts), y(e.p));
+      }
+
+      // Pulso localizado; o preço no eixo permanece estável.
+      spawnSparks(nowX, py, d.battle.flowFrames);
+      const beacon = (nowMs % 2000) / 2000;
+      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.45);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(nowX, py, 4 + beacon * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
       // 9. Faíscas de fluxo, ondas de choque & partículas
       ctx.globalCompositeOperation = "lighter";
+      if (!ly.sparks) sparksRef.current.length = 0;
       if (ly.sparks) {
         for (const sp of sparksRef.current) {
           sp.life -= dt;
@@ -1426,272 +1754,109 @@ export function FrontlineChart({
       }
       textsRef.current = textsRef.current.filter((x2) => x2.life > 0);
 
-      ctx.translate(-sxOff, -syOff); // eixos e etiquetas não tremem
-      // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.font = "11px 'Martian Mono', monospace";
-      for (let i = 0; i <= 5; i++) {
-        const ms = t0w + ((tEnd - t0w) * i) / 5;
-        const tx = x(ms);
-        const label = new Date(ms).toLocaleTimeString(fl, {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-          timeZone: "Europe/Lisbon",
-        });
-        ctx.fillStyle = C.faint;
-        ctx.fillText(label, clamp(tx, ML + 20, width - MR - 20), MT + plotH + 8);
-      }
-      // 10b. Volume a mercado no MESMO tempo do gráfico: compras ▲ verde para cima, vendas ▼ rosa
-      //      para baixo, linha = saldo acumulado. Altura = ritmo ($/s), para comparar barras de
-      //      larguras diferentes. Recente: fotogramas do fluxo; mais antigo: agregados por minuto.
-      //      Antes de a página abrir não há dados — diz-se, não se inventa.
-      const laneTop = height - WAVE_H - 4;
-      const frames = d.battle.flowFrames;
-      const oldestFrame = frames.length ? frames[0].at : Infinity;
-      const binMs = Math.max(winMs / Math.max(40, Math.floor(plotW / 5)), 5_000);
-      type VBin = { t: number; dur: number; b: number; s: number; hist?: boolean };
-      const vbins: VBin[] = [];
-      if (binMs < 60_000) {
-        const byIdx = new Map<number, VBin>();
-        for (const f of frames) {
-          if (f.at < t0w || f.at > now) continue;
-          const k = Math.floor(f.at / binMs);
-          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
-          bin.b += f.b;
-          bin.s += f.s;
-          byIdx.set(k, bin);
-        }
-        vbins.push(...byIdx.values());
-        for (const bk of d.battle.flowBuckets) {
-          const t = bk.time * 1000;
-          if (t + 60_000 > oldestFrame || t + 60_000 < t0w) continue; // sem contar duas vezes
-          vbins.push({ t, dur: 60_000, b: bk.buyUsd, s: bk.sellUsd });
-        }
+    };
+
+    function stepShake(dt: number) {
+      // mola crítica: o empurrão de uma liquidação grande volta ao sítio sem oscilar
+      const sh = shakeRef.current;
+      if (staticMode) {
+        sh.y = 0;
+        sh.v = 0;
       } else {
-        const byIdx = new Map<number, VBin>();
-        for (const bk of d.battle.flowBuckets) {
-          const t = bk.time * 1000;
-          if (t < t0w - binMs || t > now) continue;
-          const k = Math.floor(t / binMs);
-          const bin = byIdx.get(k) ?? { t: k * binMs, dur: binMs, b: 0, s: 0 };
-          bin.b += bk.buyUsd;
-          bin.s += bk.sellUsd;
-          byIdx.set(k, bin);
-        }
-        vbins.push(...byIdx.values());
+        const k = 320;
+        sh.v += (-k * sh.y - 2 * Math.sqrt(k) * sh.v) * dt;
+        sh.y = clamp(sh.y + sh.v * dt, -2, 2);
       }
-      vbins.sort((a2, b2) => a2.t - b2.t);
-      // histórico (só Binance) até onde começa o fluxo em directo — mais claro e fora dos totais
-      const liveStart = vbins.length ? vbins[0].t : now;
-      const hist = d.flowHistory ?? [];
-      let histFrom: number | null = null;
-      if (hist.length) {
-        const hb = binMs < 60_000 ? 60_000 : binMs;
-        const byIdx = new Map<number, VBin>();
-        for (const bk of hist) {
-          const t = bk.time * 1000;
-          if (t + 60_000 > liveStart || t < t0w - hb) continue;
-          const k = Math.floor(t / hb);
-          const bin = byIdx.get(k) ?? { t: k * hb, dur: hb, b: 0, s: 0, hist: true };
-          bin.b += bk.buyUsd;
-          bin.s += bk.sellUsd;
-          byIdx.set(k, bin);
-        }
-        const hbins = [...byIdx.values()].filter((v) => v.t + v.dur <= liveStart + 1);
-        if (hbins.length) {
-          histFrom = Math.min(...hbins.map((v) => v.t));
-          vbins.unshift(...hbins.sort((a2, b2) => a2.t - b2.t));
-        }
+      return sh.y;
+    }
+
+    // Uma única superfície visível. Só os efeitos precisam do relógio de animação.
+    let scene: ReturnType<typeof drawScene>;
+    let inputs: unknown[] = [];
+    let paintedAt = -Infinity;
+    let restoreFull = false;
+    let slowFrames = 0;
+    let sampleFrames = 0;
+    const draw = (ms: number, dt: number) => {
+      if (document.hidden) return;
+      const d = dataRef.current;
+      const next = [d.livePrice, d.priceIsLive, d.battle, d.liquidations, d.candles, d.heatmap,
+        d.flowHistory, d.hlTriggers, d.flowSrc, modeRef.current, winRef.current, zoomRef.current,
+        layersRef.current, levelRef.current, mouseRef.current, heatBmpRef.current];
+      const repaint = invalid || announce || ms - paintedAt >= 250 ||
+        next.some((value, i) => value !== inputs[i]);
+      if (repaint) {
+        inputs = next;
+        invalid = false;
+        paintedAt = ms;
+        scene = drawScene();
       }
-      {
-        const mid = laneTop + WAVE_H * 0.58;
-        const amp = WAVE_H * 0.38;
-        ctx.fillStyle = hexA(C.grid, 0.14);
-        ctx.fillRect(ML, mid, plotW, 1);
-        // escalas separadas: o histórico (só Binance) e o directo (agregado) são fontes diferentes —
-        // na mesma escala o histórico ficava invisível; cada um mostra a sua forma, o histórico mais claro
-        const rateMax = (live: boolean) =>
-          Math.max(1e-9, ...vbins.filter((v) => !v.hist === live).map((v) => Math.max(v.b, v.s) / v.dur));
-        const maxLive = rateMax(true);
-        const maxHist = rateMax(false);
-        let totB = 0;
-        let totS = 0;
-        let cum = 0;
-        const cumPts: [number, number][] = [];
-        for (const v of vbins) {
-          const x0 = Math.max(ML, x(v.t));
-          const x1 = Math.min(ML + plotW, x(v.t + v.dur));
-          if (x1 <= x0) continue;
-          const w = Math.max(1, x1 - x0 - 1);
-          const maxRate = v.hist ? maxHist : maxLive;
-          const hb = (v.b / v.dur / maxRate) * amp;
-          const hs = (v.s / v.dur / maxRate) * amp;
-          const alpha = v.hist ? 0.38 : 0.72;
-          ctx.fillStyle = hexA(C.up, alpha);
-          ctx.fillRect(x0, mid - hb, w, hb);
-          ctx.fillStyle = hexA(C.down, alpha);
-          ctx.fillRect(x0, mid + 1, w, hs);
-          if (v.hist) continue; // o histórico é de outra fonte: não entra nos totais nem no saldo
-          totB += v.b;
-          totS += v.s;
-          cum += v.b - v.s;
-          cumPts.push([(x0 + x1) / 2, cum]);
-        }
-        const maxCum = Math.max(1e-9, ...cumPts.map(([, c]) => Math.abs(c)));
-        if (cumPts.length > 1) {
-          ctx.strokeStyle = hexA(C.ink, 0.85);
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          cumPts.forEach(([cx, c], i) => {
-            const cy = mid - (c / maxCum) * amp * 0.9;
-            if (i === 0) ctx.moveTo(cx, cy);
-            else ctx.lineTo(cx, cy);
-          });
-          ctx.stroke();
-        }
-        const liveBins = vbins.filter((v) => !v.hist);
-        const covStart = liveBins.length ? liveBins[0].t : null;
-        const hhmm = (ms: number) =>
-          new Date(ms).toLocaleTimeString(fl, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" });
-        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
-        const sinceTxt =
-          covStart == null
-            ? t("volWaiting")
-            : histFrom != null
-              ? ` · ${t("volHistBefore", { time: hhmm(covStart) })}`
-              : covStart > t0w + binMs
-                ? ` · ${t("volSince", { time: hhmm(covStart) })}`
-                : "";
-        const head = flowSrc ? t("volLaneSrc", { src: flowSrc }) : t("volLane");
-        const body =
-          covStart == null
-            ? ` · ${sinceTxt}`
-            : ` · ▲ ${fmtUsd(totB)} ${t("volBuy")} · ▼ ${fmtUsd(totS)} ${t("volSell")} · ${t("volNet")} ${
-                totB - totS >= 0 ? "▲" : "▼"
-              } ${fmtUsd(Math.abs(totB - totS))}${sinceTxt}`;
-        ctx.font = "600 11.5px 'IBM Plex Sans', sans-serif";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        const tw = ctx.measureText(head + body).width + 12;
-        ctx.fillStyle = hexA(C.bg, 0.82);
-        ctx.fillRect(ML, laneTop - 1, Math.min(tw, plotW), 15);
-        ctx.fillStyle = C.ink;
-        ctx.fillText(head, ML + 6, laneTop + 6.5);
-        ctx.fillStyle = C.muted;
-        ctx.fillText(body, ML + 6 + ctx.measureText(head).width, laneTop + 6.5);
+      const shake = stepShake(dt);
+      const full = Math.abs(shake) > 0.03 || particlesRef.current.length > 0 ||
+        flashesRef.current.length > 0 || ringsRef.current.length > 0 || queueRef.current.length > 0;
+      screen.setTransform(1, 0, 0, 1, 0, 0);
+      if (repaint || full || restoreFull) {
+        screen.drawImage(surface, 0, 0);
+      } else if (scene && !staticMode) {
+        // As faíscas partem do preço corrente. Fora desta faixa nada se move.
+        const left = Math.max(0, Math.floor((scene.nowX - 140) * dpr));
+        const w = surface.width - left;
+        screen.drawImage(surface, left, 0, w, surface.height, left, 0, w, surface.height);
       }
-
-      // 11. Crosshair forense arredondado (inclui liquidez estimada no cursor + onda 24h)
-      const m = mouseRef.current;
-      const waveTop = laneTop;
-      const hoverBin =
-        m && m.x >= ML && m.x <= width - MR && m.y >= waveTop && m.y <= height - 4
-          ? vbins.find((v) => {
-              const hm = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
-              return hm >= v.t && hm < v.t + v.dur;
-            })
-          : undefined;
-      if (m && hoverBin) {
-        const ts = new Date(hoverBin.t).toLocaleTimeString(fl, {
-          hour: "2-digit",
-          minute: "2-digit",
-          second: hoverBin.dur < 60_000 ? "2-digit" : undefined,
-          hour12: false,
-          timeZone: "Europe/Lisbon",
-        });
-        const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
-        const wTip = `${ts} · ▲ ${fmtUsd(hoverBin.b)} ${t("volBuy")} · ▼ ${fmtUsd(hoverBin.s)} ${t("volSell")}`;
-        ctx.font = "600 11.5px 'Martian Mono', monospace";
-        const tw = ctx.measureText(wTip).width + 16;
-        const tx = clamp(m.x - tw / 2, ML, width - MR - tw);
-        drawRoundRect(ctx, tx, waveTop - 26, tw, 20, 6);
-        ctx.fillStyle = hexA(C.panel, 0.96);
-        ctx.fill();
-        ctx.strokeStyle = C.border;
-        ctx.stroke();
-        ctx.fillStyle = C.ink;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(wTip, tx + 8, waveTop - 16);
-      } else if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH) {
-        const hoverPrice = pLo + (1 - (m.y - MT) / plotH) * (pHi - pLo);
-        const hoverMs = t0w + ((m.x - ML) / plotW) * (tEnd - t0w);
-        ctx.strokeStyle = hexA(C.ink, 0.22);
-        ctx.setLineDash([3, 3]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(ML, m.y);
-        ctx.lineTo(width - MR, m.y);
-        ctx.moveTo(m.x, MT);
-        ctx.lineTo(m.x, MT + plotH);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const distPct = ((hoverPrice - price) / price) * 100;
-        const timeStr = new Date(hoverMs).toLocaleTimeString(fl, {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-          timeZone: "Europe/Lisbon",
-        });
-
-        let heatLine = "";
-        if (liveHeat?.grid && liveHeat.live.length) {
-          const row = Math.round((liveHeat.grid.pTop - hoverPrice) / liveHeat.grid.step);
-          if (row >= 0 && row < Math.min(liveHeat.grid.n, liveHeat.live.length)) {
-            const usd = (liveHeat.live[row] || 0) * (liveHeat.grid.step / Math.max(1, liveHeat.grid.unit || 100));
-            if (usd > 1000) {
-              heatLine = `${hoverPrice >= price ? "Shorts" : "Longs"} em risco: ${formatNumber(usd, fl, { compact: true, currency: "USD", decimals: 1 })}`;
-            }
-          }
-        }
-
-        const tip = `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)}) · ${timeStr}`;
-        ctx.font = "600 11px 'Martian Mono', monospace";
-        const tipW = Math.max(ctx.measureText(tip).width, heatLine ? ctx.measureText(heatLine).width : 0) + 18;
-        const tipH = heatLine ? 34 : 20;
-        const tipX = m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12;
-        const tipY = clamp(m.y - tipH - 6, MT + 4, MT + plotH - tipH - 4);
-        drawRoundRect(ctx, tipX, tipY, tipW, tipH, 6);
-        ctx.fillStyle = hexA(C.panel, 0.96);
-        ctx.fill();
-        ctx.strokeStyle = C.border;
-        ctx.stroke();
-        ctx.fillStyle = C.ink;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(tip, tipX + 9, tipY + 10);
-        if (heatLine) {
-          ctx.fillStyle = hoverPrice >= price ? C.down : C.up;
-          ctx.fillText(heatLine, tipX + 9, tipY + 24);
-        }
+      restoreFull = full;
+      if (!scene || staticMode) return;
+      screen.save();
+      screen.setTransform(dpr, 0, 0, dpr, 0, 0);
+      screen.beginPath();
+      screen.rect(scene.ML, scene.MT, scene.plotW, scene.plotH);
+      screen.clip();
+      if (Math.abs(shake) > 0.03) {
+        screen.drawImage(surface, 0, shake, width, height);
+        screen.translate(0, shake);
       }
-
-      ctx.restore();
+      paintEffects(screen, scene, ms, dt);
+      screen.restore();
     };
 
     let raf = 0;
+    resize();
+    function requestPaint() {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame((ms) => draw(ms, 0));
+    }
     let last = 0;
     const loop = (ms: number) => {
       const dt = Math.min((ms - (last || ms)) / 1000, 0.05);
+      // Histerese: reduzir apenas partículas secundárias, nunca amostras nem DPR.
+      if (dt > 0.025) slowFrames++;
+      if (++sampleFrames === 120) {
+        economical = economical ? slowFrames > 6 : slowFrames >= 24;
+        slowFrames = sampleFrames = 0;
+      }
       last = ms;
       draw(ms, dt);
       if (!staticMode) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    const timer = staticMode ? setInterval(() => draw(performance.now(), 0), 1500) : null;
+    const timer = staticMode ? setInterval(() => {
+      if (!document.hidden) draw(performance.now(), 0);
+    }, 1500) : null;
 
     return () => {
       cancelAnimationFrame(raf);
       if (timer) clearInterval(timer);
+      surface.width = surface.height = 0;
       ro.disconnect();
       themeObs.disconnect();
-      wrap.removeEventListener("mousemove", onMove);
-      wrap.removeEventListener("mouseleave", onLeave);
+      wrap.removeEventListener("pointermove", onMove);
+      wrap.removeEventListener("pointerleave", onLeave);
+      wrap.removeEventListener("click", onTap);
+      wrap.removeEventListener("keydown", onKey);
+      wrap.removeEventListener("blur", clearDetail);
+      mouseRef.current = null;
+      if (detail) detail.textContent = "";
     };
-  }, [coin, subdued, t, fl, decimals]);
+  }, [coin, subdued, t, fl, decimals, minUsd, onImpact]);
 
   const toggleLayer = (k: keyof Layers) =>
     setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
@@ -1702,10 +1867,14 @@ export function FrontlineChart({
         ref={wrapRef}
         className="absolute inset-0 cursor-crosshair"
         role="img"
+        tabIndex={0}
+        aria-describedby="chart-instructions"
         aria-label={t("frontlineAria", { coin })}
       >
         <canvas ref={canvasRef} className="block" />
       </div>
+      <span id="chart-instructions" className="sr-only">{t("desk.inspect")}</span>
+      <span className="sr-only" ref={detailRef} role="status" data-testid="chart-detail" />
 
       {/* Controlos superiores esquerdos — estado + janela temporal + zoom */}
       <div className="cl-hud cl-hud-tl">
@@ -1753,15 +1922,24 @@ export function FrontlineChart({
       </div>
 
       {/* Controlos superiores direitos — Curva Temporal / Perfil de Preço + Camadas */}
-      <div className="cl-hud cl-hud-tr">
-        <div className="cl-seg" role="group" aria-label="Modo de visualização">
+      <div className="cl-hud cl-hud-tr"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setLayersOpen(false);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && layersOpen) {
+            setLayersOpen(false);
+            layerToggleRef.current?.focus();
+          }
+        }}>
+        <div className="cl-seg" role="group" aria-label={t("desk.chart")}>
           <button
             type="button"
             aria-pressed={viewMode === "curve"}
             onClick={() => setViewMode("curve")}
             className={viewMode === "curve" ? "is-active" : ""}
           >
-            Curva Temporal
+            {t("desk.curve")}
           </button>
           <button
             type="button"
@@ -1769,18 +1947,23 @@ export function FrontlineChart({
             onClick={() => setViewMode("profile")}
             className={viewMode === "profile" ? "is-active" : ""}
           >
-            Perfil de Preço
+            {t("desk.profile")}
           </button>
         </div>
         {viewMode === "curve" && level !== "citizen" && (
-          <div className="cl-seg cl-hud-layers" role="group" aria-label={t("layersAria")}>
+          <>
+          <button type="button" className="cl-layer-toggle" ref={layerToggleRef} aria-expanded={layersOpen}
+            onClick={() => setLayersOpen((open) => !open)}>
+            {t("desk.layers")}
+          </button>
+          <div className={`cl-seg cl-hud-layers${layersOpen ? " is-open" : ""}`} role="group" aria-label={t("layersAria")}>
             {(
               [
                 ["heat", t("layerHeat")],
-                ["sparks", "Fluxo"],
+                ["sparks", t("desk.trades")],
                 ["walls", t("layerWalls")],
                 ["clusters", t("layerClusters")],
-                ["options", "Opções"],
+                ["options", t("desk.options")],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -1794,6 +1977,7 @@ export function FrontlineChart({
               </button>
             ))}
           </div>
+          </>
         )}
       </div>
 
@@ -1803,10 +1987,10 @@ export function FrontlineChart({
           <span className="cl-event-dot" aria-hidden="true" />
           <span>
             {latestAlert.kind === "wall_pulled"
-              ? "Muralha retirada"
+              ? t("desk.pulled")
               : latestAlert.kind === "cascade"
-                ? "Cascata"
-                : "Escaramuça"}
+                ? t("desk.cascade")
+                : t("desk.clash")}
           </span>
           <strong>
             {formatNumber(latestAlert.usd, fl, { compact: true, currency: "USD", decimals: 1 })}

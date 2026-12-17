@@ -140,10 +140,11 @@ export async function fetchTokenizedStocks(): Promise<TokenizedSnapshot | null> 
           price: row.current_price,
           change1h: row.price_change_percentage_1h_in_currency ?? null,
           change24h: row.price_change_percentage_24h ?? 0,
+          missingChange24h: row.price_change_percentage_24h == null,
           change7d: row.price_change_percentage_7d_in_currency ?? null,
           marketCap: mcap,
           volume24h: row.total_volume ?? 0,
-          sparkline7d: row.sparkline_in_7d?.price?.slice(-28),
+          sparkline7d: row.sparkline_in_7d?.price,
         });
       }
 

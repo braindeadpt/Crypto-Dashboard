@@ -4,6 +4,7 @@ import { fetchCycleSnapshot } from "@/lib/data/cycle";
 import { fetchDefiSnapshot } from "@/lib/data/defillama";
 import { fetchDerivativesSnapshot } from "@/lib/data/derivatives";
 import { fetchEtfSnapshot } from "@/lib/data/etf";
+import { etfSessions } from "@/lib/data/flowDays";
 import { fetchLiquiditySnapshot } from "@/lib/data/liquidity";
 import { fetchMapLayers } from "@/lib/data/mapLayersServer";
 import { fetchMarketSnapshot } from "@/lib/data/coingecko";
@@ -38,10 +39,8 @@ function buildCaseContext(input: {
   defi: DefiSnapshot | null;
 }): CaseContext {
   const { market, sentiment, etf, derivs, defi } = input;
-  const btcFlow = etf?.btc?.latest?.totalUsdM ?? null;
-  const ethFlow = etf?.eth?.latest?.totalUsdM ?? null;
   const etfCombinedUsdM =
-    btcFlow != null && ethFlow != null ? btcFlow + ethFlow : (btcFlow ?? ethFlow);
+    etf && !etf.stale ? etfSessions(etf.btc, etf.eth).latest?.v ?? null : null;
 
   const oiChanges = [derivs?.btc, derivs?.eth, derivs?.sol]
     .map((p) => p?.oiChange24hPct)
@@ -67,6 +66,8 @@ export async function getRegimeBundle(): Promise<{
   readings: ReadingSet;
   market: Awaited<ReturnType<typeof fetchMarketSnapshot>>;
   sentiment: Awaited<ReturnType<typeof fetchSentimentSnapshot>>;
+  etf: Awaited<ReturnType<typeof fetchEtfSnapshot>> | null;
+  derivs: Awaited<ReturnType<typeof fetchDerivativesSnapshot>> | null;
   defi: DefiSnapshot | null;
   caseContext: CaseContext;
   /** Idade honesta dos artefactos computados — o input mais velho (F2). */
@@ -174,6 +175,8 @@ export async function getRegimeBundle(): Promise<{
     readings,
     market,
     sentiment,
+    etf,
+    derivs,
     defi,
     caseContext,
     asOf,

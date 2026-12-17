@@ -75,8 +75,9 @@ async function openRecap(page: Page, body: unknown, status = 200) {
     localStorage.setItem("clareza-expertise", "operator");
   });
   await page.goto("/pt", { waitUntil: "domcontentloaded" });
-  await page.locator(".cl-mode-seg").waitFor({ timeout: 60_000 });
+  await page.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
   await page.getByRole("tab", { name: "Últimas 12 h" }).click();
+  await expect(page.getByRole("tab", { name: "Últimas 12 h" })).toHaveAttribute("aria-selected", "true");
   return page.getByTestId("recap-stage");
 }
 

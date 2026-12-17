@@ -84,6 +84,7 @@ export interface AssetQuote {
   price: number;
   change1h?: number | null;
   change24h: number;
+  missingChange24h?: boolean;
   change7d?: number | null;
   marketCap: number;
   volume24h: number;

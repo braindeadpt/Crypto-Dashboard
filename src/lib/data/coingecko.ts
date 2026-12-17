@@ -75,6 +75,7 @@ function toQuote(c: CgMarket): AssetQuote {
     name: c.name,
     price: c.current_price,
     change1h: c.price_change_percentage_1h_in_currency ?? null,
+    missingChange24h: c.price_change_percentage_24h_in_currency == null && c.price_change_percentage_24h == null,
     change24h:
       c.price_change_percentage_24h_in_currency ??
       c.price_change_percentage_24h ??

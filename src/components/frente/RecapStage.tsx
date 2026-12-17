@@ -15,19 +15,21 @@ const REFRESH_MS = 10 * 60_000;
 
 type State = { coin: string; view: LqRecapView | null; failed: boolean };
 
-export function RecapStage({ coin }: { coin: string }) {
+export function RecapStage({ coin, enabled = true }: { coin: string; enabled?: boolean }) {
   const t = useTranslations("frente.lq");
   const locale = useLocale();
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const [state, setState] = useState<State>({ coin, view: null, failed: false });
 
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
+    const controller = new AbortController();
     let lastLoad = 0;
     const load = () => {
       if (document.hidden) return;
       lastLoad = Date.now();
-      void fetch(`/api/lq/recap?coin=${coin}`)
+      void fetch(`/api/lq/recap?coin=${coin}`, { signal: controller.signal })
         .then((r) => (r.ok ? (r.json() as Promise<LqRecapView>) : Promise.reject(new Error(String(r.status)))))
         .then((view) => alive && setState({ coin, view, failed: false }))
         .catch(() => alive && setState((s) => ({ coin, view: s.coin === coin ? s.view : null, failed: true })));
@@ -40,10 +42,11 @@ export function RecapStage({ coin }: { coin: string }) {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
+      controller.abort();
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [coin]);
+  }, [coin, enabled]);
 
   const view = state.coin === coin ? state.view : null;
   const usd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: Math.abs(v) >= 1e9 ? 2 : 1 });

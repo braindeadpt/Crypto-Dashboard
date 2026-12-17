@@ -21,7 +21,7 @@ export function Balanca({
 }: {
   /** Fluxo combinado dos ETF spot do dia, USD milhões (sinal incluído). */
   spotUsdM: number | null;
-  /** Δ de open interest em USD (oiUsd × Δ% real) — sinal incluído. */
+  /** Diferença entre dois níveis diários consecutivos de OI em USD. */
   oiDeltaUsd: number | null;
 }) {
   const t = useTranslations("fluxos");
@@ -39,10 +39,10 @@ export function Balanca({
   // Inclinação: log-rácio das magnitudes — nunca inventada, só ausente
   // quando falta um lado. Sinal: quem domina hoje puxa o prato para baixo.
   let tilt = 0;
-  if (a != null && b != null && a > 0 && b > 0) {
+  if (a != null && b != null && a !== b) {
     tilt = Math.max(
       -MAX_TILT_DEG,
-      Math.min(MAX_TILT_DEG, Math.log2(b / a) * 5),
+      Math.min(MAX_TILT_DEG, a === 0 ? MAX_TILT_DEG : Math.log2(b / a) * 5),
     );
   }
 
@@ -61,7 +61,8 @@ export function Balanca({
     return tween;
   }, [tilt, motion.subdued, motion.cadence]);
 
-  const heavierLeft = a != null && b != null && a >= b;
+  const heavierLeft = a != null && b != null && a > b;
+  const heavierRight = a != null && b != null && b > a;
 
   return (
     <figure className="m-0">
@@ -107,7 +108,7 @@ export function Balanca({
           <line x1="256" y1="132" x2="256" y2="150" stroke="var(--line)" />
           <path
             d="M236 150 Q256 164 276 150 Z"
-            fill={!heavierLeft && b != null ? "var(--down)" : "var(--surface-2)"}
+            fill={heavierRight ? "var(--down)" : "var(--surface-2)"}
             stroke="var(--line)"
           />
         </g>
@@ -190,7 +191,7 @@ export function Balanca({
           }
           style={{ fontFamily: "var(--font-mono)", fontSize: 9 }}
         >
-          {spotUsd == null
+          {spotUsd == null || spotUsd === 0
             ? ""
             : spotUsd >= 0
               ? `▲ ${t("balInflow")}`
@@ -209,7 +210,7 @@ export function Balanca({
           }
           style={{ fontFamily: "var(--font-mono)", fontSize: 9 }}
         >
-          {oiDeltaUsd == null ? "" : oiDeltaUsd >= 0 ? "▲ +" : "▼ −"}
+          {oiDeltaUsd == null || oiDeltaUsd === 0 ? "" : oiDeltaUsd > 0 ? "▲ +" : "▼ −"}
         </text>
       </svg>
       <figcaption className="mt-1 text-meta text-faint">

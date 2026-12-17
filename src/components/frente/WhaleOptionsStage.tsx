@@ -341,7 +341,9 @@ export function WhaleOptionsStage({
     };
 
     raf = requestAnimationFrame(draw);
-    const timer = motion.subdued ? setInterval(() => draw(performance.now()), 1200) : null;
+    const timer = motion.subdued ? setInterval(() => {
+      if (!document.hidden) draw(performance.now());
+    }, 1200) : null;
     return () => {
       cancelAnimationFrame(raf);
       if (timer) clearInterval(timer);

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request, type WebSocketRoute } from "@playwright/test";
 
 /**
  * Página inicial = Warzone. Cada teste prova uma decisão (passos 1–8 da
@@ -28,6 +28,240 @@ async function openHome(
   await page.goto(opts.path ?? "/pt", { waitUntil: "domcontentloaded" });
   await page.getByTestId("frente-board").waitFor({ state: "visible", timeout: 60_000 });
   await page.locator(".cl-canvas-card canvas").first().waitFor({ state: "visible", timeout: 60_000 });
+}
+
+function fulfillJson(body: unknown, headers: Record<string, string> = {}) {
+  return {
+    status: 200,
+    contentType: "application/json",
+    headers,
+    body: JSON.stringify(body),
+  };
+}
+
+/** As APIs locais auxiliares ficam vazias nestes testes: o comportamento em
+ * análise é só o quadro liquidate.fun + a fita forceOrder, sem rede real. */
+async function mockAuxiliaryApis(page: Page) {
+  await page.route("**/api/frente/lqtrail?**", (route) =>
+    route.fulfill(fulfillJson({ ticks: [], timeline: [] })),
+  );
+  await page.route("**/api/frente/orderflow?**", (route) =>
+    route.fulfill(fulfillJson({ buckets: [] })),
+  );
+  await page.route("**/api/frente/candles?**", (route) =>
+    route.fulfill(fulfillJson({ bars: [] })),
+  );
+  await page.route("**/api/frente/lqheat?**", (route) =>
+    route.fulfill(fulfillJson({ heatmap: null })),
+  );
+  await page.route("**/api/frente/heatmap?**", (route) =>
+    route.fulfill(fulfillJson({ heatmap: null })),
+  );
+}
+
+/** Mantém os outros sockets de bolsa abertos mas mudos. O forceOrder tem uma
+ * rota própria, registada depois, para ser esse mock a mandar nas liquidações. */
+async function mockQuietExchangeSockets(page: Page) {
+  await page.routeWebSocket(
+    (url) =>
+      url.protocol === "wss:" &&
+      url.hostname === "fstream.binance.com" &&
+      !url.search.includes("forceOrder"),
+    () => undefined,
+  );
+  await page.routeWebSocket(
+    (url) => url.protocol === "wss:" && url.hostname === "api.hyperliquid.xyz",
+    () => undefined,
+  );
+}
+
+function forceOrderFrame(ts: number, price: number, qty: number) {
+  return JSON.stringify({
+    stream: "!forceOrder@arr",
+    data: {
+      e: "forceOrder",
+      o: { s: "BTCUSDT", S: "SELL", p: String(price), ap: String(price), q: String(qty), z: String(qty), T: ts },
+    },
+  });
+}
+
+/** Fotografia recente e determinística para testes de interacção: preço fixo,
+ * sem liquidações, sem chamar a liquidate.fun. */
+async function mockDeterministicSnapshots(page: Page) {
+  await page.route("**/api/frente/lqsnap?**", (route) => {
+    const coin = (new URL(route.request().url()).searchParams.get("coin") ?? "btc").toUpperCase();
+    const served = Date.now();
+    return route.fulfill(
+      fulfillJson(
+        {
+          at: served,
+          msgs: [
+            {
+              t: "snap",
+              c: coin,
+              price: 50_000,
+              cas: { L24: 0, S24: 0, n24: 0 },
+              liqs: [],
+            },
+          ],
+        },
+        { date: new Date(served).toUTCString() },
+      ),
+    );
+  });
+}
+
+type ImpactWindow = Window & { __liqImpacts?: Array<string | null> };
+
+async function installImpactRecorder(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as ImpactWindow;
+    w.__liqImpacts = [];
+    document.addEventListener(
+      "animationstart",
+      (event) => {
+        if ((event as AnimationEvent).animationName !== "cl-impact") return;
+        const li = event.target instanceof Element ? event.target.closest("li") : null;
+        w.__liqImpacts?.push(li instanceof HTMLElement ? li.dataset.liqId ?? null : null);
+      },
+      true,
+    );
+  });
+}
+
+async function readImpactIds(page: Page) {
+  return page.evaluate(() => [...((window as unknown as ImpactWindow).__liqImpacts ?? [])]);
+}
+
+async function mockSynchronizedSnapshot(page: Page) {
+  let initialTs: number | undefined;
+  await page.route("**/api/frente/lqsnap?**", (route) => {
+    const served = Date.now();
+    initialTs ??= served - 100;
+    return route.fulfill(
+      fulfillJson(
+        {
+          at: served,
+          msgs: [
+            {
+              t: "snap",
+              c: "BTC",
+              price: 50_000,
+              cas: { L24: 0, S24: 0, n24: 0 },
+              liqs: [
+                {
+                  ts: initialTs,
+                  venue: "Binance",
+                  sym: "BTCUSDT",
+                  side: "long",
+                  p: 50_000,
+                  usd: 150_000,
+                },
+              ],
+            },
+          ],
+        },
+        { date: new Date(served).toUTCString() },
+      ),
+    );
+  });
+}
+
+async function mockForceOrderSocket(page: Page) {
+  const forceSockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/forceOrder/, (ws) => {
+    forceSockets.push(ws);
+    const mark = JSON.stringify({ stream: "btcusdt@markPrice@1s", data: { e: "markPriceUpdate" } });
+    const timer = setInterval(() => {
+      try {
+        ws.send(mark);
+      } catch {
+        clearInterval(timer);
+      }
+    }, 200);
+    ws.onClose(() => clearInterval(timer));
+  });
+  return forceSockets;
+}
+
+function injectForceOrder(forceSockets: WebSocketRoute[], ts: number, price: number, qty: number) {
+  for (const ws of [...forceSockets].reverse()) {
+    try {
+      ws.send(forceOrderFrame(ts, price, qty));
+      return true;
+    } catch {
+      /* socket fechado pelo Strict Mode — tenta o anterior */
+    }
+  }
+  return false;
+}
+
+async function mockAggTradeSocket(page: Page) {
+  const aggSockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/aggTrade/, (ws) => {
+    aggSockets.push(ws);
+  });
+  return aggSockets;
+}
+
+function injectAggTrade(aggSockets: WebSocketRoute[], payload: Record<string, unknown>) {
+  const msg = JSON.stringify(payload);
+  for (const ws of [...aggSockets].reverse()) {
+    try {
+      ws.send(msg);
+      return true;
+    } catch {
+      /* socket fechado pelo Strict Mode — tenta o anterior */
+    }
+  }
+  return false;
+}
+
+function emptyBoardSeed(coin: "BTC" | "ETH" | "HYPE" | "SOL" | "XMR", venue: "binance" | "hyperliquid") {
+  return {
+    coin,
+    venue,
+    price: null,
+    change24h: null,
+    fundingAnnualized: null,
+    openInterestUsd: null,
+    oiChange24hPct: null,
+    longShortRatio: null,
+    volume24hUsd: null,
+  };
+}
+
+function emptyBoardContext() {
+  const iso = new Date().toISOString();
+  return {
+    seeds: {
+      BTC: emptyBoardSeed("BTC", "binance"),
+      ETH: emptyBoardSeed("ETH", "binance"),
+      HYPE: emptyBoardSeed("HYPE", "hyperliquid"),
+      SOL: emptyBoardSeed("SOL", "binance"),
+      XMR: emptyBoardSeed("XMR", "binance"),
+    },
+    context: {
+      fearGreedValue: null,
+      fearGreedClassification: null,
+      fearGreedDelta: null,
+      btcDominance: null,
+      ethDominance: null,
+      totalMarketCap: null,
+      marketCapChange24h: null,
+      totalVolume24h: null,
+      etfNetFlowUsdM: null,
+      etfLastDay: null,
+      etfSessions: [],
+      etfStale: false,
+      sentimentUpdatedAt: iso,
+      sentimentStale: false,
+      marketUpdatedAt: iso,
+      marketStale: false,
+    },
+    readings: null,
+    volRealizedPct: null,
+  };
 }
 
 test.describe("Warzone · página inicial", () => {
@@ -178,29 +412,699 @@ test.describe("Warzone · página inicial", () => {
   });
 
   test("quadro parado: passa para a Binance e o livro antigo desaparece (Regra nº1)", async ({ page }) => {
-    test.setTimeout(150_000);
-    // Uma só fotografia, já com 70 s; as seguintes falham, como numa quebra real.
-    let served = false;
-    await page.route("**/api/frente/lqsnap?**", (route) => {
-      if (served) return route.fulfill({ status: 502, body: "" });
-      served = true;
-      const at = Date.now() - 70_000;
-      return route.fulfill({
-        status: 200,
-        headers: { "content-type": "application/json", date: new Date().toUTCString() },
-        body: JSON.stringify({
-          at,
-          msgs: [{ t: "rest", at, price: 50_000, b: { "0.01": [77_700_000, 33_300_000] } }],
-        }),
-      });
+    test.setTimeout(90_000);
+    await page.clock.install();
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+
+    const liqTs = Date.now() - 5_000;
+    const price = 46_747.7;
+    const qty = 0.002;
+    const usd = price * qty;
+    const boardLiq = { ts: liqTs, venue: "Binance", sym: "BTCUSDT", side: "long", p: price, usd };
+    let phase: "initial" | "fail" | "recover" | "partial" = "initial";
+    let servedCursor = Date.now();
+    const nextServed = () => {
+      servedCursor = Math.max(Date.now(), servedCursor + 1);
+      return servedCursor;
+    };
+
+    await page.route("**/api/frente/lqsnap?**", async (route) => {
+      const coin = new URL(route.request().url()).searchParams.get("coin");
+      if (coin !== "btc" || phase === "fail") {
+        return route.fulfill({ status: 502, body: "" });
+      }
+      const served = nextServed();
+      const initial = phase === "initial";
+      const partial = phase === "partial";
+      const at = initial ? served - 70_000 : served;
+      return route.fulfill(
+        fulfillJson(
+          {
+            at,
+            msgs: [
+              {
+                t: "snap",
+                c: "BTC",
+                price: 50_000,
+                cas: partial
+                  ? undefined
+                  : initial
+                    ? { L24: 111_000_000, S24: 22_000_000, n24: 1_234, big24: { usd: 5_000_000, side: "long", venue: "OKX" }, mines24: 7 }
+                    : { L24: 51_000_000, S24: 67_000_000, n24: 321 },
+                liqs: [boardLiq],
+                ...(initial
+                  ? { rest: { at, price: 50_000, b: { "0.01": [77_700_000, 33_300_000] } } }
+                  : {}),
+              },
+            ],
+          },
+          { date: new Date(served).toUTCString() },
+        ),
+      );
     });
+
+    const forceSockets: WebSocketRoute[] = [];
+    await page.routeWebSocket(/forceOrder/, (ws) => {
+      forceSockets.push(ws);
+      // markPrice é o canário real do stream combinado: mantém a ligação honestamente viva.
+      const mark = JSON.stringify({ stream: "btcusdt@markPrice@1s", data: { e: "markPriceUpdate" } });
+      const timer = setInterval(() => {
+        try {
+          ws.send(mark);
+        } catch {
+          clearInterval(timer);
+        }
+      }, 200);
+      ws.onClose(() => clearInterval(timer));
+    });
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await openHome(page, { level: "analyst" });
+
+    await expect.poll(() => forceSockets.length).toBeGreaterThan(0);
+    let sent = false;
+    for (const ws of [...forceSockets].reverse()) {
+      try {
+        ws.send(forceOrderFrame(liqTs, price, qty));
+        sent = true;
+        break;
+      } catch {
+        /* socket fechado pelo Strict Mode — tenta o anterior */
+      }
+    }
+    expect(sent, "evento injectado no socket forceOrder activo").toBe(true);
+
+    const tape = page.getByTestId("liquidation-tape");
     const book = page.getByTestId("analyst-strip").locator(".cl-an-cell").nth(1);
+    await expect(tape, "o quadro agregado inicial está identificado").toContainText("cross-exchange · liquidate.fun");
     await expect(book, "o livro chega da fotografia").toContainText("77,7", { timeout: 20_000 });
-    await expect(page.locator(".cl-live-badge"), "a hora do quadro está à vista").toContainText("quadro das");
-    await expect(page.getByText("reserva: Binance").first()).toBeVisible({ timeout: 60_000 });
-    await expect(book, "valor com mais de 90 s não fica como actual").not.toContainText("77,7");
+    await expect(page.locator(".cl-live-badge").first(), "a primeira fotografia mostra a sua hora").toContainText(
+      /quadro das \d{2}:\d{2}:\d{2}/,
+    );
+    await expect(page.locator(".liq-tape-list li:not(.liq-tape-empty)"), "o mesmo evento Binance não duplica").toHaveCount(1);
+
+    phase = "fail";
+    const failed = page.waitForResponse((r) => r.url().includes("/api/frente/lqsnap?") && r.status() === 502);
+    await page.clock.fastForward(31_000);
+    await failed;
+    await expect(page.locator(".cl-headline"), "sem manchete contraditória com totais velhos").toHaveText(
+      "Quadro da liquidate.fun indisponível.",
+    );
+    await expect(page.locator(".liq-tape-totals strong"), "totais 24h velhos são retirados").toHaveText(["—", "—"]);
+    await expect(page.locator(".liq-stats-grid"), "estatísticas 24h velhas são retiradas").toHaveCount(0);
+    await expect(book, "livro com mais de 90 s não fica como actual").not.toContainText("77,7");
     await expect(book).toContainText("—");
+    await expect(tape).toContainText("fonte reduzida · Binance apenas");
+    await expect(page.getByText("reserva: Binance").first(), "a reserva só diz Binance em directo quando está viva").toBeVisible();
+    await expect(page.locator(".liq-tape-list li:not(.liq-tape-empty)"), "o evento Binance ao segundo continua na fita").toHaveCount(1);
+
+    phase = "recover";
+    await page.clock.fastForward(16_000);
+    await expect(page.locator(".liq-tape-totals strong").first(), "totais novos substituem a falha").toContainText("51");
+    await expect(page.locator(".liq-tape-totals strong").nth(1)).toContainText("67");
+    await expect(book, "a fotografia sem livro limpa o marcador antigo").not.toContainText("77,7");
+    await expect(book).toContainText("—");
+    await expect(page.locator(".liq-tape-list li:not(.liq-tape-empty)"), "recuperação continua sem duplicar o evento").toHaveCount(1);
+
+    phase = "partial";
+    await page.clock.fastForward(31_000);
+    await expect(page.locator(".cl-headline"), "fotografia fresca sem totais é parcial").toHaveText(
+      "Totais de 24 h indisponíveis.",
+    );
+    await expect(page.locator(".liq-tape-totals strong"), "totais ausentes ficam por preencher").toHaveText(["—", "—"]);
+    const liqVital = page.locator("[data-testid=market-vitals-bar] .cl-vital-item").first();
+    await expect(liqVital.locator(".cl-vital-when"), "quadro parcial não finge estar a ligar").toHaveText("indisponível");
+    await expect(page.locator(".liq-tape-list li:not(.liq-tape-empty)"), "fotografia parcial continua sem duplicar o evento").toHaveCount(1);
+  });
+
+  test("arranque frio: graça de 20 s por moeda, zeros ETH explícitos e fita vazia válida", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.clock.install();
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+
+    let ethZero = false;
+    let releaseEth: () => void = () => undefined;
+    const ethGate = new Promise<void>((resolve) => {
+      releaseEth = resolve;
+    });
+
+    await page.route("**/api/frente/lqsnap?**", async (route) => {
+      const coin = new URL(route.request().url()).searchParams.get("coin");
+      if (!ethZero || coin !== "eth") return route.fulfill({ status: 502, body: "" });
+      await ethGate;
+      const served = Date.now();
+      return route.fulfill(
+        fulfillJson(
+          {
+            at: served,
+            msgs: [
+              {
+                t: "snap",
+                c: "ETH",
+                price: 3_000,
+                cas: { L24: 0, S24: 0, n24: 0 },
+                liqs: [],
+              },
+            ],
+          },
+          { date: new Date(served).toUTCString() },
+        ),
+      );
+    });
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openHome(page, { level: "analyst" });
+    await page.clock.fastForward(21_000);
+    await expect(page.locator(".cl-headline")).toHaveText("Quadro da liquidate.fun indisponível.");
+    await expect(page.getByTestId("liquidation-tape")).toContainText("Sem dados de liquidações.");
+
+    ethZero = true;
+    await page.getByRole("tab", { name: /^ETH/ }).click();
+    await expect(page.locator(".cl-headline"), "a nova moeda tem graça própria").toHaveText("A ligar à liquidate.fun…");
+    await expect(page.locator(".cl-stage-summary")).toHaveText("A aguardar o quadro de liquidações de ETH.");
+    await expect(page.locator(".liq-tape-totals strong"), "nada do BTC atravessa a troca de moeda").toHaveText(["—", "—"]);
+
+    releaseEth();
+    await expect(page.locator(".cl-headline"), "zeros explícitos são dados, não ausência").toHaveText(
+      "Sem liquidações registadas nas últimas 24 h.",
+    );
+    await expect(page.locator(".liq-tape-totals strong")).toHaveText([/0\s*\$/, /0\s*\$/]);
+    await expect(page.getByTestId("liquidation-tape")).toContainText("Sem liquidações observadas na fita.");
+    await expect(page.getByTestId("liquidation-tape")).not.toContainText("Nenhuma liquidação corresponde ao filtro.");
+  });
+
+  test("separador escondido: zero sondas; ao voltar corre só uma vez cada uma", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.clock.install();
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+
+    const counts = { context: 0, heat: 0, wire: 0, lqsnap: 0 };
+    let rscAfterStartup = 0;
+    let navigationsAfterStartup = 0;
+    let currentPath = "";
+    const requestListener = (req: Request) => {
+      const url = new URL(req.url());
+      const headers = req.headers();
+      if (
+        url.pathname === currentPath &&
+        (headers.rsc === "1" || url.searchParams.has("_rsc")) &&
+        !headers["next-router-prefetch"]
+      ) {
+        rscAfterStartup++;
+      }
+    };
+    page.on("request", requestListener);
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigationsAfterStartup++;
+    });
+
+    await page.route("**/api/frente/lqsnap?**", (route) => {
+      counts.lqsnap++;
+      const served = Date.now();
+      return route.fulfill(
+        fulfillJson(
+          {
+            at: served,
+            msgs: [
+              {
+                t: "snap",
+                c: "BTC",
+                price: 50_000,
+                cas: { L24: 0, S24: 0, n24: 0 },
+                liqs: [],
+              },
+            ],
+          },
+          { date: new Date(served).toUTCString() },
+        ),
+      );
+    });
+    await page.route("**/api/frente/lqheat?**", (route) => {
+      counts.heat++;
+      return route.fulfill(fulfillJson({ heatmap: null }));
+    });
+    await page.route("**/api/wire**", (route) => {
+      counts.wire++;
+      return route.fulfill(
+        fulfillJson({
+          items: [],
+          meta: { sourcesOk: 1, sourcesTotal: 1, updatedAt: new Date().toISOString() },
+        }),
+      );
+    });
+
+    const recoveredBoard = emptyBoardContext();
+    let contextFails = true;
+    await page.route("**/api/frente/context**", (route) => {
+      counts.context++;
+      if (contextFails) return route.fulfill({ status: 503, body: "" });
+      return route.fulfill(fulfillJson(recoveredBoard));
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const firstSnap = page.waitForResponse((r) => r.url().includes("/api/frente/lqsnap?") && r.status() === 200);
+    await openHome(page, { level: "operator" });
+    await firstSnap;
+    const initialUrl = page.url();
+    currentPath = new URL(initialUrl).pathname;
+    rscAfterStartup = 0;
+    navigationsAfterStartup = 0;
+    const beforeHidden = { ...counts };
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.clock.fastForward(301_000);
+    expect(counts, "nenhuma sonda nova nasce com o separador escondido").toEqual(beforeHidden);
+
+    const nextContext = page.waitForResponse((r) => r.url().includes("/api/frente/context"));
+    const nextHeat = page.waitForResponse((r) => r.url().includes("/api/frente/lqheat?"));
+    const nextWire = page.waitForResponse((r) => r.url().includes("/api/wire"));
+    const nextSnap = page.waitForResponse((r) => r.url().includes("/api/frente/lqsnap?") && r.status() === 200);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+      for (let i = 0; i < 3; i++) document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await Promise.all([nextContext, nextHeat, nextWire, nextSnap]);
+
+    expect(counts.context).toBe(beforeHidden.context + 1);
+    expect(counts.heat).toBe(beforeHidden.heat + 1);
+    expect(counts.wire).toBe(beforeHidden.wire + 1);
+    expect(counts.lqsnap).toBe(beforeHidden.lqsnap + 1);
+    expect(page.url(), "sem navegação de documento").toBe(initialUrl);
+    expect(navigationsAfterStartup, "sem navegação de documento").toBe(0);
+    expect(rscAfterStartup, "sem router.refresh/RSC por minuto").toBe(0);
+
+    const staleMarks = page.locator("[data-testid=market-vitals-bar] .cl-vital-when.is-stale");
+    await expect(staleMarks, "falha do contexto marca os três vitais como atrasados").toHaveCount(3);
+
+    contextFails = false;
+    const rscBeforeRecovery = rscAfterStartup;
+    const recovered = page.waitForResponse((r) => r.url().includes("/api/frente/context") && r.status() === 200);
+    await page.clock.fastForward(60_000);
+    await recovered;
+    await expect(staleMarks, "sucesso seguinte limpa o aviso de dados atrasados").toHaveCount(0);
+    expect(rscAfterStartup, "também não nasce RSC durante o minuto seguinte").toBe(rscBeforeRecovery);
+  });
+
+  test("impactos sincronizados: só liquidações novas e visíveis animam a fita", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await installImpactRecorder(page);
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockSynchronizedSnapshot(page);
+    const forceSockets = await mockForceOrderSocket(page);
+    await openHome(page, { level: "operator" });
+
+    const rows = page.locator(".liq-tape-list li:not(.liq-tape-empty)");
+    await expect(rows).toHaveCount(1);
+    await page.waitForTimeout(300);
+    expect(await readImpactIds(page), "a linha inicial já conhecida não anima").toEqual([]);
+
+    await expect.poll(() => forceSockets.length).toBeGreaterThan(0);
+    const liveTs = Date.now() - 50;
+    expect(injectForceOrder(forceSockets, liveTs, 50_000, 4), "evento injectado no socket activo").toBe(true);
+    await expect(rows).toHaveCount(2);
+    const firstId = await rows.first().getAttribute("data-liq-id");
+    await expect.poll(() => readImpactIds(page), "só a nova linha recebe o impacto").toEqual([firstId]);
+
+    expect(injectForceOrder(forceSockets, liveTs, 50_000, 4), "duplicado injectado").toBe(true);
+    await page.waitForTimeout(300);
+    await expect(rows, "o duplicado não cria outra linha").toHaveCount(2);
+    expect(await readImpactIds(page), "o duplicado não repete impacto").toEqual([firstId]);
+
+    const filters = page.locator(".liq-tape-filters button");
+    await filters.nth(3).click();
+    await expect(rows, "200 mil fica fora do filtro de 1M").toHaveCount(0);
+    expect(injectForceOrder(forceSockets, Date.now() - 25, 50_000, 4), "evento filtrado injectado").toBe(true);
+    await page.waitForTimeout(200);
+    await filters.first().click();
+    await expect(rows, "a linha filtrada aparece ao repor Todas").toHaveCount(3);
+    await page.waitForTimeout(300);
+    expect(await readImpactIds(page), "revelar por filtro não é impacto novo").toEqual([firstId]);
+
+    const calm = page.locator(".cl-calm-btn[aria-pressed]");
+    await calm.click();
+    await expect(calm).toHaveAttribute("aria-pressed", "true");
+    expect(injectForceOrder(forceSockets, Date.now() - 25, 50_000, 40), "evento em calma injectado").toBe(true);
+    await expect(rows, "a liquidação de 2M actualiza a fita em calma").toHaveCount(4);
+    await page.waitForTimeout(300);
+    expect(await readImpactIds(page), "calma consome sem animar").toEqual([firstId]);
+    await calm.click();
+    await expect(calm).toHaveAttribute("aria-pressed", "false");
+    await page.waitForTimeout(300);
+    expect(await readImpactIds(page), "voltar ao directo não reproduz a pausa").toEqual([firstId]);
+  });
+
+  test("sessão: liquidações grandes deduplicam e a troca de activo é explícita", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockSynchronizedSnapshot(page);
+    const forceSockets = await mockForceOrderSocket(page);
+    await openHome(page, { level: "operator" });
+
+    const rows = page.locator(".liq-tape-list li:not(.liq-tape-empty)");
+    await expect(rows).toHaveCount(1);
+    await expect.poll(() => forceSockets.length).toBeGreaterThan(0);
+
+    const liveTs = Date.now() - 5;
+    expect(injectForceOrder(forceSockets, liveTs, 50_000, 4), "liquidação de 200 mil injectada antes de abrir a sessão").toBe(true);
+    await expect(rows).toHaveCount(2);
+
+    await page.getByRole("tab", { name: "Sessão", exact: true }).click();
+    const panel = page.getByTestId("session-panel");
+    const count = page.getByTestId("session-count");
+    await expect(panel).toBeVisible();
+    await expect(count).toHaveText("1");
+    await expect(page.getByTestId("session-largest")).toContainText(/200\s*mil/);
+    await expect(panel).toContainText("BTC");
+
+    expect(injectForceOrder(forceSockets, liveTs, 50_000, 4), "duplicado com o mesmo timestamp injectado").toBe(true);
+    await page.waitForTimeout(300);
+    await expect(count, "o duplicado não entra duas vezes na sessão").toHaveText("1");
+
+    await page.locator(".cl-asset-pill").filter({ hasText: "ETH" }).first().click();
+    await expect(panel).toContainText("ETH");
+    await expect(count, "a contagem BTC não é reutilizada como sessão ETH").not.toHaveText("1");
+
+    await page.locator(".cl-asset-pill").filter({ hasText: "BTC" }).first().click();
+    await expect(count).toHaveText("1");
+    await expect(panel).toContainText("1 interrupção");
+  });
+
+  test("sessão: negócios ao vivo deduplicam IDs e ignoram atrasados", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    const aggSockets = await mockAggTradeSocket(page);
+    await mockSynchronizedSnapshot(page);
+    await mockForceOrderSocket(page);
+    await openHome(page, { level: "operator" });
+
+    const rows = page.locator(".liq-tape-list li:not(.liq-tape-empty)");
+    await expect(rows).toHaveCount(1);
+    await expect.poll(() => aggSockets.length).toBeGreaterThan(0);
+
+    const firstTrade = { e: "aggTrade", a: 1, p: "50000", q: "2", T: Date.now(), m: false };
+    expect(injectAggTrade(aggSockets, firstTrade), "compra de 100 mil injectada").toBe(true);
+    expect(injectAggTrade(aggSockets, firstTrade), "mesmo aggregate ID repetido").toBe(true);
+    expect(
+      injectAggTrade(aggSockets, { e: "aggTrade", a: 2, p: "50000", q: "2", T: Date.now() - 90_000, m: false }),
+      "negócio atrasado injectado",
+    ).toBe(true);
+    expect(
+      injectAggTrade(aggSockets, { e: "aggTrade", a: 3, p: "50000", q: "1", T: Date.now(), m: true }),
+      "venda de 50 mil injectada",
+    ).toBe(true);
+
+    await page.getByRole("tab", { name: "Sessão", exact: true }).click();
+    await expect(page.getByTestId("session-buy")).toContainText(/100\s*mil/);
+    await expect(page.getByTestId("session-sell")).toContainText(/50\s*mil/);
+  });
+
+  test("sessão: replay revê a liquidação e regressa ao directo", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    const aggSockets = await mockAggTradeSocket(page);
+    await mockSynchronizedSnapshot(page);
+    const forceSockets = await mockForceOrderSocket(page);
+    await openHome(page, { level: "operator" });
+
+    const rows = page.locator(".liq-tape-list li:not(.liq-tape-empty)");
+    await expect(rows).toHaveCount(1);
+    await expect.poll(() => aggSockets.length).toBeGreaterThan(0);
+    await expect.poll(() => forceSockets.length).toBeGreaterThan(0);
+
+    expect(
+      injectAggTrade(aggSockets, { e: "aggTrade", a: 1, p: "50000", q: "2", T: Date.now(), m: false }),
+      "compra de 100 mil injectada",
+    ).toBe(true);
+    await page.getByRole("tab", { name: "Sessão", exact: true }).click();
+    await expect(page.getByTestId("session-buy")).toContainText(/100\s*mil/);
+
+    expect(injectForceOrder(forceSockets, Date.now() - 5, 50_000, 4), "liquidação de 200 mil injectada").toBe(true);
+    const count = page.getByTestId("session-count");
+    await expect(count).toHaveText("1");
+    await page.waitForTimeout(2200);
+
+    await page.getByTestId("open-replay").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("BTC");
+    await expect(dialog).toContainText("200");
+
+    const speed = page.getByRole("button", { name: "4×" });
+    await speed.click();
+    await expect(speed).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("replay-play").click();
+    const range = page.getByTestId("replay-range");
+    const firstValue = Number(await range.inputValue());
+    await expect.poll(async () => Number(await range.inputValue()), { timeout: 3000 }).toBeGreaterThan(firstValue);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.getByTestId("open-replay")).toBeFocused();
+    await expect(count).toHaveText("1");
+
+    await page.getByTestId("open-replay").click();
+    await page.getByTestId("replay-live").click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test("movimento reduzido: liquidação ao vivo entra na contagem sem efeito", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await installImpactRecorder(page);
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockSynchronizedSnapshot(page);
+    const forceSockets = await mockForceOrderSocket(page);
+    await openHome(page, { level: "operator" });
+
+    const rows = page.locator(".liq-tape-list li:not(.liq-tape-empty)");
+    await expect(rows).toHaveCount(1);
+    await expect.poll(() => forceSockets.length).toBeGreaterThan(0);
+    expect(injectForceOrder(forceSockets, Date.now() - 50, 50_000, 4), "evento injectado").toBe(true);
+    await expect(rows, "a mesma mensagem ao vivo aumenta a contagem").toHaveCount(2);
+    await page.waitForTimeout(300);
+    expect(await readImpactIds(page), "movimento reduzido não cria cl-impact").toEqual([]);
+  });
+
+  test("vitais sem dados: instrumentos ficam ocultos, sem valores inventados", async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    const emptyBoard = emptyBoardContext();
+    await page.route("**/api/frente/context", (route) => route.fulfill(fulfillJson(emptyBoard)));
+    const hydrated = page.waitForResponse((r) => r.url().includes("/api/frente/lqsnap?"));
+    await openHome(page, { level: "operator" });
+    await hydrated;
+
+    const refreshed = page.waitForResponse((r) => r.url().includes("/api/frente/context") && r.status() === 200);
+    await page.clock.fastForward(60_000);
+    await refreshed;
+
+    await expect(page.locator(".cl-fear-dial")).toBeHidden();
+    await expect(page.locator(".cl-etf-history")).toBeHidden();
+    await expect(page.locator(".cl-dominance")).toBeHidden();
+    const vitals = await page.getByTestId("market-vitals-bar").innerText();
+    expect(vitals.match(/indisponível/g)?.length ?? 0, "ausência declarada nos vitais sem dados").toBeGreaterThanOrEqual(3);
+  });
+
+  test("modo TV: entra, sai com Escape e tolera fullscreen recusado", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    await openHome(page, { level: "operator" });
+
+    const toggle = page.locator("[data-testid=tv-toggle]");
+    const header = page.locator("header.cl-site-header");
+    const canvas = page.locator(".cl-canvas-card canvas").first();
+    const vitals = page.getByTestId("market-vitals-bar");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(header).toBeHidden();
+    await expect(canvas).toBeVisible();
+    await expect(vitals).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(header).toBeVisible();
+    await expect(toggle).toBeFocused();
+
+    await page.evaluate(() => {
+      Element.prototype.requestFullscreen = () => Promise.reject(new Error("denied"));
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(header).toBeHidden();
+    await expect(canvas).toBeVisible();
+    await expect(vitals).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(header).toBeVisible();
+  });
+
+  test("sessão de 10 min sai da TV e suspende consultas até retoma manual", async ({ page }) => {
+    await mockAuxiliaryApis(page);
+    const sockets = new Set<WebSocketRoute>();
+    await page.routeWebSocket(/fstream\.binance\.com|api\.hyperliquid\.xyz/, (socket) => {
+      sockets.add(socket);
+      socket.onClose(() => { sockets.delete(socket); });
+    });
+    await mockDeterministicSnapshots(page);
+    await page.clock.install();
+    await openHome(page, { level: "operator" });
+    await expect.poll(() => sockets.size).toBeGreaterThan(0);
+
+    const toggle = page.getByTestId("tv-toggle");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await page.clock.fastForward(9 * 60_000);
+    await expect(page.getByTestId("warzone-session-clock")).toContainText(/0:59|1:00/);
+    await page.clock.fastForward(61_000);
+    await expect(page.getByTestId("warzone-session-paused")).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).toBeDisabled();
+    await expect.poll(() => sockets.size).toBe(0);
+
+    const requests: string[] = [];
+    const track = (request: { url(): string }) => {
+      if (/\/api\/(?:frente\/|wire\b|lq\/)/.test(request.url())) requests.push(request.url());
+    };
+    page.on("request", track);
+    await page.clock.fastForward(11 * 60_000);
+    expect(requests).toEqual([]);
+    expect(sockets.size).toBe(0);
+
+    const poll = page.waitForRequest("**/api/frente/context");
+    await page.getByRole("button", { name: "Retomar actualizações" }).click();
+    await poll;
+    await expect(toggle).toBeEnabled();
+    await expect.poll(() => sockets.size).toBeGreaterThan(0);
+    await expect(page.getByTestId("warzone-session-paused")).toBeHidden();
+    await page.clock.fastForward(10 * 60_000 + 1000);
+    await expect(page.getByTestId("warzone-session-paused")).toBeVisible();
+  });
+
+  test("teclado: activos, vistas e leitura acessível do gráfico", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    await openHome(page, { level: "operator" });
+
+    const mainHeadings = page.locator("main h1");
+    await expect(mainHeadings).toHaveCount(1);
+    await expect(mainHeadings.first()).toContainText("BTC");
+
+    await page.locator(".cl-asset-pill.is-active").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".cl-asset-pill.is-active .cl-asset-sym")).toHaveText(/^ETH$/);
+    await page.keyboard.press("Home");
+    await expect(page.locator(".cl-asset-pill.is-active .cl-asset-sym")).toHaveText(/^BTC$/);
+
+    const modes = page.locator(".cl-mode-seg button");
+    await page.locator(".cl-mode-seg button.is-active").focus();
+    await page.keyboard.press("End");
+    await expect(modes.nth(4)).toHaveClass(/is-active/);
+    await page.keyboard.press("Home");
+    await expect(modes.first()).toHaveClass(/is-active/);
+
+    const chart = page.locator(".frontline-wrap [role=img]");
+    await chart.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("chart-detail")).toHaveText(/\d/);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("chart-detail")).toHaveText("");
+  });
+
+
+  test("gráfico redimensionado: canvas acompanha DPR e calma não bloqueia leitura", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    await openHome(page, { level: "operator" });
+
+    const chart = page.locator(".frontline-wrap [role=img]");
+    const detail = page.getByTestId("chart-detail");
+    await chart.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(detail).toHaveText(/\d/);
+    const horizontalText = await detail.innerText();
+    await page.keyboard.press("ArrowDown");
+    await expect(detail).not.toHaveText(horizontalText);
+    await expect(detail).toHaveText(/\d/);
+
+    await page.locator(".cl-calm-btn[aria-pressed]").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(
+      () => page.evaluate(() => {
+        const wrap = document.querySelector(".frontline-wrap [role=img]");
+        const canvas = wrap?.querySelector("canvas");
+        if (!(wrap instanceof HTMLElement) || !(canvas instanceof HTMLCanvasElement)) return false;
+        const wrapWidth = wrap.getBoundingClientRect().width;
+        const cssWidth = canvas.getBoundingClientRect().width;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const physicalCssWidth = canvas.width / dpr;
+        return Math.abs(cssWidth - wrapWidth) <= 1 && Math.abs(physicalCssWidth - wrapWidth) <= 1;
+      }),
+      "canvas CSS e físico acompanham o wrapper depois do resize",
+    ).toBe(true);
+
+    await chart.focus();
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveText("");
+    await page.keyboard.press("ArrowRight");
+    await expect(detail).toHaveText(/\d/);
+    await page.keyboard.press("Escape");
+    await expect(detail).toHaveText("");
+  });
+
+});
+
+
+test.describe("Warzone · toque no gráfico", () => {
+  test.use({
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("telemóvel citizen: um toque lê o gráfico e o mesmo toque fecha", async ({ page }) => {
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    await openHome(page, { level: "citizen" });
+
+    const chart = page.locator(".frontline-wrap [role=img]");
+    await chart.tap({ position: { x: 130, y: 210 } });
+    await expect(page.getByTestId("chart-detail")).toHaveText(/\d/);
+    await chart.tap({ position: { x: 130, y: 210 } });
+    await expect(page.getByTestId("chart-detail")).toHaveText("");
   });
 });

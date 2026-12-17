@@ -20,7 +20,7 @@ import {
 } from "@/lib/data/mapLayers";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { AssetQuote } from "@/lib/types";
-import { cn, formatPct, formatUsd } from "@/lib/format";
+import { cn, formatNumber, formatPct, priceDecimals } from "@/lib/format";
 import { useLocale } from "next-intl";
 
 /**
@@ -51,14 +51,14 @@ type Window = MapWindow;
 type ColorLayer = MapColorLayer;
 
 function windowChange(a: AssetQuote, w: Window): number {
-  if (w === "1h") return a.change1h ?? 0;
-  if (w === "7d") return a.change7d ?? 0;
-  return a.change24h;
+  if (w === "1h") return a.change1h ?? NaN;
+  if (w === "7d") return a.change7d ?? NaN;
+  return a.missingChange24h ? NaN : a.change24h;
 }
 
 function divergingBg(value: number, clamp: number): string {
   const v = Math.max(-clamp, Math.min(clamp, value));
-  const strength = Math.min(90, 10 + (Math.abs(v) / clamp) * 80);
+  const strength = 9 + (Math.abs(v) / clamp) * 43;
   const dir = v >= 0 ? "var(--up)" : "var(--down)";
   return `color-mix(in oklab, ${dir} ${strength}%, var(--surface))`;
 }
@@ -66,7 +66,7 @@ function divergingBg(value: number, clamp: number): string {
 /** Volume: uma só cor, intensidade = quão acima da mediana do grupo. */
 function volumeBg(ratio: number): string {
   const heat = Math.max(0, Math.log2(ratio));
-  const strength = Math.min(85, 12 + heat * 36);
+  const strength = Math.min(52, 10 + heat * 21);
   return `color-mix(in oklab, var(--accent) ${strength}%, var(--surface))`;
 }
 
@@ -84,10 +84,6 @@ function sparkPath(values: number[], w: number, h: number): string | null {
       return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
     })
     .join(" ");
-}
-
-function tileForeground(bg: "strong" | "weak"): string {
-  return bg === "strong" ? "var(--bg)" : "var(--ink)";
 }
 
 export function MarketMap({
@@ -380,7 +376,7 @@ export function MarketMap({
         ? top.filter((a) => fundingForAsset(a.symbol, layers.funding) != null)
             .length
         : 0,
-      sector: layers ? top.filter((a) => layers.sector[a.id]).length : 0,
+      sector: layers ? top.filter((a) => layers.sector[a.id]?.shareDelta7d != null).length : 0,
       total: top.length,
     }),
     [layers, top],
@@ -412,7 +408,7 @@ export function MarketMap({
       if (r == null)
         return { text: "—", bg: "var(--surface)", fg: "weak", dir: null };
       return {
-        text: `×${r >= 9.95 ? r.toFixed(0) : r.toFixed(1)}`,
+        text: `×${formatNumber(r, isPt, { decimals: r >= 9.95 ? 0 : 1 })}`,
         bg: volumeBg(r),
         fg: Math.log2(Math.max(r, 0.125)) >= 1.5 ? "strong" : "weak",
         dir: null,
@@ -424,13 +420,14 @@ export function MarketMap({
         return { text: "—", bg: "var(--surface)", fg: "weak", dir: null };
       const v = s.shareDelta7d;
       return {
-        text: `${v >= 0 ? "+" : ""}${v.toFixed(2)}pp`,
+        text: `${formatNumber(v, isPt, { sign: true, decimals: 2 })} pp`,
         bg: divergingBg(v, SECTOR_CLAMP),
         fg: Math.abs(v) >= SECTOR_CLAMP * 0.6 ? "strong" : "weak",
         dir: Math.abs(v) < 0.005 ? 0 : Math.sign(v),
       };
     }
     const v = windowChange(a, win);
+    if (!Number.isFinite(v)) return { text: "—", bg: "var(--surface)", fg: "weak", dir: null };
     return {
       text: formatPct(v, 2, isPt),
       bg: divergingBg(v, CHANGE_CLAMP),
@@ -440,7 +437,7 @@ export function MarketMap({
     };
   }
 
-  const shown = active ?? assets.find((a) => a.id === "bitcoin") ?? null;
+  const shown = top.find((a) => a.id === active?.id) ?? ordered[0] ?? null;
   const shownSector = shown ? layers?.sector[shown.id] : undefined;
   const layerNote =
     layer === "funding"
@@ -534,7 +531,7 @@ export function MarketMap({
                     : "h-[320px] sm:h-[420px]",
               ),
         )}
-        role="img"
+        role="group"
         aria-label={t(`aria.${layer}`)}
       >
         {tiles.map(({ asset, rect }) => {
@@ -585,11 +582,11 @@ export function MarketMap({
                 width: w,
                 height: h,
                 backgroundColor: look.bg,
-                color: tileForeground(look.fg),
+                color: "var(--ink)",
               }}
             >
               <span
-                className={cn("block", vibrates && "map-tile-vibe")}
+                className={cn("relative flex h-full flex-col justify-center overflow-hidden", vibrates && "map-tile-vibe")}
                 style={
                   vibrates
                     ? ({
@@ -601,7 +598,7 @@ export function MarketMap({
               >
               {big && (
                 <span className="block px-3 py-2.5 leading-tight">
-                  <span className="block font-mono text-[13px] font-semibold tracking-tight">
+                  <span className="desk-map-symbol block font-mono text-[13px] font-semibold tracking-tight">
                     {asset.symbol.toUpperCase()}
                     {noVol && (
                       <span className="ml-1 opacity-40" title={t("noVol")}>·</span>
@@ -612,12 +609,12 @@ export function MarketMap({
                       {asset.name}
                     </span>
                   )}
-                  <span className="mt-1 block font-mono text-sm font-medium tabular-nums opacity-90">
-                    {look.text}
+                  <span className="desk-map-reading mt-1 block font-mono text-sm font-medium tabular-nums opacity-90">
+                    {look.dir ? (look.dir > 0 ? "▲ " : "▼ ") : ""}{look.text}
                   </span>
                 </span>
               )}
-              {rich && spark && (
+              {rich && big && h > 185 && spark && (
                 <svg
                   aria-hidden
                   className="pointer-events-none absolute inset-x-0 bottom-0 w-full"
@@ -636,7 +633,7 @@ export function MarketMap({
               )}
               {both && (
                 <span className="block px-1.5 py-1 leading-none">
-                  <span className="block font-mono text-[11px] font-semibold tracking-tight">
+                  <span className="block truncate font-mono text-[11px] font-semibold tracking-tight">
                     {asset.symbol.toUpperCase()}
                     {noVol && <span className="ml-0.5 opacity-40">·</span>}
                   </span>
@@ -655,14 +652,24 @@ export function MarketMap({
           );
         })}
       </div>
-      {/* No modo fill (Sala) o preço vive na célula btc — o rodapé sai. */}
+      {fill && hideControls && shown && (
+        <figcaption className="desk-inspect">
+          <b>{shown.name}</b>
+          <span>{formatNumber(shown.price, isPt, { currency: "USD", decimals: priceDecimals(shown.price) })}</span>
+          <span>{t("cap")} {formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true })}</span>
+          <b>{t(`layer.${layer}`)} {tileLook(shown).text}</b>
+          {layer === "sector" && shownSector?.name}
+          <small>{layerNote ?? t("priceGuide", { win })}</small>
+        </figcaption>
+      )}
       {!fill && (
       <figcaption className="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-2 font-mono text-[11px] text-faint">
         {shown ? (
           <>
             <span className="font-semibold text-ink">{shown.name}</span>
-            <span className="tabular-nums">{formatUsd(shown.price)}</span>
-            {layer === "price" && (
+            <span className="tabular-nums">{formatNumber(shown.price, isPt, { currency: "USD", decimals: priceDecimals(shown.price) })}</span>
+            {layer === "price" && !Number.isFinite(windowChange(shown, win)) && "—"}
+            {layer === "price" && Number.isFinite(windowChange(shown, win)) && (
               <span
                 className={cn(
                   "tabular-nums",
@@ -693,7 +700,7 @@ export function MarketMap({
               <span className="truncate">{shownSector.name}</span>
             )}
             <span className="tabular-nums">
-              {t("cap")} {formatUsd(shown.marketCap, true)}
+              {t("cap")} {formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true })}
             </span>
             <span className="ml-auto hidden sm:inline">
               {layerNote ?? t("hint")}

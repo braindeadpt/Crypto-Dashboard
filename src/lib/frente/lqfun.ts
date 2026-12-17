@@ -1,5 +1,5 @@
-import type { FrenteCoin } from "@/lib/frente/coins";
-import type { HeatmapData, HeatStrip } from "@/lib/frente/heatmapTypes";
+import { LQFUN_COINS, type FrenteCoin } from "@/lib/frente/coins";
+import type { LqHistory, PackedHeat } from "@/lib/frente/heatTransport";
 
 /**
  * Adaptador liquidate.fun — a API pública deles serve o heatmap de
@@ -12,90 +12,73 @@ import type { HeatmapData, HeatStrip } from "@/lib/frente/heatmapTypes";
  *   1 byte/célula — intensidade = byte/255 × vmax USD.
  *   Campo único: longs/shorts distinguem-se posicionalmente —
  *   calor abaixo do path = longs em risco, acima = shorts.
- * Cobertura: BTC, ETH, SOL, HYPE (AVAX não — devolve BTC, há que filtrar).
  */
 
 const BASE = "https://liquidate.fun";
-/** Moedas cobertas pela API deles — AVAX não existe (fallback enganoso). */
-export const LQFUN_COINS: readonly FrenteCoin[] = ["BTC", "ETH", "HYPE", "SOL", "XMR"];
+const PACK_TTL_MS = 30_000;
 
-type LqHistory = {
-  cols: number;
-  rows: number;
-  pTop: number;
-  step: number;
-  t0: number;
-  t1: number;
-  vmax: number;
-  path: number[];
-  swept24: number;
-  data: string;
-  ts: number;
-};
+const packedCache = new Map<FrenteCoin, { at: number; packed: PackedHeat }>();
+const packedInflight = new Map<FrenteCoin, Promise<PackedHeat | null>>();
 
-function decodeGrid(b64: string): Uint8Array {
-  const buf = Buffer.from(b64, "base64");
-  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+function pickGrid(raw: LqHistory): LqHistory {
+  return {
+    cols: raw.cols,
+    rows: raw.rows,
+    pTop: raw.pTop,
+    step: raw.step,
+    t0: raw.t0,
+    t1: raw.t1,
+    vmax: raw.vmax,
+    path: raw.path,
+    data: raw.data,
+    ts: Number.isFinite(raw.ts) && raw.ts > 0 ? raw.ts : Date.now(),
+  };
 }
 
-export async function fetchLqHeatmap(coin: FrenteCoin): Promise<HeatmapData | null> {
-  if (!LQFUN_COINS.includes(coin)) return null;
+function validGrid(h: LqHistory): boolean {
+  return (
+    Number.isInteger(h.cols) &&
+    h.cols > 0 &&
+    Number.isInteger(h.rows) &&
+    h.rows > 0 &&
+    Number.isFinite(h.pTop) &&
+    Number.isFinite(h.step) &&
+    h.step > 0 &&
+    Number.isFinite(h.t0) &&
+    Number.isFinite(h.t1) &&
+    Number.isFinite(h.vmax) &&
+    h.t1 >= h.t0 &&
+    Number.isFinite(new Date(h.ts).getTime()) &&
+    Array.isArray(h.path) &&
+    h.path.length === h.cols &&
+    h.path.every(Number.isFinite) &&
+    typeof h.data === "string" &&
+    atob(h.data).length === h.rows * h.cols
+  );
+}
+
+async function loadPackedHeat(coin: FrenteCoin): Promise<PackedHeat | null> {
   const res = await fetch(`${BASE}/api/history?c=${coin.toLowerCase()}`, {
     cache: "no-store",
     signal: AbortSignal.timeout(12_000),
   });
   if (!res.ok) throw new Error(`liquidate.fun ${res.status}`);
-  const h = (await res.json()) as LqHistory;
-  if (!h.cols || !h.rows || !h.data) throw new Error("liquidate.fun: payload inválido");
+  const raw = (await res.json()) as LqHistory;
+  const grid = pickGrid(raw);
+  if (!validGrid(grid)) throw new Error("liquidate.fun: payload inválido");
+  const packed = { coin, grid };
+  packedCache.set(coin, { at: Date.now(), packed });
+  return packed;
+}
 
-  const grid = decodeGrid(h.data);
-  if (grid.length !== h.cols * h.rows) throw new Error("liquidate.fun: grelha truncada");
-
-  // Grelha da casa: bins sobem desde priceMin; a deles desce desde pTop.
-  const binCount = h.rows;
-  const binSize = h.step;
-  const priceMin = h.pTop - (h.rows - 1) * h.step;
-  const colSpanMs = (h.t1 - h.t0) / Math.max(1, h.cols - 1);
-
-  const strips: HeatStrip[] = [];
-  for (let c = 0; c < h.cols; c++) {
-    const longs = new Array<number>(binCount).fill(0);
-    const shorts = new Array<number>(binCount).fill(0);
-    const pathPrice = h.path[c] ?? 0;
-    for (let r = 0; r < h.rows; r++) {
-      const v = grid[r * h.cols + c];
-      if (v === 0) continue;
-      const usd = (v / 255) * h.vmax;
-      const rowPrice = h.pTop - r * h.step;
-      // flip vertical: bin i = preço priceMin+i*step ⟷ linha r invertida
-      const bin = Math.round((rowPrice - priceMin) / binSize);
-      if (bin < 0 || bin >= binCount) continue;
-      // split posicional: abaixo do preço = longs em risco; acima = shorts
-      if (rowPrice <= pathPrice) longs[bin] += usd;
-      else shorts[bin] += usd;
-    }
-    strips.push({
-      time: Math.floor((h.t0 + c * colSpanMs) / 1000),
-      longs,
-      shorts,
-    });
+export async function fetchPackedHeat(coin: FrenteCoin): Promise<PackedHeat | null> {
+  if (!LQFUN_COINS.includes(coin)) return null;
+  const hit = packedCache.get(coin);
+  if (hit && Date.now() - hit.at < PACK_TTL_MS) return hit.packed;
+  let p = packedInflight.get(coin);
+  if (!p) {
+    p = loadPackedHeat(coin).finally(() => packedInflight.delete(coin));
+    packedInflight.set(coin, p);
   }
-
-  const last = strips[strips.length - 1];
-  const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
-
-  return {
-    coin,
-    model: "oi-delta",
-    source: "liquidate-fun",
-    priceMin,
-    binSize,
-    binCount,
-    strips,
-    totalLongsUsd: last ? sum(last.longs) : 0,
-    totalShortsUsd: last ? sum(last.shorts) : 0,
-    leverageDist: {},
-    mmr: 0,
-    generatedAt: new Date(h.ts || Date.now()).toISOString(),
-  };
+  return p;
 }

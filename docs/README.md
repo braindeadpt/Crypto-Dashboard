@@ -7,6 +7,8 @@ work on this repo, start at `../AGENTS.md`.
 
 | File | What it is |
 |---|---|
+| [EXECUCAO-WARZONE-2.md](EXECUCAO-WARZONE-2.md) | Warzone 2.0 — active delivery plan, acceptance criteria and progress |
+| [CONSUMO-WARZONE.md](CONSUMO-WARZONE.md) | Warzone — medições de consumo, cache e limites de alojamento |
 | `PLANO-CLAREZA.md` | **Master plan v2** — positioning, IA, homepage anatomy, design/motion direction, data map, Pro tier, execution phases |
 | `PLANO-SEGURANCA.md` | Security plan — threat model, boundaries, checklist |
 | `VISION-tax-module.md` | Future read-only portfolio + fiscality module vision |

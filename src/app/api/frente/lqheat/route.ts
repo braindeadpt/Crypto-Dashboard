@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { fetchLqHeatmap } from "@/lib/frente/lqfun";
+import { fetchPackedHeat } from "@/lib/frente/lqfun";
 import { isFrenteCoin } from "@/lib/frente/coins";
+import { unpackHeat } from "@/lib/frente/heatTransport";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -13,15 +14,22 @@ export async function GET(req: Request) {
   }
 
   try {
-    const heatmap = await fetchLqHeatmap(coin as never);
-    if (!heatmap) {
-      return NextResponse.json({ coin, heatmap: null, coverage: "none" });
+    const packed = await fetchPackedHeat(coin);
+    if (!packed) {
+      return NextResponse.json(
+        { coin, heatmap: null, coverage: "none" },
+        { headers: { "Cache-Control": "no-store" } },
+      );
     }
-    return NextResponse.json({ coin, heatmap });
+    const heatmap = searchParams.get("packed") === "1" ? packed : unpackHeat(packed);
+    return NextResponse.json(
+      { coin, heatmap },
+      { headers: { "Cache-Control": "public, max-age=0, s-maxage=15" } },
+    );
   } catch (e) {
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "lqheat error" },
-      { status: 502 },
+      { status: 502, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

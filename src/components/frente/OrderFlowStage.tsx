@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { venueFlow } from "@/lib/frente/venueFlow";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { useMotion } from "@/lib/motion/useMotion";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
@@ -11,7 +12,7 @@ type WinKey = "1" | "5" | "15" | "30" | "60";
 const WINS: WinKey[] = ["1", "5", "15", "30", "60"];
 
 function labelWin(k: WinKey) {
-  return k === "60" ? "1H" : `${k}M`;
+  return k === "60" ? "1 h" : `${k} min`;
 }
 
 type Orb = {
@@ -50,6 +51,7 @@ export function OrderFlowStage({
   flowSrc?: string;
 }) {
   const locale = useLocale();
+  const t = useTranslations("exchanges");
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const motion = useMotion();
   const [win, setWin] = useState<WinKey>("5");
@@ -61,36 +63,15 @@ export function OrderFlowStage({
   const lastFrameAtRef = useRef(0);
   const recoilRef = useRef({ dx: 0, dy: 0 });
 
-  const venues = useMemo(() => {
-    const entries = Object.entries(battle.vflow).map(([name, entry]) => {
-      const pair = entry[win] ?? entry["5"] ?? entry["1"] ?? [0, 0];
-      const buy = pair[0] || 0;
-      const sell = pair[1] || 0;
-      return { name, kind: entry.k ?? "perp", buy, sell, net: buy - sell, total: buy + sell };
-    });
-    return entries
-      .filter((v) => v.total > 0)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 7);
-  }, [battle.vflow, win]);
-
-  const totals = useMemo(() => {
-    let buy = 0;
-    let sell = 0;
-    for (const v of venues) {
-      buy += v.buy;
-      sell += v.sell;
-    }
-    const wFrame = battle.flowWindows[win === "1" ? "5" : win];
-    return {
-      buy,
-      sell,
-      total: buy + sell,
-      net: buy - sell,
-      sb: wFrame?.sb ?? 0,
-      ss: wFrame?.ss ?? 0,
-    };
-  }, [venues, battle.flowWindows, win]);
+  const report = useMemo(() => venueFlow(battle.vflow, win), [battle.vflow, win]);
+  const totals = report.all;
+  const venues = useMemo(() => report.rows.filter(r => r.total > 0).slice(0, 7), [report]);
+  const origins = venues.map(v => v.name).join("|");
+  useEffect(() => {
+    orbsRef.current = [];
+    wavesRef.current = [];
+    lastFrameAtRef.current = Date.now();
+  }, [coin, win, origins, motion.subdued]);
 
   const whalePrints = useMemo(
     () =>
@@ -193,7 +174,7 @@ export function OrderFlowStage({
       recoilRef.current.dx *= Math.pow(0.02, dt);
       recoilRef.current.dy *= Math.pow(0.02, dt);
 
-      const buyPct = tot.total > 0 ? tot.buy / tot.total : 0.5;
+      const buyPct = (tot.buyPct ?? 0) / 100;
       const maxVenueSide = Math.max(...vs.map((v) => Math.max(v.buy, v.sell)), 1);
       const count = Math.max(1, vs.length);
       const leftX = 128;
@@ -207,10 +188,8 @@ export function OrderFlowStage({
           for (const big of f.big) {
             if (orbsRef.current.length >= 90) break;
             const isBuy = big.side === "buy";
-            const idx = Math.max(
-              0,
-              vs.findIndex((v) => big.venue && v.name.toLowerCase().includes(big.venue.toLowerCase())),
-            );
+            const idx = vs.findIndex(v => v.name.toLowerCase() === big.venue?.toLowerCase());
+            if (idx < 0) continue;
             const sy = 34 + ((idx + 0.5) / count) * (reactorH - 68);
             orbsRef.current.push({
               sx: isBuy ? rightX : leftX,
@@ -264,9 +243,9 @@ export function OrderFlowStage({
       ctx.font = "600 9.5px 'IBM Plex Sans', sans-serif";
       ctx.fillStyle = C.faint;
       ctx.textAlign = "left";
-      ctx.fillText("PRESSÃO VENDEDORA", 16, 18);
+      ctx.fillText(t("sell"), 16, 18);
       ctx.textAlign = "right";
-      ctx.fillText("PRESSÃO COMPRADORA", w - 16, 18);
+      ctx.fillText(t("buy"), w - 16, 18);
 
       vs.forEach((v, i) => {
         const yPos = 34 + ((i + 0.5) / count) * (reactorH - 68);
@@ -379,7 +358,7 @@ export function OrderFlowStage({
       // 5. Núcleo Central de Pressão Orbital
       const coreR = Math.min(54, reactorH * 0.23);
       const pulse = motion.subdued ? 1 : 0.96 + 0.04 * Math.sin(ms * 0.005);
-      const domCol = buyPct >= 0.5 ? C.up : C.down;
+      const domCol = !tot.total || !tot.net ? C.muted : buyPct > 0.5 ? C.up : C.down;
 
       const glow = ctx.createRadialGradient(cx, cy, coreR * 0.4, cx, cy, coreR * 1.9);
       glow.addColorStop(0, domCol === C.up ? "rgba(16,217,142,0.18)" : "rgba(244,63,94,0.18)");
@@ -387,7 +366,7 @@ export function OrderFlowStage({
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(cx, cy, coreR * 1.9, 0, Math.PI * 2);
-      ctx.fill();
+      if (tot.net) ctx.fill();
 
       // Círculo interior
       ctx.fillStyle = C.card;
@@ -405,12 +384,12 @@ export function OrderFlowStage({
       ctx.lineCap = "round";
       ctx.strokeStyle = C.up;
       ctx.beginPath();
-      ctx.arc(cx, cy, coreR + 6, startA, startA + buySpan - 0.06);
+      if (tot.buy) ctx.arc(cx, cy, coreR + 6, startA, startA + buySpan);
       ctx.stroke();
 
       ctx.strokeStyle = C.down;
       ctx.beginPath();
-      ctx.arc(cx, cy, coreR + 6, startA + buySpan + 0.06, startA + Math.PI * 2 - 0.06);
+      if (tot.sell) ctx.arc(cx, cy, coreR + 6, startA + buySpan, startA + Math.PI * 2);
       ctx.stroke();
       ctx.lineCap = "butt";
 
@@ -419,7 +398,7 @@ export function OrderFlowStage({
       ctx.textBaseline = "middle";
       ctx.font = "700 17px 'Sora', sans-serif";
       ctx.fillStyle = domCol;
-      ctx.fillText(formatPct(Math.round(Math.max(buyPct, 1 - buyPct) * 100), 0, fl, false), cx, cy - 8);
+      ctx.fillText(tot.total ? formatPct(Math.max(buyPct, 1 - buyPct) * 100, 1, fl, false) : "—", cx, cy - 8);
       ctx.font = "600 9.5px 'Martian Mono', monospace";
       ctx.fillStyle = C.ink;
       ctx.fillText(
@@ -431,7 +410,7 @@ export function OrderFlowStage({
       );
       ctx.font = "500 8.5px 'IBM Plex Sans', sans-serif";
       ctx.fillStyle = C.muted;
-      ctx.fillText(buyPct >= 0.5 ? "COMPRADORES" : "VENDEDORES", cx, cy + 24);
+      ctx.fillText(tot.net ? t(tot.net > 0 ? "buy" : "sell") : "", cx, cy + 24);
 
       // 6. Faixa inferior 60fps: Volume Taker + CVD
       const subY = reactorH + 4;
@@ -452,7 +431,7 @@ export function OrderFlowStage({
         ctx.font = "600 9px 'IBM Plex Sans', sans-serif";
         ctx.fillStyle = C.faint;
         ctx.textAlign = "left";
-        ctx.fillText(flowSrc ? `VOLUME TAKER & CVD · ${flowSrc.toUpperCase()}` : "VOLUME TAKER & CVD AO VIVO", padL, subY + 10);
+        ctx.fillText(`${t("cvd")}${flowSrc ? ` · ${flowSrc}` : ""}`, padL, subY + 10);
 
         const maxD = Math.max(...ds.map((x) => Math.abs(x.d)), 1);
         const bw2 = pw2 / ds.length;
@@ -492,7 +471,9 @@ export function OrderFlowStage({
       if (!motion.subdued) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    const timer = motion.subdued ? setInterval(() => draw(performance.now(), 0.016), 1200) : null;
+    const timer = motion.subdued ? setInterval(() => {
+      if (!document.hidden) draw(performance.now(), 0.016);
+    }, 1200) : null;
 
     return () => {
       cancelAnimationFrame(raf);
@@ -500,10 +481,10 @@ export function OrderFlowStage({
       ro.disconnect();
       obs.disconnect();
     };
-  }, [fl, motion.subdued, flowSrc]);
+  }, [fl, motion.subdued, flowSrc, t]);
 
-  const buyPct = totals.total > 0 ? (totals.buy / totals.total) * 100 : 50;
-  const spotBuyPct = totals.sb + totals.ss > 0 ? (totals.sb / (totals.sb + totals.ss)) * 100 : 50;
+  const buyPct = totals.buyPct;
+  const spotBuyPct = report.spot.buyPct;
 
   return (
     <div className="cl-flow-stage" data-testid="orderflow-stage">
@@ -512,30 +493,28 @@ export function OrderFlowStage({
         <div className="cl-flow-hero-top">
           <div>
             <div className="cl-flow-hero-pct">
-              <strong className={buyPct >= 50 ? "is-up" : "is-down"}>
-                {buyPct >= 50
-                  ? `${formatPct(buyPct, 0, fl, false)} compradores`
-                  : `${formatPct(100 - buyPct, 0, fl, false)} vendedores`}
+              <strong className={!totals.net ? "" : totals.net > 0 ? "is-up" : "is-down"}>
+                {buyPct == null ? "—" : `${formatPct(buyPct, 1, fl, false)} ${t("buy")}`}
               </strong>
-              <span className={totals.net >= 0 ? "is-up" : "is-down"}>
+              {totals.count > 0 && <span className={totals.net >= 0 ? "is-up" : "is-down"}>
                 {totals.net >= 0 ? "+" : "-"}
                 {formatNumber(Math.abs(totals.net), fl, {
                   compact: true,
                   currency: "USD",
                   decimals: 1,
                 })}
-              </span>
+              </span>}
             </div>
             <div className="cl-flow-hero-sub">
               <span>
-                Volume ({labelWin(win)}):{" "}
-                <b>{formatNumber(totals.total, fl, { compact: true, currency: "USD", decimals: 1 })}</b>
+                {t("volume")} ({labelWin(win)}):{" "}
+                <b>{totals.count ? formatNumber(totals.total, fl, { compact: true, currency: "USD", decimals: 1 }) : "—"}</b>
               </span>
               <span>
-                Spot: <b>{formatPct(spotBuyPct, 0, fl, false)} compra</b>
+                Spot: <b>{spotBuyPct == null ? "—" : `${formatPct(spotBuyPct, 1, fl, false)} ${t("buy")}`}</b>
               </span>
               <span>
-                Prémio Coinbase:{" "}
+                {t("premium")}:{" "}
                 <b className={battle.premium != null && battle.premium >= 0 ? "is-up" : "is-down"}>
                   {battle.premium != null
                     ? formatPct(battle.premium * 100, 3, fl)
@@ -543,13 +522,15 @@ export function OrderFlowStage({
                 </b>
               </span>
             </div>
+            <small>liquidate.fun · {battle.venueAt ? new Date(battle.venueAt).toLocaleTimeString(locale, {timeZone:"Europe/Lisbon"}) : "—"} · {t("sample", {n:totals.count})}</small>
           </div>
-          <div className="cl-seg" role="group" aria-label="Janela de fluxo">
+          <div className="cl-seg" role="group" aria-label={t("window")}>
             {WINS.map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setWin(k)}
+                aria-pressed={win === k}
                 className={win === k ? "is-active" : ""}
               >
                 {labelWin(k)}
@@ -557,10 +538,10 @@ export function OrderFlowStage({
             ))}
           </div>
         </div>
-        <div className="cl-dom-track">
+        {buyPct != null && <div className="cl-dom-track">
           <div className="is-up" style={{ width: `${buyPct}%` }} />
           <div className="is-down" style={{ width: `${100 - buyPct}%` }} />
-        </div>
+        </div>}
       </div>
 
       {/* Reactor Cinético 60fps + Fita de Grandes Ordens ($100K+) */}
@@ -571,7 +552,7 @@ export function OrderFlowStage({
 
         <aside className="cl-card cl-prints-card">
           <div className="cl-card-bar">
-            <h3>Grandes Ordens · {coin}</h3>
+            <h3>{t("prints")} · {coin}</h3>
             <span>$100K+</span>
           </div>
           <ol className="cl-prints-list">
@@ -583,7 +564,7 @@ export function OrderFlowStage({
                   className={tr.side === "buy" ? "is-up" : "is-down"}
                 >
                   <i className="cl-print-bg" style={{ width: `${barPct}%` }} aria-hidden="true" />
-                  <span className="cl-print-side">{tr.side === "buy" ? "Compra" : "Venda"}</span>
+                  <span className="cl-print-side">{t(tr.side === "buy" ? "buy" : "sell")}</span>
                   <strong>
                     {formatNumber(tr.usd, fl, { compact: true, currency: "USD", decimals: 1 })}
                   </strong>
@@ -592,7 +573,7 @@ export function OrderFlowStage({
               );
             })}
             {!whalePrints.length && (
-              <li className="cl-empty-note">À escuta de ordens institucionais ($100K+)…</li>
+              <li className="cl-empty-note">{t("noPrints")}</li>
             )}
           </ol>
         </aside>

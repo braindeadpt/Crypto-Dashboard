@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { openLqStream, snapshotAgeMs, splitFrame } from "./lqStreamClient";
+import { openLqStream, retryDelay, snapshotAgeMs, splitFrame } from "./lqStreamClient";
+import { isBoardExpired } from "./lqMode";
 
 const tickOver = () => new Promise((r) => setTimeout(r, 5));
 
@@ -12,6 +13,13 @@ describe("lqStreamClient", () => {
     assert.deepEqual(splitFrame(null), []);
   });
 
+  it("recuos das fotografias: 15 s, 30 s e teto de 60 s", () => {
+    assert.equal(retryDelay(1), 15_000);
+    assert.equal(retryDelay(2), 30_000);
+    assert.equal(retryDelay(3), 60_000);
+    assert.equal(retryDelay(100), 60_000);
+  });
+
   it("a idade vem dos relógios do servidor e soma o tempo na CDN", () => {
     const at = Date.parse("2026-12-14T10:00:00Z");
     const h = (date?: string, age?: string) =>
@@ -20,6 +28,19 @@ describe("lqStreamClient", () => {
     assert.equal(snapshotAgeMs(at, h("Mon, 14 Dec 2026 10:00:01 GMT", "20")), 21_000);
     assert.equal(snapshotAgeMs(at, h("Mon, 14 Dec 2026 09:59:59 GMT")), 0);
     assert.equal(snapshotAgeMs(at, h()), 0);
+  });
+
+  it("limites de frescura: 20 s sem primeira mensagem, 90 s em fotografia, 30 s em directo", () => {
+    const started = 100_000;
+    assert.equal(isBoardExpired(started + 20_000, started, null), false);
+    assert.equal(isBoardExpired(started + 20_001, started, null), true);
+
+    const last = 200_000;
+    assert.equal(isBoardExpired(last + 90_000, started, last, 90_000), false);
+    assert.equal(isBoardExpired(last + 90_001, started, last, 90_000), true);
+
+    assert.equal(isBoardExpired(last + 30_000, started, last, 30_000), false);
+    assert.equal(isBoardExpired(last + 30_001, started, last, 30_000), true);
   });
 
   it("fotografias: entrega com a hora certa, avisa das falhas e cala-se depois de close()", async () => {

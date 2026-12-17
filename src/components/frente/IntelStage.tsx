@@ -87,6 +87,19 @@ export function IntelStage({
     return "—";
   })();
 
+  const etfM = context.etfNetFlowUsdM;
+  const fmtEtfDay = (day: string | null) => {
+    if (!day) return "—";
+    const ms = Date.parse(day);
+    return Number.isFinite(ms)
+      ? new Date(ms).toLocaleDateString(locale === "pt" ? "pt-PT" : "en-GB", {
+          day: "2-digit",
+          month: "2-digit",
+          timeZone: "UTC",
+        })
+      : day;
+  };
+
   const pressure = battle.pressure;
   const pRatio = pressure ? (pressure.score + 1) / 2 : 0.5;
   const pLabel = !pressure
@@ -322,20 +335,24 @@ export function IntelStage({
                 })
               : "—"}
             {" · "}
-            <span
-              className={
-                context.etfNetFlowUsdM == null
-                  ? ""
-                  : context.etfNetFlowUsdM >= 0
-                    ? "is-up"
-                    : "is-down"
-              }
-            >
-              {context.etfNetFlowUsdM != null
-                ? `${context.etfNetFlowUsdM >= 0 ? "+" : "-"}${Math.abs(context.etfNetFlowUsdM).toFixed(0)}M$`
+            <span className={etfM == null || etfM === 0 ? "" : etfM > 0 ? "is-up" : "is-down"}>
+              {etfM != null
+                ? formatNumber(etfM * 1e6, fl, {
+                    compact: true,
+                    currency: "USD",
+                    decimals: 1,
+                    sign: true,
+                  })
                 : "—"}
             </span>
           </strong>
+        </div>
+        <div className="wz-intel-sub">
+          {etfM != null || context.etfLastDay
+            ? tf("vitalWhenDay", { src: "Farside", day: fmtEtfDay(context.etfLastDay) })
+            : tf("vitalNoData")}
+          {etfM == null && context.etfLastDay ? ` · ${tf("vitalEtfPartial")}` : ""}
+          {context.etfStale ? ` · ${tf("vitalStale")}` : ""}
         </div>
         <div className="wz-dom-bar">
           <div className="wz-dom-btc" style={{ width: `${btcDom ?? 50}%` }} />

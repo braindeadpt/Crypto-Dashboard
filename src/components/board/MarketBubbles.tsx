@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { Sparkline } from "@/components/board/Sparkline";
 import { formatNumber, formatPct, priceDecimals, type FormatLocale } from "@/lib/format";
@@ -39,9 +39,9 @@ type SimNode = {
 };
 
 function deltaFor(a: BubbleAsset, win: BubbleWindow): number {
-  if (win === "1h") return a.change1h ?? a.change24h ?? 0;
-  if (win === "7d") return a.change7d ?? a.change24h ?? 0;
-  return a.change24h ?? 0;
+  if (win === "1h") return a.change1h ?? NaN;
+  if (win === "7d") return a.change7d ?? NaN;
+  return a.missingChange24h ? NaN : a.change24h;
 }
 
 /**
@@ -65,10 +65,13 @@ export function MarketBubbles({
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
   const isPt = fl === "pt";
   const motion = useMotion();
+  const t = useTranslations("market");
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const nodesRef = useRef<SimNode[]>([]);
+  const invalidate = useRef<(() => void) | null>(null);
+  const [area, setArea] = useState(0);
   const hoverIdRef = useRef<string | null>(null);
   const dragRef = useRef<{ id: string; ox: number; oy: number; moved: boolean } | null>(null);
   const [selected, setSelected] = useState<BubbleAsset | null>(null);
@@ -76,8 +79,8 @@ export function MarketBubbles({
   const enriched = useMemo(
     () =>
       assets.map((a) => {
-        const tick = liveTicks?.[`${a.symbol.toUpperCase()}USDT`];
-        return tick ? { ...a, price: tick.price, change24h: tick.change24h } : a;
+        const tick = a.assetClass === "crypto" ? liveTicks?.[`${a.symbol.toUpperCase()}USDT`] : null;
+        return tick ? { ...a, price: tick.price, change24h: tick.change24h, missingChange24h: false } : a;
       }),
     [assets, liveTicks],
   );
@@ -87,24 +90,25 @@ export function MarketBubbles({
     const wrap = wrapRef.current;
     const w = wrap ? wrap.clientWidth : 900;
     const h = wrap ? wrap.clientHeight : 540;
-    const area = Math.max(160_000, w * h);
+    const available = area || w * h;
     const prevById = new Map(nodesRef.current.map((n) => [n.id, n]));
 
     const weights = enriched.map((a) => {
       if (sizeBy === "mcap") return Math.sqrt(Math.max(a.marketCap || 1e6, 1e6));
       if (sizeBy === "volume") return Math.sqrt(Math.max(a.volume24h || 1e5, 1e5));
-      return Math.pow(Math.abs(deltaFor(a, win)) + 0.65, 0.85);
+      const move = deltaFor(a, win);
+      return Number.isFinite(move) ? Math.pow(Math.abs(move) + 0.65, 0.85) : 0;
     });
     const maxW = Math.max(...weights, 1);
     const minW = Math.min(...weights, 0);
     const spanW = Math.max(1e-6, maxW - minW);
 
-    const minR = Math.max(22, Math.sqrt(area / Math.max(18, enriched.length)) * 0.24);
-    const maxR = Math.min(82, Math.sqrt(area / Math.max(12, enriched.length)) * 0.66);
+    const unit = Math.sqrt(available / Math.max(12, enriched.length));
+    const radii = weights.map((weight) => unit * (.28 + .37 * Math.pow((weight - minW) / spanW, .72)));
+    const fit = Math.min(1, Math.sqrt(available * .57 / radii.reduce((sum, r) => sum + Math.PI * r * r, 0)));
 
     nodesRef.current = enriched.map((a, i) => {
-      const norm = (weights[i] - minW) / spanW;
-      const targetR = minR + Math.pow(norm, 0.72) * (maxR - minR);
+      const targetR = Math.min(w / 4, h / 4, radii[i] * fit);
       const old = prevById.get(a.id);
       const angle = (i / Math.max(1, enriched.length)) * Math.PI * 2;
       const ring = Math.min(w, h) * (0.14 + (i % 3) * 0.11);
@@ -120,7 +124,8 @@ export function MarketBubbles({
         delta: deltaFor(a, win),
       };
     });
-  }, [enriched, win, sizeBy]);
+    invalidate.current?.();
+  }, [enriched, win, sizeBy, area]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -154,6 +159,7 @@ export function MarketBubbles({
     let T = readTheme();
     const obs = new MutationObserver(() => {
       T = readTheme();
+      invalidate.current?.();
     });
     obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
@@ -164,10 +170,12 @@ export function MarketBubbles({
       const r = wrap.getBoundingClientRect();
       w = Math.max(300, r.width);
       h = Math.max(320, r.height);
+      setArea(w * h);
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
       cv.style.width = `${w}px`;
       cv.style.height = `${h}px`;
+      invalidate.current?.();
     };
     resize();
     const ro = new ResizeObserver(resize);
@@ -195,14 +203,15 @@ export function MarketBubbles({
       }
     };
     const onMove = (ev: PointerEvent) => {
+      invalidate.current?.();
       const r = wrap.getBoundingClientRect();
       const mx = ev.clientX - r.left;
       const my = ev.clientY - r.top;
       if (dragRef.current) {
         const n = nodesRef.current.find((x) => x.id === dragRef.current!.id);
         if (n) {
-          const nx = mx - dragRef.current.ox;
-          const ny = my - dragRef.current.oy;
+          const nx = Math.max(n.r, Math.min(w - n.r, mx - dragRef.current.ox));
+          const ny = Math.max(n.r, Math.min(h - n.r, my - dragRef.current.oy));
           if (Math.hypot(nx - n.x, ny - n.y) > 3) dragRef.current.moved = true;
           n.vx = (nx - n.x) * 14;
           n.vy = (ny - n.y) * 14;
@@ -231,17 +240,20 @@ export function MarketBubbles({
     };
     const onLeave = () => {
       hoverIdRef.current = null;
+      invalidate.current?.();
     };
 
     wrap.addEventListener("pointerdown", onDown);
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerup", onUp);
     wrap.addEventListener("pointerleave", onLeave);
+    const cancel = () => { dragRef.current = null; onLeave(); };
+    wrap.addEventListener("pointercancel", cancel);
 
     let raf = 0;
     let last = 0;
 
-    const stepAndDraw = (ms: number, dt: number) => {
+    const stepAndDraw = (ms: number, dt: number, paint = true) => {
       const nodes = nodesRef.current;
       const cx = w / 2;
       const cy = h / 2;
@@ -249,17 +261,19 @@ export function MarketBubbles({
       // 1. Física suave 2D (repulsão entre bolhas + atracção suave ao centro + flutuação)
       for (let i = 0; i < nodes.length; i++) {
         const a = nodes[i];
-        a.r += (a.targetR - a.r) * Math.min(1, dt * 7);
+        a.r += (a.targetR - a.r) * (motion.subdued ? 1 : Math.min(1, dt * 7));
         if (dragRef.current?.id === a.id) continue;
 
         // Atracção suave ao centro (mais forte na horizontal para encher ecrã widescreen)
-        a.vx += (cx - a.x) * 0.22 * dt;
+        const side = Number.isFinite(a.delta) ? Math.tanh(a.delta / 2) : 0;
+        a.vx += (cx + side * w * .29 - a.x) * .38 * dt;
         a.vy += (cy - a.y) * 0.42 * dt;
 
         // Flutuação orgânica contínua
         if (!motion.subdued) {
-          a.vx += Math.sin(ms * 0.0007 + i * 1.9) * 5 * dt;
-          a.vy += Math.cos(ms * 0.0006 + i * 2.3) * 5 * dt;
+          const drift = (8 + 28 * motion.agitation) * dt;
+          a.vx += Math.sin(ms * 0.0007 + i * 1.9) * drift;
+          a.vy += Math.cos(ms * 0.0006 + i * 2.3) * drift;
         }
 
         // Colisão elástica suave entre pares
@@ -310,11 +324,10 @@ export function MarketBubbles({
         }
       }
 
+      if (!paint) return;
       // 2. Renderização
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = T.bg;
-      ctx.fillRect(0, 0, w, h);
 
       if (!nodes.length) {
         ctx.fillStyle = T.muted;
@@ -335,13 +348,14 @@ export function MarketBubbles({
         const isHover = hoverIdRef.current === n.id;
         const r = isHover ? n.r * 1.06 : n.r;
         const d = n.delta;
-        const rgb = Math.abs(d) < 0.08 ? T.flat : d > 0 ? T.up : T.down;
-        const intensity = Math.min(1, 0.28 + Math.abs(d) / 10);
+        const rgb = !Number.isFinite(d) || Math.abs(d) < 0.08 ? T.flat : d > 0 ? T.up : T.down;
+        const intensity = Number.isFinite(d) ? Math.min(1, 0.28 + Math.abs(d) / 10) : 0;
 
-        const g = ctx.createRadialGradient(n.x - r * 0.25, n.y - r * 0.28, r * 0.08, n.x, n.y, r);
-        g.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.12 + intensity * 0.14})`);
-        g.addColorStop(0.75, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.2 + intensity * 0.24})`);
-        g.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${0.42 + intensity * 0.35})`);
+        const g = ctx.createRadialGradient(n.x, n.y - r * .12, 0, n.x, n.y, r);
+        g.addColorStop(0, T.bg);
+        g.addColorStop(.62, `rgba(${rgb},.09)`);
+        g.addColorStop(.91, `rgba(${rgb},${.16 + intensity * .42})`);
+        g.addColorStop(1, `rgba(${rgb},.86)`);
 
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
@@ -351,6 +365,13 @@ export function MarketBubbles({
         ctx.lineWidth = isHover ? 2.2 : 1.3;
         ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${isHover ? 0.95 : 0.65})`;
         ctx.stroke();
+        if (r > 32 && Number.isFinite(d) && d !== 0) {
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, r - 3, -Math.PI / 2, -Math.PI / 2 + Math.sign(d) * Math.PI * 2 * Math.min(1, Math.abs(d) / 10), d < 0);
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = `rgb(${rgb})`;
+          ctx.stroke();
+        }
 
         // Anel subtil dourado em acções tokenizadas/RWA para distinguir de cripto
         if (n.asset.assetClass === "stock" || n.asset.assetClass === "rwa") {
@@ -369,12 +390,12 @@ export function MarketBubbles({
         const symSize = Math.max(9.5, Math.min(20, r * 0.33));
         ctx.font = `700 ${symSize}px 'Sora', sans-serif`;
         ctx.fillStyle = T.ink;
-        ctx.fillText(shortSymbol(n.asset.symbol), n.x, n.y - (r > 34 ? symSize * 0.35 : 4));
+        ctx.fillText(shortSymbol(n.asset.symbol), n.x, n.y - (r > 34 ? symSize * 0.55 : 4), r * 1.58);
 
         const pctSize = Math.max(8.5, Math.min(13, r * 0.22));
         ctx.font = `600 ${pctSize}px 'Martian Mono', monospace`;
         ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
-        ctx.fillText(formatPct(d, 1, fl), n.x, n.y + (r > 34 ? pctSize * 0.6 : 7));
+        if (r >= 19) ctx.fillText(formatPct(d, 1, fl), n.x, n.y + (r > 34 ? pctSize * 0.6 : 7), r * 1.65);
 
         if (r >= 52) {
           ctx.font = `500 11px 'Martian Mono', monospace`;
@@ -398,23 +419,34 @@ export function MarketBubbles({
     };
 
     const loop = (ms: number) => {
+      raf = 0;
+      if (document.hidden) return;
       const dt = Math.min((ms - (last || ms)) / 1000, 0.04);
       last = ms;
-      stepAndDraw(ms, dt);
-      raf = requestAnimationFrame(loop);
+      if (motion.subdued) {
+        // Resolve overlaps before one static paint instead of drifting between ticks.
+        for (let i = 0; i < 24; i++) stepAndDraw(ms, 0, false);
+      }
+      stepAndDraw(ms, motion.subdued ? 0 : dt);
+      if (!motion.subdued) raf = requestAnimationFrame(loop);
     };
+    invalidate.current = () => { if (!raf && !document.hidden) raf = requestAnimationFrame(loop); };
+    document.addEventListener("visibilitychange", invalidate.current);
     raf = requestAnimationFrame(loop);
 
     return () => {
       cancelAnimationFrame(raf);
+      if (invalidate.current) document.removeEventListener("visibilitychange", invalidate.current);
+      invalidate.current = null;
       ro.disconnect();
       obs.disconnect();
       wrap.removeEventListener("pointerdown", onDown);
       wrap.removeEventListener("pointermove", onMove);
       wrap.removeEventListener("pointerup", onUp);
       wrap.removeEventListener("pointerleave", onLeave);
+      wrap.removeEventListener("pointercancel", cancel);
     };
-  }, [fl, isPt, motion.subdued]);
+  }, [fl, isPt, motion.subdued, motion.agitation]);
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden" data-testid="market-bubbles">
@@ -429,7 +461,7 @@ export function MarketBubbles({
 
       {/* Legenda subtil */}
       <div className="pointer-events-none flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-2 font-mono text-[0.6875rem] text-muted">
-        <span>{isPt ? "Arrasta ou clica numa bolha para inspeccionar" : "Drag or click any bubble to inspect"}</span>
+        <span>{t("bubbleHint")}</span>
         <span className="hidden items-center gap-1.5 sm:inline-flex">
           <i className="inline-block h-2 w-2 rounded-full border border-warn" />
           {isPt ? "Anel âmbar = Acção Tokenizada / RWA" : "Amber ring = Tokenized Stock / RWA"}
@@ -489,7 +521,7 @@ export function MarketBubbles({
                 selected.change24h >= 0 ? "text-up" : "text-down"
               }`}
             >
-              {formatPct(selected.change24h, 2, fl)} (24h)
+              {selected.missingChange24h ? "—" : formatPct(selected.change24h, 2, fl)} (24h)
             </span>
           </div>
 
@@ -503,7 +535,7 @@ export function MarketBubbles({
             <div>
               <span className="block text-[0.6rem] text-faint">24h</span>
               <strong className={selected.change24h >= 0 ? "text-up" : "text-down"}>
-                {formatPct(selected.change24h, 1, fl)}
+                {selected.missingChange24h ? "—" : formatPct(selected.change24h, 1, fl)}
               </strong>
             </div>
             <div>

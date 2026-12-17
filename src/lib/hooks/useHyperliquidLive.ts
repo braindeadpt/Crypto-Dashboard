@@ -187,7 +187,7 @@ export function useHyperliquidLive(
         clearReconnect();
         disposeSocket();
         publish("offline");
-      } else if (!stoppedRef.current) {
+      } else if (!stoppedRef.current && !wsRef.current) {
         backoffRef.current = 1000;
         connect();
       }

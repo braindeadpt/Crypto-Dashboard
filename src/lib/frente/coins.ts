@@ -19,6 +19,9 @@ export const FRENTE_COINS: readonly FrenteCoin[] = [
   "XMR",
 ] as const;
 
+/** Moedas cobertas pela grelha/stream da liquidate.fun. */
+export const LQFUN_COINS: readonly FrenteCoin[] = ["BTC", "ETH", "HYPE", "SOL", "XMR"];
+
 export type FrenteVenue = "binance" | "hyperliquid";
 
 export type FrenteCoinConfig = {

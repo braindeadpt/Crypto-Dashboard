@@ -1,5 +1,6 @@
 "use client";
 
+import { dailyChanges, flowWindow } from "@/lib/data/flowDays";
 import { useMotion } from "@/lib/motion/useMotion";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -7,36 +8,28 @@ import { useLocale, useTranslations } from "next-intl";
 /**
  * O CAUDAL — o dinheiro como rio animado.
  *
- * Duas faixas reais: fluxo diário de ETF spot (USD M, Farside) e variação
- * diária da oferta de stablecoins (USD, DefiLlama). A largura da faixa num
+ * Fluxo de ETF, variação da oferta de stablecoins e, em Fluxos, variação
+ * das posições abertas de BTC. A largura da faixa num
  * dia é |magnitude| desse dia; as partículas correm no sentido do sinal —
  * entrada para a direita, saída para a esquerda. Velocidade = cadência do
  * Maestro; subdued → frame estático honesto.
  */
 
-const DAYS = 30;
 const MAX_PARTICLES = 140;
 
 type DayFlow = { t: string; v: number }; // v > 0 entrada, < 0 saída
 
-function toDaily(points: { t: string; v: number }[]): DayFlow[] {
-  return points
-    .filter((p) => Number.isFinite(p.v))
-    .slice()
-    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
-    .slice(-DAYS);
-}
-
-function toDailyDelta(points: { t: string; v: number }[]): DayFlow[] {
-  const sorted = points
-    .filter((p) => Number.isFinite(p.v))
-    .slice()
-    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-  const out: DayFlow[] = [];
-  for (let i = 1; i < sorted.length; i++) {
-    out.push({ t: sorted[i]!.t, v: sorted[i]!.v - sorted[i - 1]!.v });
-  }
-  return out.slice(-DAYS);
+function laneData(points: DayFlow[], end: string) {
+  const values = flowWindow(points, end);
+  const max = Math.max(1, ...values.map((v) => Math.abs(v ?? 0)));
+  const runs: { start: number; end: number }[] = [];
+  values.forEach((v, i) => {
+    if (v == null) return;
+    const last = runs.at(-1);
+    if (last?.end === i) last.end++;
+    else runs.push({ start: i, end: i + 1 });
+  });
+  return { values, max, runs };
 }
 
 export function CaudalRiver({
@@ -44,11 +37,13 @@ export function CaudalRiver({
   stableSupply,
   oiFlows,
   laneInfo,
+  dayIndex,
+  endDay,
   updatedAt,
   compact = false,
   fill = false,
 }: {
-  /** USD M por dia (ETF spot, todos os activos somados pela fonte). */
+  /** USD M por sessão comum aos ETF de BTC e ETH. */
   etfFlows: { t: string; v: number }[];
   /** Oferta total de stablecoins por dia (USD) — usamos o delta diário. */
   stableSupply: { t: string; v: number }[];
@@ -56,7 +51,9 @@ export function CaudalRiver({
   oiFlows?: { t: string; v: number }[];
   /** F3 — legendas das faixas fora do canvas (unidade, janela, último dia). */
   laneInfo?: ReactNode[];
-  updatedAt: string | null;
+  dayIndex?: number | null;
+  endDay?: string;
+  updatedAt?: string | null;
   /** F2 — modo Sala: preenche a célula, sem legendas internas. */
   compact?: boolean;
   /** F3 — herói de sala anexa: estica para a altura do Instrumento. */
@@ -72,14 +69,17 @@ export function CaudalRiver({
   }, [motion]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dataRef = useRef<DayFlow[][]>([]);
+  const end = endDay ?? updatedAt?.slice(0, 10) ?? stableSupply.at(-1)?.t ?? etfFlows.at(-1)?.t;
+  const dataRef = useRef<ReturnType<typeof laneData>[]>([]);
+  const redraw = useRef<(() => void) | null>(null);
   useEffect(() => {
-    dataRef.current = [
-      toDaily(etfFlows),
-      toDailyDelta(stableSupply),
-      ...(oiFlows ? [toDaily(oiFlows)] : []),
-    ];
-  }, [etfFlows, stableSupply, oiFlows]);
+    dataRef.current = end ? [
+      laneData(etfFlows, end),
+      laneData(dailyChanges(stableSupply), end),
+      ...(oiFlows ? [laneData(oiFlows, end)] : []),
+    ] : [];
+    if (motionRef.current.subdued) redraw.current?.();
+  }, [etfFlows, stableSupply, oiFlows, end]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -98,6 +98,7 @@ export function CaudalRiver({
       cDown = light ? "#be123c" : "#ff4d7d";
       cAccent = light ? "#5b2bd9" : "#9b6cff";
       cLine = light ? "rgba(23,20,16,0.28)" : "rgba(226,230,244,0.35)";
+      redraw.current?.();
     };
     pickPalette();
     const themeObs = new MutationObserver(pickPalette);
@@ -110,6 +111,7 @@ export function CaudalRiver({
       canvas.width = Math.max(1, Math.floor(r.width * dpr));
       canvas.height = Math.max(1, Math.floor(r.height * dpr));
       ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+      redraw.current?.();
     }
     resize();
     const ro = new ResizeObserver(resize);
@@ -137,22 +139,6 @@ export function CaudalRiver({
     let raf = 0;
     let last = performance.now();
 
-    /** Geometria de uma faixa: largura local ∝ |v| interpolado entre dias. */
-    function laneAt(days: DayFlow[], xFrac: number, laneY: number) {
-      if (!days.length) return { h: 0, dir: 0 };
-      const max = Math.max(...days.map((d) => Math.abs(d.v)), 1);
-      // xFrac pode passar de 1 antes do wrap da partícula — clampa.
-      const pos = Math.min(Math.max(xFrac, 0), 1) * (days.length - 1);
-      const i0 = Math.floor(pos);
-      const i1 = Math.min(days.length - 1, i0 + 1);
-      const k = pos - i0;
-      const v0 = days[i0]!.v;
-      const v1 = days[i1]!.v;
-      const v = v0 + (v1 - v0) * k;
-      const h = 6 + (Math.abs(v) / max) * laneY * 0.72;
-      return { h, dir: Math.sign(v) };
-    }
-
     function draw(dt: number) {
       if (!canvas || !ctx) return;
       const r = canvas.getBoundingClientRect();
@@ -163,8 +149,9 @@ export function CaudalRiver({
       const data = dataRef.current ?? [];
       const nLanes = Math.max(2, data.length);
       const laneH = H / nLanes;
-      const lanes = data.map((days, i) => ({
-        days,
+      const lanes = data.map(({ values, max, runs }, i) => ({
+        values, runs,
+        radius: (v: number) => 3 + Math.abs(v) / max * laneH * 0.36,
         cy: laneH * i + laneH / 2,
       }));
 
@@ -180,18 +167,20 @@ export function CaudalRiver({
 
       for (const lane of lanes) {
 
-        // A banda do rio: largura local = magnitude interpolada.
-        if (lane.days.length > 1) {
+        // Uma coluna por dia UTC. Nunca ligar pontos separados por uma lacuna.
+        const width = W / lane.values.length;
+        for (const { start, end } of lane.runs) {
           ctx.beginPath();
-          for (let px = 0; px <= W; px += 4) {
-            const { h } = laneAt(lane.days, px / W, laneH);
-            const y = lane.cy - h / 2;
-            if (px === 0) ctx.moveTo(px, y);
-            else ctx.lineTo(px, y);
-          }
-          for (let px = W; px >= 0; px -= 4) {
-            const { h } = laneAt(lane.days, px / W, laneH);
-            ctx.lineTo(px, lane.cy + h / 2);
+          for (const side of [-1, 1]) {
+            const first = side < 0 ? start : end - 1;
+            const last = side < 0 ? end - 1 : start;
+            const y = (i: number) => lane.cy + side * lane.radius(lane.values[i]!);
+            ctx.lineTo((side < 0 ? start : end) * width, y(first));
+            for (let i = first; i !== last; i -= side) {
+              const x = (i + (side < 0 ? 1 : 0)) * width;
+              ctx.bezierCurveTo(x, y(i), x, y(i - side), (i - side + 0.5) * width, y(i - side));
+            }
+            ctx.lineTo((side < 0 ? end : start) * width, y(last));
           }
           ctx.closePath();
           ctx.fillStyle = withAlpha(cAccent, 0.13);
@@ -208,14 +197,16 @@ export function CaudalRiver({
       for (const p of particles) {
         const lane = lanes[p.lane % lanes.length];
         if (!lane) continue;
-        const { h, dir } = laneAt(lane.days, p.x, laneH);
-        if (dir === 0 || h === 0) continue;
-        const flow = dir * speedBase * p.sp;
-        p.x += flow * (dt / 16.7);
-        if (p.x > 1.02) p.x = -0.02;
-        if (p.x < -0.02) p.x = 1.02;
-        // A partícula vive dentro da banda — afastamento proporcional.
-        const y = lane.cy + p.off * (h / 2 - 2);
+        const index = Math.floor(p.x * lane.values.length);
+        const v = lane.values[index];
+        if (v == null || v === 0) continue;
+        const dir = Math.sign(v);
+        // Recircular dentro do próprio dia: nenhuma partícula atravessa um intervalo sem dados.
+        const count = lane.values.length;
+        const phase = (p.x * count - index + dir * speedBase * p.sp * dt / 1000 * count + 1) % 1;
+        p.x = (index + phase) / count;
+        const neighbour = lane.values[index + (phase < 0.5 ? -1 : 1)] ?? v;
+        const y = lane.cy + p.off * (Math.min(lane.radius(v), lane.radius(neighbour)) - 2);
         ctx.beginPath();
         ctx.arc(p.x * W, y, p.size, 0, Math.PI * 2);
         ctx.fillStyle = withAlpha(dir > 0 ? cUp : cDown, 0.75);
@@ -231,7 +222,8 @@ export function CaudalRiver({
         raf = requestAnimationFrame(frame);
     }
 
-    draw(16.7); // primeiro frame — também é o frame estático em repouso
+    redraw.current = () => draw(0);
+    draw(0);
     if (!motionRef.current.subdued) raf = requestAnimationFrame(frame);
 
     function onVis() {
@@ -247,16 +239,14 @@ export function CaudalRiver({
     document.addEventListener("visibilitychange", onVis);
 
     return () => {
+      redraw.current = null;
       running = false;
       cancelAnimationFrame(raf);
       ro.disconnect();
       themeObs.disconnect();
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [isPt, compact]);
-
-  const nEtf = toDaily(etfFlows).length;
-  const nSt = toDailyDelta(stableSupply).length;
+  }, [motion.subdued]);
 
   return (
     <figure
@@ -272,7 +262,7 @@ export function CaudalRiver({
           </div>
         )}
         {laneInfo && (
-          <div className="flex w-24 shrink-0 flex-col justify-around py-1 text-[0.6875rem] text-faint sm:w-40">
+          <div className="desk-lanes grid w-24 shrink-0 grid-rows-3 items-center text-[0.6875rem] text-faint sm:w-40">
             {laneInfo.map((info, i) => (
               <div key={i} className="min-w-0">
                 {info}
@@ -296,19 +286,15 @@ export function CaudalRiver({
             }`}
             aria-hidden
           />
+          {dayIndex != null && <i className="desk-day" style={{ left: `${100 * dayIndex / 30}%` }} aria-hidden="true" />}
         </div>
       </div>
       {!compact && (
       <figcaption className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta text-faint">
-        <span>{t("caudalNote", { days: Math.min(nEtf, nSt || nEtf) })}</span>
+        {end && <span>{t("caudalNote", { day: new Date(end).toLocaleDateString(isPt ? "pt-PT" : "en-GB", { timeZone: "UTC" }) })}</span>}
         <span className="font-mono text-meta">
-          {isPt
-            ? "partículas no sentido do sinal · direita = entrada"
-            : "particles follow the sign · right = inflow"}
+          {t("caudalDirection")}
         </span>
-        {updatedAt && (
-          <span className="ml-auto font-mono text-meta">{updatedAt.slice(0, 10)}</span>
-        )}
       </figcaption>
       )}
       {/* Texto alternativo para leitor de ecrã — o canvas é aria-hidden. */}

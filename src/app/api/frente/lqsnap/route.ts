@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
-import { isFrenteCoin } from "@/lib/frente/coins";
-import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { isFrenteCoin, LQFUN_COINS } from "@/lib/frente/coins";
 import { LQ_SNAPSHOT_MS } from "@/lib/frente/lqMode";
 import { takeLqSnapshot, type LqSnapshot } from "@/lib/frente/lqSnapshot";
 
@@ -12,6 +11,7 @@ export const maxDuration = 15;
 const FRESH_MS = LQ_SNAPSHOT_MS - 5_000;
 const last = new Map<string, LqSnapshot>();
 const inflight = new Map<string, Promise<LqSnapshot>>();
+const failedUntil = new Map<string, number>();
 
 /** Quadro da liquidate.fun, partilhado por todos os visitantes durante ~25 s. */
 export async function GET(req: NextRequest) {
@@ -21,10 +21,27 @@ export async function GET(req: NextRequest) {
   }
   try {
     let snap = last.get(coin);
+    if ((!snap || Date.now() - snap.at >= FRESH_MS) && (failedUntil.get(coin) ?? 0) > Date.now()) {
+      return Response.json(
+        { error: "upstream unavailable" },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     if (!snap || Date.now() - snap.at >= FRESH_MS) {
       let p = inflight.get(coin);
       if (!p) {
-        p = takeLqSnapshot(coin).finally(() => inflight.delete(coin));
+        p = takeLqSnapshot(coin)
+          .then(
+            (fresh) => {
+              failedUntil.delete(coin);
+              return fresh;
+            },
+            (err: unknown) => {
+              failedUntil.set(coin, Date.now() + 5_000);
+              throw err;
+            },
+          )
+          .finally(() => inflight.delete(coin));
         inflight.set(coin, p);
       }
       snap = await p;

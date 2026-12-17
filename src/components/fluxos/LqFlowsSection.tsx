@@ -18,6 +18,9 @@ const REFRESH_MS = 15 * 60_000;
 export function LqFlowsSection() {
   const t = useTranslations("fluxos.lq");
   const fl: FormatLocale = useLocale() === "pt" ? "pt" : "en";
+  const time = (iso: string | null) => iso && Number.isFinite(Date.parse(iso))
+    ? new Date(iso).toLocaleString(fl === "pt" ? "pt-PT" : "en-GB", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Lisbon"})
+    : "—";
   const { show } = useExpertise();
   const [view, setView] = useState<LqFlowsView | null>(null);
   const [failed, setFailed] = useState(false);
@@ -65,7 +68,7 @@ export function LqFlowsSection() {
         title={t("resTitle")}
         hint={t("resHint")}
         asOf={res?.at ?? null}
-        state={res ? (view?.late ? "stale" : "ok") : loading ? "ok" : "down"}
+        state={res ? (view?.late || failed ? "stale" : "ok") : loading ? "ok" : "down"}
         reading={!res && !loading ? why(resErr) : undefined}
         className="anexa-6 p-4"
         actions={
@@ -88,6 +91,7 @@ export function LqFlowsSection() {
           </span>
         }
       >
+        {res && <p className="flow-source">liquidate.fun · {time(res.at)} {(failed || view?.late) && t("late")}</p>}
         {res ? <Reserves r={res} t={t} fl={fl} qty={qty} usd={usd} /> : <p className="py-6 text-meta text-faint">{t("loading")}</p>}
       </Instrumento>
 
@@ -95,10 +99,11 @@ export function LqFlowsSection() {
         title={t("trTitle")}
         hint={t("trHint")}
         asOf={view?.asOf ?? null}
-        state={view?.transfers ? (view.late ? "stale" : "ok") : loading ? "ok" : "down"}
+        state={view?.transfers ? (view.late || failed ? "stale" : "ok") : loading ? "ok" : "down"}
         reading={!view?.transfers && !loading ? why(view?.errors.transfers) : undefined}
         className="anexa-6 p-4"
       >
+        {view?.transfers && <p className="flow-source">liquidate.fun · {time(view.asOf)} {(failed || view.late) && t("late")}</p>}
         {view?.transfers ? (
           <Transfers tr={view.transfers} t={t} fl={fl} usd={usd} detailed={show("walletDeep")} />
         ) : (
@@ -239,14 +244,14 @@ function Transfers({ tr, t, fl, usd, detailed }: { tr: TransfersView; t: T; fl: 
         <p className="mt-1 text-[0.75rem] text-faint">{t("netNote")}</p>
       </div>
 
-      {detailed && (
-        <div>
-          <h4 className="font-mono text-[0.75rem] text-faint">{t("largestTitle")}</h4>
+      {detailed && tr.largest.length > 0 && (
+        <details className="flow-table">
+          <summary>{t("largestTitle")}</summary>
           <ol className="mt-2 divide-y divide-line">
             {tr.largest.map((r, i) => (
               <li key={`${r.t}-${i}`} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 py-1.5 text-[0.8125rem]">
                 <time className="font-mono text-[0.75rem] text-faint">{time(r.t)}</time>
-                <span className="min-w-0 truncate text-ink">
+                <span className="min-w-0 text-ink [overflow-wrap:anywhere] sm:truncate">
                   {r.from ?? t("unknown")} → {r.to ?? t("unknown")}
                   <span className="ml-1 font-mono text-[0.75rem] text-faint">· {r.chain}</span>
                 </span>
@@ -256,7 +261,7 @@ function Transfers({ tr, t, fl, usd, detailed }: { tr: TransfersView; t: T; fl: 
               </li>
             ))}
           </ol>
-        </div>
+        </details>
       )}
       <p className="text-[0.75rem] leading-snug text-faint">{t("trNote")}</p>
     </div>

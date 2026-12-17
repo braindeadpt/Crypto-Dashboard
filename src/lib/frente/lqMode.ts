@@ -12,3 +12,9 @@ export const LQ_SNAPSHOT_MS = 30_000;
 
 /** A partir desta idade o quadro já não serve e a página passa à reserva. */
 export const LQ_STALE_MS = LQ_MODE === "live" ? 30_000 : 90_000;
+
+/** Verdadeiro quando já não há quadro digno de mostrar: 20 s de graça antes
+ * da primeira mensagem; depois, a idade máxima da última fotografia/frame. */
+export function isBoardExpired(now: number, startedAt: number, lastAt: number | null, staleMs = LQ_STALE_MS) {
+  return lastAt == null ? now - startedAt > 20_000 : now - lastAt > staleMs;
+}

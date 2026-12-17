@@ -393,21 +393,21 @@ export function InstrumentDesk({
                   </Link>
                 </div>
                 <p className="mt-2 text-sm leading-snug text-ink">
-                  {locale === "pt" ? etf.signal.spotBidPt : etf.signal.spotBidEn}
+                  {etf.stale ? t("etfDelayed") : locale === "pt" ? etf.signal.spotBidPt : etf.signal.spotBidEn}
                 </p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <EtfMini
-                    label="BTC"
+                    label={["BTC", etf.btc.latest?.date].filter(Boolean).join(" · ")}
                     value={etf.btc.latest?.totalUsdM}
                     sum5={etf.btc.sum5dUsdM}
                   />
                   <EtfMini
-                    label="ETH"
+                    label={["ETH", etf.eth.latest?.date].filter(Boolean).join(" · ")}
                     value={etf.eth.latest?.totalUsdM}
                     sum5={etf.eth.sum5dUsdM}
                   />
                   <EtfMini
-                    label="SOL"
+                    label={["SOL", etf.sol?.latest?.date].filter(Boolean).join(" · ")}
                     value={etf.sol?.latest?.totalUsdM}
                     sum5={etf.sol?.sum5dUsdM ?? null}
                   />

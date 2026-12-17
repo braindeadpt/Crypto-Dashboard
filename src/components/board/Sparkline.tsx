@@ -64,7 +64,8 @@ export function Sparkline({
         stroke={color}
         strokeWidth="1.5"
         vectorEffect="non-scaling-stroke"
-        className="chart-path"
+        pathLength={1}
+        className={motion.subdued ? undefined : "chart-path-any"}
         style={{ animationDuration: `${1.6 * motion.cadence}s` }}
       />
     </svg>

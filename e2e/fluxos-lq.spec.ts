@@ -63,6 +63,8 @@ test.describe("Fluxos · reservas e transferências grandes", () => {
     const sec = page.getByTestId("lq-flows");
     await expect(sec).toContainText("1140 transferências nas últimas 24 h");
     await expect(sec).toContainText("Quem recebeu e enviou mais");
+    await sec.locator("details summary").click();
+    await expect(sec.locator("details ol")).toBeVisible();
     await expect(sec).toContainText("Base → Kraken");
     await expect(sec).toContainText("volume grande não é, por si, compra nem venda");
     const text = await sec.innerText();

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isFrenteCoin } from "@/lib/frente/coins";
-import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { isFrenteCoin, LQFUN_COINS } from "@/lib/frente/coins";
 
 export const dynamic = "force-dynamic";
 

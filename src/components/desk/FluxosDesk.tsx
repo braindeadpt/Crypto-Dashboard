@@ -3,7 +3,8 @@
 import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
 import { Instrumento } from "@/components/instrument/Instrumento";
 import { Balanca } from "@/components/fluxos/Balanca";
-import { CaudalRiver } from "@/components/fluxos/CaudalRiver";
+import { FlowSpectrum } from "@/components/fluxos/FlowSpectrum";
+import { RiverStudy } from "@/components/fluxos/RiverStudy";
 import { Multidao } from "@/components/desk/Multidao";
 import { OndeDoeu } from "@/components/board/OndeDoeu";
 import { FrenteTeaser } from "@/components/frente/FrenteTeaser";
@@ -15,9 +16,11 @@ import type { MultidaoData } from "@/lib/history/multidao";
 import type { ReadingSet } from "@/lib/reading";
 import type { SentimentSnapshot } from "@/lib/types";
 import type { SeriesPoint } from "@/lib/stats";
+import { dailyChanges, dailyPoints, etfSessions, oiCalendarChanges } from "@/lib/data/flowDays";
 import { useForceLiquidations } from "@/lib/hooks/useForceLiquidations";
 import { MotionProvider } from "@/lib/motion/useMotion";
-import { deltaClass, formatNumber } from "@/lib/format";
+import { deltaClass, formatNumber, formatPct } from "@/lib/format";
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 type Props = {
@@ -26,22 +29,31 @@ type Props = {
   sentiment: SentimentSnapshot | null;
   /** Rasto multidão (histórico) + marcador de hoje + leituras do Maestro. */
   multidao: MultidaoData | null;
-  crowdToday: { ratio: number | null; chgPct: number | null } | null;
+  crowdToday: { ratio: number | null; chgPct: number | null; ratioAt: string; priceAt: string } | null;
   readings: ReadingSet | null;
   volRealizedPct: number | null;
   /** Série diária de OI BTC (USD) — terceira faixa do caudal (F3). */
   oiPoints: SeriesPoint[];
   /** Série diária Fear & Greed — fita 90d (F3). */
   fngPoints: SeriesPoint[];
+  /** Dia civil UTC do servidor — fim fixo da janela de 30 dias. */
+  today: string;
 };
 
-function fmtDay(t: string) {
-  return t.slice(5).split("-").reverse().join("/");
+function fmtDay(t: string, locale: string) {
+  const ms = Date.parse(t);
+  if (!Number.isFinite(ms)) return t;
+  return new Intl.DateTimeFormat(locale === "pt" ? "pt-PT" : "en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(ms));
 }
 
+const DAY_MS = 86_400_000;
+
 /**
- * FLUXOS — sala anexa do caudal (F3, DESENHO-V5 §4).
- * Herói = CaudalRiver de três faixas (ETF BTC+ETH, stablecoins, OI);
+ * Fluxos: três séries diárias com um cursor comum;
  * secundários: Balança, Multidão, OndeDoeu completo, F&G em fita;
  * tabela ETF diária atrás do dial Operador+.
  */
@@ -55,6 +67,7 @@ export function FluxosDesk({
   volRealizedPct,
   oiPoints,
   fngPoints,
+  today,
 }: Props) {
   const t = useTranslations("fluxos");
   const tf = useTranslations("frente");
@@ -71,196 +84,118 @@ export function FluxosDesk({
   const locale = useLocale();
   const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const liq = useForceLiquidations();
+  const connection = useTranslations("ondeDoeu.conn");
 
-  // ETF BTC+ETH por dia — o mesmo conceito que a Sala lê (F2b).
-  const etfCombined: { t: string; v: number }[] = (() => {
-    if (!etf) return [];
-    const byDay = new Map<string, number>();
-    for (const asset of [etf.btc, etf.eth]) {
-      for (const d of asset?.history ?? []) {
-        byDay.set(d.date, (byDay.get(d.date) ?? 0) + d.totalUsdM);
-      }
-    }
-    return [...byDay.entries()]
-      .map(([t, v]) => ({ t, v }))
-      .sort((a, b) => a.t.localeCompare(b.t));
-  })();
+  // ETF BTC+ETH só conta nas sessões com as duas pernas; OI é diferença de níveis.
+  const { rows, points: etfCombined, latest: lastEtf } = etfSessions(etf?.btc, etf?.eth);
+  const oiFlows = oiCalendarChanges(oiPoints);
+  const stableFlows = dailyChanges(liquidity.stables.series);
+  const lastOi = oiFlows.at(-1);
+  const lastStable = stableFlows.at(-1);
+  const matchedOi = oiFlows.find((p) => p.t === lastEtf?.t)?.v ?? null;
 
-  // OI diário → variação diária (o sinal é a diferença, não o nível).
-  const oiSorted = [...oiPoints].sort((a, b) => a.t.localeCompare(b.t));
-  const oiFlows = oiSorted.slice(1).map((p, i) => ({
-    t: p.t,
-    v: p.v - oiSorted[i]!.v,
+  const late = (day?: string | null) =>
+    !!day && Date.parse(today) - Date.parse(day) > DAY_MS;
+  const windowStart = new Date(Date.parse(today) - 29 * DAY_MS).toISOString().slice(0, 10);
+  const inWindow = (day: string) => day >= windowStart && day <= today;
+  const hasWindowGap = (points: readonly SeriesPoint[]) => {
+    const days = dailyPoints(points).filter((p) => inWindow(p.t));
+    return days.some((p, i) => i > 0 && Date.parse(p.t) - Date.parse(days[i - 1]!.t) > DAY_MS);
+  };
+  const oiCalendarPoints = dailyPoints(oiPoints).map((p) => ({
+    t: new Date(Date.parse(p.t) - DAY_MS).toISOString().slice(0, 10),
+    v: p.v,
   }));
+  const stableGap = hasWindowGap(liquidity.stables.series);
+  const crowdLate = late(multidao?.days.at(-1)?.t);
+  const stamp = (iso: string) => new Date(iso).toLocaleString(fl === "pt" ? "pt-PT" : "en-GB", {
+    day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Lisbon",
+  });
+  const oiGap = hasWindowGap(oiCalendarPoints);
+  const warnings = (...items: Array<string | false | null | undefined>) => {
+    const text = items.filter((x): x is string => typeof x === "string").join(" · ");
+    return text || undefined;
+  };
+  const dayOrUnavailable = (day?: string | null) => (day ? fmtDay(day, locale) : t("laneUnavailable"));
 
-  const lastEtf = etfCombined[etfCombined.length - 1] ?? null;
-  // "Agora" = a hora do snapshot — determinístico, nunca Date.now() no render.
-  const etfGapDays =
-    lastEtf && etf
-      ? Math.max(
-          0,
-          Math.round(
-            (Date.parse(etf.ingestedAt) - Date.parse(lastEtf.t)) / 86_400_000,
-          ),
-        )
-      : null;
-  const lastOi = oiPoints[oiPoints.length - 1] ?? null;
-  const lastStable = liquidity.stables.series[liquidity.stables.series.length - 1] ?? null;
-
-  const laneMeta = (unit: string, day: string | null, extra?: string) => (
-    <>
-      <span className="block text-[0.6875rem] text-muted">
-        {t("laneMeta", {
-          unit,
-          win: locale === "pt" ? "30 dias" : "30 days",
-          day: day ?? "—",
-        })}
-      </span>
-      {extra && <span className="block text-[0.625rem] text-warn">{extra}</span>}
-    </>
+  const etfExtra = warnings(
+    !lastEtf && t("etfMissing"),
+    lastEtf?.v == null && lastEtf && t("etfPartial"),
+    etf?.stale && t("laneDelayed"),
+  );
+  const stableExtra = warnings(
+    (liquidity.stale || late(lastStable?.t)) && t("laneDelayed"),
+    stableGap && t("laneGaps"),
+  );
+  const oiExtra = warnings(
+    late(lastOi?.t) && t("laneDelayed"),
+    oiGap && t("laneGaps"),
   );
 
-  const laneInfo = [
-    <div key="etf">
-      <span className="block font-medium text-ink">{t("caudalLaneEtf")}</span>
-      {laneMeta(
-        "USD M/dia",
-        lastEtf ? fmtDay(lastEtf.t) : null,
-        etfGapDays != null && etfGapDays >= 2 ? t("etfWeekend") : undefined,
-      )}
-    </div>,
-    <div key="st">
-      <span className="block font-medium text-ink">{t("caudalLaneStables")}</span>
-      {laneMeta("USD/dia", lastStable ? fmtDay(lastStable.t) : null)}
-    </div>,
-    <div key="oi">
-      <span className="block font-medium text-ink">{t("laneOi")}</span>
-      {laneMeta("USD/dia", lastOi ? fmtDay(lastOi.t) : null)}
-    </div>,
+  const [day, setDay] = useState<number | null>(null);
+  const selectedDay = day == null ? null : new Date(Date.parse(windowStart) + day * DAY_MS).toISOString().slice(0, 10);
+  const lanes = [
+    { label: t("caudalLaneEtf"), source: "Farside", points: etfCombined, last: lastEtf, warning: etfExtra, factor: 1e6 },
+    { label: t("caudalLaneStables"), source: "DefiLlama", points: stableFlows, last: lastStable, warning: stableExtra, factor: 1 },
+    { label: t("laneOi"), source: "Binance", points: oiFlows, last: lastOi, warning: oiExtra, factor: 1 },
   ];
+  const selectedEtf = selectedDay ? rows.find((r) => r.t === selectedDay) : lastEtf;
 
-  const stables7d = liquidity.stables.change7dUsd ?? null;
-  const oiDeltaUsd =
-    liquidity.leverage.oiUsd != null && liquidity.leverage.oiChange24hPct != null
-      ? liquidity.leverage.oiUsd * (liquidity.leverage.oiChange24hPct / 100)
-      : null;
-
-  const usd = (n: number) =>
-    formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1, sign: true });
-
-  const fng = sentiment?.fearGreed ?? null;
+  const usd = (n: number) => formatNumber(n, fl, { compact: true, currency: "USD", decimals: 1, sign: true });
+  const fng = sentiment && Date.parse(sentiment.fearGreed.timestamp) > 0 ? sentiment.fearGreed : null;
+  const funding = sentiment && Date.parse(sentiment.updatedAt) > 0 && Number.isFinite(sentiment.funding?.rate) &&
+    (liquidity.leverage.fundingBtc == null || Date.parse(sentiment.updatedAt) > Date.parse(liquidity.ingestedAt))
+    ? { rate: sentiment.funding.rate, at: sentiment.updatedAt, stale: sentiment.stale }
+    : { rate: liquidity.leverage.fundingBtc, at: liquidity.ingestedAt, stale: liquidity.stale };
   const fngUp =
     fngPoints.length >= 2 &&
     fngPoints[fngPoints.length - 1]!.v >= fngPoints[0]!.v;
+  const canBalance = lastEtf?.v != null && matchedOi != null && !etf?.stale;
+  const balanceDay = canBalance ? lastEtf?.t ?? null : null;
+  const flowClass = (v: number | null) => (v == null || v === 0 ? "text-muted" : deltaClass(v));
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div className="obs-shell section-pad pb-16 pt-5">
-        {/* Herói — o caudal é a sala */}
-        <Instrumento
-          id="caudal"
-          title={t("caudalTitle")}
-          asOf={etf?.updatedAt ?? liquidity.ingestedAt}
-          state={etf == null ? "down" : "ok"}
-          hint={t("caudalHeroHint")}
-          className="sala-hero"
-          bodyClassName="flex flex-col"
-          style={{ viewTransitionName: "sala-caudal" } as React.CSSProperties}
-        >
-          <CaudalRiver
-            etfFlows={etfCombined}
-            stableSupply={liquidity.stables.series}
-            oiFlows={oiFlows}
-            laneInfo={laneInfo}
-            fill
-            updatedAt={etf?.updatedAt ?? liquidity.ingestedAt}
-          />
-        </Instrumento>
-
-        {/* Frase de leitura */}
-        <p className="px-4 py-4 text-[1.125rem] leading-snug text-ink">
-          {t("reading", {
-            etf: lastEtf ? usd(lastEtf.v * 1e6) : "—",
-            stables: stables7d != null ? usd(stables7d) : "—",
-            oi: oiDeltaUsd != null ? usd(oiDeltaUsd) : "—",
+      <div className="obs-shell section-pad desk-flows pb-16 pt-5">
+        <RiverStudy embedded />
+        <section className="spectrum" id="caudal">
+          <h2>{t("dailyTitle")}</h2>
+          <p>{t("scaleGuide")}</p>
+          <div className="desk-scrub">
+          <output data-testid="flow-date">{selectedDay ? `${fmtDay(selectedDay, locale)} UTC` : t("window30")}</output>
+          <span>{t("readBars")}</span>
+          <button data-testid="flow-latest" aria-pressed={day == null} onClick={() => setDay(null)}>{t("latestEach")}</button>
+          </div>
+          {lanes.map(({ label, source, points, last, warning, factor }, i) => {
+            const reading = selectedDay ? points.find((p) => p.t === selectedDay) : last;
+            const v = reading?.v == null ? null : reading.v * factor;
+            return <div key={source} className="spectrum-row">
+              <div className="desk-lane">
+                <h3>{label}</h3>
+                <b className={flowClass(v)}>{v == null ? "—" : <>
+                  {v !== 0 && <i>{v > 0 ? "▲" : "▼"}</i>}
+                  {formatNumber(Math.abs(v), fl, { currency: "USD", compact: true, decimals: 1 })}
+                </>}</b>
+                <small>{source} · {dayOrUnavailable(selectedDay ?? last?.t)} {v == null && t("laneUnavailable")}</small>
+                <small>{t("coverage", {n:points.filter(p => inWindow(p.t)).length})}</small>
+                {warning && <small className="text-warn">{warning}</small>}
+                {i === 0 && <div className="spectrum-split">
+                  <span>BTC {selectedEtf?.btcM == null ? "—" : usd(selectedEtf.btcM * 1e6)}</span>
+                  <span>ETH {selectedEtf?.ethM == null ? "—" : usd(selectedEtf.ethM * 1e6)}</span>
+                </div>}
+              </div>
+              {points.some(p => inWindow(p.t)) ? <FlowSpectrum points={points} end={today} index={day} onSelect={setDay}
+                label={label} primary={!i} date={selectedDay} latest={last?.t} /> : <p>{t("noSeries")}</p>}
+              <p className="lane-note">{t((["etfMeaning","stableMeaning","oiMeaning"] as const)[i])}</p>
+            </div>;
           })}
-        </p>
-
-        {/* Secundários */}
-        <div className="sala sala--anexa">
-          <Instrumento
-            title={t("balanceTitle")}
-            hint={t("balHint")}
-            state={etf == null ? "down" : "ok"}
-            className="anexa-4 p-4"
-          >
-            <Balanca
-              spotUsdM={liquidity.spot.etfCombined1dUsdM}
-              oiDeltaUsd={oiDeltaUsd}
-            />
-          </Instrumento>
-
-          <Instrumento
-            title={t("fngTitle")}
-            hint={t("fngHint")}
-            source="alternative"
-            state={fng == null ? "down" : "ok"}
-            className="anexa-4 p-4"
-          >
-            {fng != null ? (
-              <>
-                <p className="font-mono text-[2.5rem] leading-none tabular-nums text-ink">
-                  {formatNumber(fng.value, fl, { decimals: 0 })}
-                </p>
-                <p className="mt-1 text-meta text-muted">{fngLabel(fng.classification)}</p>
-                <div className="mt-3">
-                  {fngPoints.length >= 7 ? (
-                    <Sparkline
-                      points={fngPoints.map((p) => p.v)}
-                      up={fngUp}
-                      height={44}
-                      className="block w-full"
-                    />
-                  ) : (
-                    <p className="text-meta text-faint">{t("fngShort")}</p>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-display leading-none text-faint">—</p>
-            )}
-          </Instrumento>
-
-          <Instrumento
-            title={t("leverageTitle")}
-            hint={t("multHint")}
-            state={multidao == null ? "short" : "ok"}
-            className="anexa-4 p-4"
-          >
-            <Multidao data={multidao} today={crowdToday} plain />
-          </Instrumento>
-
-          <Instrumento
-            title={t("dorTitle")}
-            hint={t("dorHint")}
-            state={liq.connection === "live" ? "live" : "stale"}
-            className="anexa-12 p-4"
-          >
-            <OndeDoeu data={liq} plain />
-            <FrenteTeaser />
-          </Instrumento>
-        </div>
-
-        {/* Reservas nas corretoras e transferências grandes — API paga da liquidate.fun */}
-        <LqFlowsSection />
+        </section>
 
         {/* Tabela ETF — Operador+ */}
         <ExpertiseGate section="derivsTable">
           {etf && (
-            <section className="mt-6 px-4">
-              <h2 className="font-display text-title text-ink">
-                {t("etfTable")}
-              </h2>
+            <details className="flow-table">
+              <summary>{t("etfTable")} · Farside</summary>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[520px] border-collapse border-y border-line text-meta">
                   <thead>
@@ -289,41 +224,125 @@ export function FluxosDesk({
                     </tr>
                   </thead>
                   <tbody>
-                    {etfCombined
+                    {rows
                       .slice(-14)
                       .reverse()
-                      .map((d) => {
-                        const b = etf.btc.history.find((x) => x.date === d.t);
-                        const e = etf.eth.history.find((x) => x.date === d.t);
-                        return (
-                          <tr key={d.t} className="border-b border-line last:border-0">
-                            <td className="px-3 py-2 font-mono text-muted">
-                              {b?.dateLabel ?? d.t}
-                            </td>
-                            <td
-                              className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(b?.totalUsdM ?? 0)}`}
-                            >
-                              {b ? usd(b.totalUsdM * 1e6) : "—"}
-                            </td>
-                            <td
-                              className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(e?.totalUsdM ?? 0)}`}
-                            >
-                              {e ? usd(e.totalUsdM * 1e6) : "—"}
-                            </td>
-                            <td
-                              className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(d.v)}`}
-                            >
-                              {usd(d.v * 1e6)}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      .map((d) => (
+                        <tr key={d.t} className="border-b border-line last:border-0">
+                          <td className="px-3 py-2 font-mono text-muted">
+                            {fmtDay(d.t, locale)}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono tabular-nums ${flowClass(d.btcM)}`}
+                          >
+                            {d.btcM != null ? usd(d.btcM * 1e6) : "—"}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono tabular-nums ${flowClass(d.ethM)}`}
+                          >
+                            {d.ethM != null ? usd(d.ethM * 1e6) : "—"}
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono tabular-nums ${flowClass(d.v)}`}
+                          >
+                            {d.v != null ? usd(d.v * 1e6) : "—"}
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
-            </section>
+            </details>
           )}
         </ExpertiseGate>
+        <section id="positions" className="flow-group">
+          <h2>{t("positions")}</h2>
+          <div className="flow-context">
+          <div>
+          <div className="flow-rate"><span>{t("fundingBtc")}</span>
+            <b>{funding.rate == null ? "—" : formatPct(funding.rate * 100, 4, fl)}</b>
+            <small>Binance · {new Date(funding.at).toLocaleString(fl === "pt" ? "pt-PT" : "en-GB", {
+              day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon",
+            })} {funding.stale && t("laneDelayed")}</small>
+          </div>
+          {canBalance && lastEtf?.v != null && matchedOi != null && <Instrumento
+            title={t("balanceTitle")}
+            hint={t("balHint")}
+            state="ok"
+            reading={
+              canBalance && balanceDay
+                ? t("balanceSession", { day: fmtDay(balanceDay, locale) })
+                : undefined
+            }
+            className="p-4"
+          >
+            <Balanca spotUsdM={lastEtf.v} oiDeltaUsd={matchedOi} />
+          </Instrumento>}
+
+          <Instrumento
+            title={t("fngTitle")}
+            hint={t("fngHint")}
+            source="alternative"
+            state={fng == null ? "down" : sentiment?.stale ? "stale" : "ok"}
+            className="p-4"
+          >
+            {fng != null ? (
+              <>
+                <p className="font-mono text-[2.5rem] leading-none tabular-nums text-ink">
+                  {formatNumber(fng.value, fl, { decimals: 0 })}
+                </p>
+                <p className="mt-1 text-meta text-muted">{fngLabel(fng.classification)}</p>
+                <small>Alternative.me · {fmtDay(fng.timestamp, locale)} {sentiment?.stale && t("laneDelayed")}</small>
+                <div className="mt-3">
+                  {fngPoints.length >= 7 ? (
+                    <Sparkline
+                      points={fngPoints.map((p) => p.v)}
+                      up={fngUp}
+                      height={88}
+                      className="block w-full"
+                    />
+                  ) : (
+                    <p className="text-meta text-faint">{t("fngShort")}</p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="text-display leading-none text-faint">—</p>
+            )}
+          </Instrumento>
+          </div>
+
+          <Instrumento
+            title={t("leverageTitle")}
+            hint={t("multHint")}
+            state={multidao == null ? "short" : crowdLate ? "stale" : "ok"}
+            className="p-4"
+          >
+            <Multidao data={multidao} today={crowdToday} plain />
+            {multidao?.days.length ? <small className="block">{fmtDay(multidao.days[0].t,locale)} – {fmtDay(multidao.days.at(-1)!.t,locale)} {crowdLate && t("laneDelayed")}</small> : null}
+            {crowdToday?.ratio != null && crowdToday.chgPct != null && <small className="block">Binance · {stamp(crowdToday.ratioAt)} / CoinGecko · {stamp(crowdToday.priceAt)}</small>}
+          </Instrumento>
+          </div>
+
+          <Instrumento
+            title={t("dorTitle")}
+            hint={t("dorHint")}
+            state={liq.connection === "live" ? "live" : "stale"}
+            className="p-4"
+          >
+            <p className="flow-source">Binance · {connection(liq.connection)} · {t("observed")}{liq.lastEventAt && ` · ${new Date(liq.lastEventAt).toLocaleTimeString(locale,{timeZone:"Europe/Lisbon"})}`}</p>
+            <OndeDoeu data={liq} plain />
+            <FrenteTeaser />
+          </Instrumento>
+        </section>
+
+        {/* Reservas nas corretoras e transferências grandes — API paga da liquidate.fun */}
+        <section className="flow-group" id="reserves">
+          <h2>{t("reserves")}</h2>
+          <LqFlowsSection />
+        </section>
+
+
       </div>
     </MotionProvider>
   );

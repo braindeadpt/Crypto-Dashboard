@@ -124,7 +124,7 @@ export function SiteHeader() {
       ref={headerRef}
       className={cn(
         "sticky top-0 z-40 w-full print:hidden",
-        pathname === "/" ? "cl-site-header" : "bg-bg-elevated",
+        pathname === "/" ? "cl-site-header" : "bg-bg-elevated desk-site-header",
       )}
       style={{ viewTransitionName: "site-header" }}
     >

@@ -1,7 +1,40 @@
 import { cachedFetch } from "@/lib/cache";
+import { dailyPoints } from "@/lib/data/flowDays";
 import { http } from "@/lib/data/sources";
+import { mergeDailyPoints } from "@/lib/history/series";
+import type { SeriesPoint } from "@/lib/stats";
 
 const FAPI = http("binance_rest");
+
+/** Same BTCUSDT series as the daily ingest. Only repair missing dates in memory. */
+export async function recoverDailyOi(history: SeriesPoint[], today: string): Promise<SeriesPoint[]> {
+  const local = dailyPoints(history).filter(({ t }) => t <= today);
+  const end = Date.parse(today);
+  const day = 86_400_000;
+  const recent = local.filter(({ t }) => Date.parse(t) >= end - 29 * day);
+  if (recent.length === 30) return local;
+
+  const incoming = await cachedFetch("binance-oi:BTCUSDT:1d", 60 * 60_000, async () => {
+    const res = await fetch(`${FAPI}/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=30`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(2500),
+    });
+    // A region without coverage should not retry the same request per visitor.
+    if (res.status === 451 || res.status === 403) return [];
+    if (!res.ok) throw new Error(`Binance OI ${res.status}`);
+    const rows: { timestamp: number; sumOpenInterestValue: string }[] = await res.json();
+    const points = rows.flatMap(({ timestamp, sumOpenInterestValue }) => {
+      const v = Number(sumOpenInterestValue);
+      if (!Number.isSafeInteger(timestamp) || timestamp % day !== 0 ||
+          !sumOpenInterestValue?.trim() || !Number.isFinite(v) || v < 0) return [];
+      return [{ t: new Date(timestamp).toISOString().slice(0, 10), v }];
+    });
+    if (!points.length) throw new Error("Binance OI: empty daily series");
+    return points;
+  }).catch(() => []);
+
+  return mergeDailyPoints(incoming.filter(({ t }) => t <= today), local, 90);
+}
 
 async function binance<T>(path: string): Promise<T> {
   const res = await fetch(`${FAPI}${path}`, {

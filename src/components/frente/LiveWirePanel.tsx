@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { WireFeed, WireItem } from "@/lib/data/wire";
 import type { FrenteCoin } from "@/lib/frente/coins";
+import { useVisiblePoll } from "@/lib/hooks/useVisiblePoll";
 
 type WireFilter = "all" | "news" | "social" | "breaking";
 
@@ -26,9 +27,13 @@ function formatRelative(iso: string, nowMs: number, isPt: boolean): string {
 export function LiveWirePanel({
   initialFeed,
   activeCoin,
+  onFeed,
+  enabled = true,
 }: {
   initialFeed: WireFeed | null;
   activeCoin: FrenteCoin;
+  onFeed?: (items: WireItem[]) => void;
+  enabled?: boolean;
 }) {
   const t = useTranslations("wire");
   const locale = useLocale();
@@ -49,52 +54,58 @@ export function LiveWirePanel({
     pausedRef.current = paused;
   }, [paused]);
 
-  // Relógio relativo a cada 30s
+  const activeRef = useRef(true);
   useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  // Relógio relativo a cada 30s — parar o React em separador escondido.
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!document.hidden) setNowMs(Date.now());
+    }, 30_000);
     return () => clearInterval(id);
   }, []);
 
-  // Poll /api/wire a cada 45s
-  useEffect(() => {
-    let active = true;
-    const poll = () => {
-      if (pausedRef.current || document.visibilityState === "hidden") return;
-      fetch("/api/wire", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-        .then((next: WireFeed) => {
-          if (!active || !next?.items) return;
-          const newly: string[] = [];
-          for (const item of next.items) {
-            if (!seenRef.current.has(item.id)) {
-              seenRef.current.add(item.id);
-              newly.push(item.id);
-            }
-          }
-          if (newly.length) {
-            setFreshIds((prev) => new Set([...prev, ...newly]));
-            setTimeout(() => {
-              if (!active) return;
-              setFreshIds((prev) => {
-                const copy = new Set(prev);
-                for (const id of newly) copy.delete(id);
-                return copy;
-              });
-            }, 6_000);
-          }
-          setFeed(next);
-          setNowMs(Date.now());
-        })
-        .catch(() => undefined);
-    };
-
-    if (!initialFeed?.items.length) poll();
-    const iv = setInterval(poll, 45_000);
-    return () => {
-      active = false;
-      clearInterval(iv);
-    };
-  }, [initialFeed]);
+  useVisiblePoll(async (signal) => {
+    if (pausedRef.current) return;
+    try {
+      const r = await fetch("/api/wire", {
+        cache: "no-store",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      });
+      if (!r.ok) throw new Error(String(r.status));
+      const next: WireFeed = await r.json();
+      if (signal.aborted || !activeRef.current || !next?.items) return;
+      if (seenRef.current.size > 240) seenRef.current = new Set(next.items.map((item) => item.id));
+      const newly: string[] = [];
+      for (const item of next.items) {
+        if (!seenRef.current.has(item.id)) {
+          seenRef.current.add(item.id);
+          newly.push(item.id);
+        }
+      }
+      if (newly.length) {
+        setFreshIds((prev) => new Set([...prev, ...newly]));
+        setTimeout(() => {
+          if (!activeRef.current) return;
+          setFreshIds((prev) => {
+            const copy = new Set(prev);
+            for (const id of newly) copy.delete(id);
+            return copy;
+          });
+        }, 6_000);
+      }
+      setFeed(next);
+      onFeed?.(next.items);
+      setNowMs(Date.now());
+    } catch {
+      /* fonte indisponível — conserva os itens anteriores */
+    }
+  }, 45_000, enabled, !(initialFeed?.items.length));
 
   const visibleItems = useMemo<WireItem[]>(() => {
     const base = feed?.items ?? [];

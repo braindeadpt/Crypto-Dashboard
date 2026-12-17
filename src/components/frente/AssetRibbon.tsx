@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { FRENTE_COINS, type FrenteCoin } from "@/lib/frente/coins";
 import type { FrentePerpSeed } from "@/lib/frente/seeds";
@@ -52,6 +52,7 @@ export function AssetRibbon({
   activeLivePrice: number | null;
 }) {
   const locale = useLocale();
+  const t = useTranslations("frente.desk");
   const fl: FormatLocale = locale === "pt" ? "pt" : "en";
 
   const prevRef = useRef<Partial<Record<FrenteCoin, number>>>({});
@@ -99,7 +100,7 @@ export function AssetRibbon({
   }, [activeCoin, activeLivePrice, livePrices]);
 
   return (
-    <div className="cl-ribbon" role="tablist" aria-label="Activos em direto">
+    <div className="cl-ribbon" role="tablist" aria-label={t("assets")}>
       {FRENTE_COINS.map((c) => {
         const active = c === activeCoin;
         const seed = seeds[c];
@@ -116,13 +117,13 @@ export function AssetRibbon({
             key={c}
             type="button"
             role="tab"
+            tabIndex={active ? 0 : -1}
             aria-selected={active}
             onClick={() => onSelect(c)}
             className={`cl-asset-pill${active ? " is-active" : ""}`}
           >
             <div className="cl-asset-top">
               <span className="cl-asset-sym">
-                {active && <i className="cl-live-dot" aria-hidden="true" />}
                 {c}
               </span>
               {chg != null && (

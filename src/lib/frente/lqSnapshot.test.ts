@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { slimSnap, takeLqSnapshot } from "./lqSnapshot";
+import { unpackHeat } from "./heatTransport";
 
 function fake() {
   let closed = 0;
@@ -44,5 +45,48 @@ describe("lqSnapshot", () => {
 
   it("não inventa campos em falta", () => {
     assert.deepEqual(slimSnap({ t: "snap" }), { t: "snap" });
+  });
+
+  it("intel transporta só fluxo e pressão, nunca histórico nem profundidade", async () => {
+    const f = fake();
+    const p = takeLqSnapshot("BTC", () => f.ws, timing);
+    f.send({ t: "snap", price: 1 });
+    f.send({
+      t: "intel",
+      c: "BTC",
+      coin: "BTC",
+      vflow: { binance: { "1": [1, 2] } },
+      pressure: { score: 3, fuel: 4 },
+      hist: [{ heavy: true }],
+      depth: { heavy: true },
+    });
+    const s = await p;
+    assert.deepEqual(s.msgs[1], {
+      t: "intel",
+      c: "BTC",
+      coin: "BTC",
+      vflow: { binance: { "1": [1, 2] } },
+      pressure: { score: 3, fuel: 4 },
+    });
+  });
+
+  it("descompacta a grelha liquidate.fun na fronteira do navegador", () => {
+    const grid = {
+      rows: 2,
+      cols: 2,
+      pTop: 100,
+      step: 5,
+      t0: 1000,
+      t1: 2000,
+      vmax: 255,
+      path: [97, 100],
+      ts: 2000,
+      data: "AQIDBA==",
+    };
+    assert.deepEqual(unpackHeat({ coin: "BTC", grid }).strips, [
+      { time: 1, longs: [3, 0], shorts: [0, 1] },
+      { time: 2, longs: [4, 2], shorts: [0, 0] },
+    ]);
+    assert.throws(() => unpackHeat({ coin: "BTC", grid: { ...grid, data: "AQID" } }));
   });
 });

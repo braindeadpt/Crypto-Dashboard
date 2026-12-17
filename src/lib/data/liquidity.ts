@@ -1,4 +1,5 @@
 import type { EtfSnapshot } from "@/lib/data/etf";
+import { etfSessions } from "@/lib/data/flowDays";
 import { http } from "@/lib/data/sources";
 import {
   isSnapshotStale,
@@ -99,22 +100,12 @@ function pctChange(now: number, then: number | null): number | null {
 }
 
 function valueDaysAgo(series: SeriesPoint[], days: number): number | null {
-  if (series.length < 2) return null;
-  const target = Date.now() - days * 86_400_000;
-  let best: SeriesPoint | null = null;
-  for (const p of series) {
-    const ts = Date.parse(p.t.length === 10 ? `${p.t}T00:00:00Z` : p.t);
-    if (Number.isFinite(ts) && ts <= target) best = p;
-  }
-  // Require reasonable span
-  const first = Date.parse(series[0].t + (series[0].t.length === 10 ? "T00:00:00Z" : ""));
-  const last = Date.parse(
-    series[series.length - 1].t +
-      (series[series.length - 1].t.length === 10 ? "T00:00:00Z" : ""),
-  );
-  if (!Number.isFinite(first) || !Number.isFinite(last)) return null;
-  if ((last - first) / 86_400_000 < days * 0.55) return null;
-  return best?.v ?? null;
+  const last = series.at(-1);
+  if (!last) return null;
+  const lastMs = Date.parse(last.t);
+  if (!Number.isFinite(lastMs)) return null;
+  const target = new Date(lastMs - days * 86_400_000).toISOString().slice(0, 10);
+  return series.find((p) => p.t === target && Number.isFinite(Date.parse(p.t)))?.v ?? null;
 }
 
 /**
@@ -207,16 +198,10 @@ export async function ingestLiquiditySnapshot(): Promise<{
   }
 
   const etf = await readSnapshot<EtfSnapshot>("etf");
-  const btcFlow = etf?.btc?.latest?.totalUsdM ?? null;
-  const ethFlow = etf?.eth?.latest?.totalUsdM ?? null;
-  const combined =
-    btcFlow != null || ethFlow != null
-      ? (btcFlow ?? 0) + (ethFlow ?? 0)
-      : null;
-  const sum5 =
-    etf?.btc?.sum5dUsdM != null || etf?.eth?.sum5dUsdM != null
-      ? (etf?.btc?.sum5dUsdM ?? 0) + (etf?.eth?.sum5dUsdM ?? 0)
-      : null;
+  const { latest, sum5 } = etfSessions(etf?.btc, etf?.eth);
+  const combined = latest?.v ?? null;
+  const btcFlow = latest?.btcM ?? null;
+  const ethFlow = latest?.ethM ?? null;
 
   let fundingBtc: number | null = null;
   let mark = 0;
@@ -268,7 +253,7 @@ export async function ingestLiquiditySnapshot(): Promise<{
     sum5,
     fundingBtc,
     oiChange24hPct,
-    etfAvailable: Boolean(etf?.btc),
+    etfAvailable: combined != null,
   });
 
   const snap: Omit<LiquiditySnapshot, never> = {
@@ -285,14 +270,14 @@ export async function ingestLiquiditySnapshot(): Promise<{
       source: "stablecoins.llama.fi/stablecoincharts/all",
     },
     spot: {
-      available: Boolean(etf?.btc),
+      available: combined != null,
       etfCombined1dUsdM: combined,
       etfBtc1dUsdM: btcFlow,
       etfEth1dUsdM: ethFlow,
       etfSum5dUsdM: sum5,
-      tone: etf?.signal?.tone ?? null,
-      signalPt: etf?.signal?.spotBidPt ?? null,
-      signalEn: etf?.signal?.spotBidEn ?? null,
+      tone: combined == null ? null : etf?.signal?.tone ?? null,
+      signalPt: combined == null ? null : etf?.signal?.spotBidPt ?? null,
+      signalEn: combined == null ? null : etf?.signal?.spotBidEn ?? null,
       source: "Farside ETF snapshot",
     },
     leverage: {

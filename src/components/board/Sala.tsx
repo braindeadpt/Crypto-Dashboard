@@ -27,6 +27,7 @@ import { READING_METHOD_ANCHOR, type ReadingSet } from "@/lib/reading";
 import type { MapLayers } from "@/lib/data/mapLayers";
 import type { DerivativesSnapshot } from "@/lib/data/derivatives";
 import type { EtfSnapshot } from "@/lib/data/etf";
+import { etfSessions } from "@/lib/data/flowDays";
 import type { HealthFile } from "@/lib/data/health";
 import type { LiquiditySnapshot } from "@/lib/data/liquidity";
 import type { Concordancia as ConcordanciaData } from "@/lib/history/concordancia";
@@ -155,23 +156,12 @@ export function Sala({
     }
   }
 
-  /* Caudal — soma diária dos ETF spot (BTC+ETH+SOL) e delta de stables.
-     O número do reading é o MESMO campo das leituras: BTC+ETH do último
-     dia (etfCombinedUsdM no bundle) — declarado com activo e dia (F2b). */
-  const etfDaily = new Map<string, number>();
-  for (const flows of [etf?.btc, etf?.eth]) {
-    for (const d of flows?.history ?? []) {
-      etfDaily.set(d.date, (etfDaily.get(d.date) ?? 0) + d.totalUsdM);
-    }
-  }
-  const etfFlows = [...etfDaily.entries()]
-    .map(([t, v]) => ({ t, v }))
-    .sort((a, b) => a.t.localeCompare(b.t));
-  const btcFlowM = etf?.btc?.latest?.totalUsdM ?? null;
-  const ethFlowM = etf?.eth?.latest?.totalUsdM ?? null;
-  const etfCombinedUsdM =
-    btcFlowM == null && ethFlowM == null ? null : (btcFlowM ?? 0) + (ethFlowM ?? 0);
-  const etfLastDay = etf?.btc?.latest?.date ?? etf?.eth?.latest?.date ?? null;
+  /* Caudal — sessões comuns dos ETF spot BTC+ETH e delta de stables.
+     O número do reading é o MESMO campo das leituras: total combinado da
+     última sessão com as duas pernas — declarado com activo e dia (F2b). */
+  const { points: etfFlows, latest: lastEtf } = etfSessions(etf?.btc, etf?.eth);
+  const etfCombinedUsdM = lastEtf?.v ?? null;
+  const etfLastDay = lastEtf?.t ?? null;
   const stables7dUsd = liquidity?.stables.change7dUsd ?? null;
 
   /* "17 Set" / "Sep 17" — dia+mês em Lisboa, sem ano. */

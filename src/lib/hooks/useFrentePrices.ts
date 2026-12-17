@@ -58,6 +58,7 @@ type RawMark = {
  */
 export function useFrentePrices(
   seed: Partial<Record<FrenteCoin, { price: number; fundingRate: number | null }>>,
+  enabled = true,
 ): FrentePricesState {
   const [state, setState] = useState<FrentePricesState>(() => {
     const ticks: FrentePricesState["ticks"] = {};
@@ -88,6 +89,7 @@ export function useFrentePrices(
   const watchdogTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
+    if (!enabled) return;
     stoppedRef.current = false;
 
     const publish = (connection: FrentePricesConnection) => {
@@ -191,7 +193,7 @@ export function useFrentePrices(
         clearReconnect();
         disposeSocket();
         publish("offline");
-      } else if (!stoppedRef.current) {
+      } else if (!stoppedRef.current && !wsRef.current) {
         backoffRef.current = 1000;
         connect();
       }
@@ -230,7 +232,7 @@ export function useFrentePrices(
       document.removeEventListener("visibilitychange", onVisibility);
       disposeSocket();
     };
-  }, []);
+  }, [enabled]);
 
   return state;
 }

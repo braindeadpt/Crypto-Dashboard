@@ -92,10 +92,21 @@ test.describe("smoke · legacy redirects", () => {
 });
 
 test.describe("smoke · market map layers (R4)", () => {
-  test("mercado renders bubbles by default and switches treemap colour layer", async ({ page }) => {
+  test("mercado opens bubbles, exits TV and switches map layers", async ({ page }) => {
     await page.goto("/pt/mercado", { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("market-bubbles")).toBeVisible({ timeout: 45_000 });
-    await page.getByRole("button", { name: /^Mapa$|^Treemap$/i }).click();
+    await expect(page.getByTestId("market-bubbles")).toBeVisible();
+    await expect(page.getByTestId("tradfi")).toContainText("S&P 500");
+    await expect(page.getByTestId("tradfi")).toContainText("Ouro");
+    await expect.poll(() => page.locator('[data-testid="market-bubbles"] canvas').evaluate(el => el.style.width)).not.toBe("");
+    const tv = page.getByTestId("market-tv");
+    await tv.click();
+    await expect(tv).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(tv).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Mapa", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Mapa", exact: true })).toHaveAttribute("aria-pressed", "true", {
+      timeout: 45_000,
+    });
     const group = page.getByRole("group", { name: /Camada de cor|colour layer/i });
     await expect(group, "map layer toggle must exist").toBeVisible({
       timeout: 45_000,
@@ -109,9 +120,38 @@ test.describe("smoke · market map layers (R4)", () => {
         timeout: 2_000,
       });
     }).toPass({ timeout: 20_000 });
+    await expect(page.getByRole("group", { name: "Janela temporal da cor" })).toBeHidden();
     const sector = group.getByRole("button", { name: /Sector/i });
     await sector.click();
     await expect(sector).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: "Bolhas", exact: true }).click();
+    await expect(page.getByTestId("market-bubbles")).toBeVisible();
+    await page.getByRole("button", { name: "Lista", exact: true }).click();
+    await page.getByRole("searchbox").fill("Bitcoin");
+    await expect(page.locator("table tbody")).toContainText("Bitcoin");
+  });
+
+  test("fluxos: o cursor diário navega o histórico e regressa ao mais recente", async ({ page }) => {
+    await page.goto("/pt/fluxos", { waitUntil: "domcontentloaded" });
+    const range = page.getByTestId("flow-day");
+    const latest = page.getByTestId("flow-latest");
+    const date = page.getByTestId("flow-date");
+    await expect(range).toBeVisible({ timeout: 45_000 });
+
+    await expect(async () => {
+      await range.press("Home");
+      await expect(range).toHaveValue("0", { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(latest).toHaveAttribute("aria-pressed", "false");
+    const firstDate = (await date.textContent())?.trim() ?? "";
+
+    await range.press("End");
+    await expect(range).toHaveValue("29");
+    await expect(date).not.toHaveText(firstDate);
+
+    await latest.click();
+    await expect(latest).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -133,7 +173,7 @@ test.describe("smoke · warzone frontpage", () => {
     // Switch through all 4 original CLAREZA views
     await page.getByRole("tab", { name: "Fluxo & Pressão" }).click();
     await expect(page.getByTestId("orderflow-stage")).toBeVisible();
-    await page.getByRole("tab", { name: "Pulso Mercado" }).click();
+    await page.getByRole("tab", { name: "Pulso do mercado" }).click();
     await expect(page.getByTestId("intel-stage")).toBeVisible();
     await page.getByRole("tab", { name: "Baleias & Opções" }).click();
     await expect(page.getByTestId("whales-stage")).toBeVisible();

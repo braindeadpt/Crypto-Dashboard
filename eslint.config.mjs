@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Métricas geradas localmente (gitignored), nunca código fonte.
+    "data/perf/**",
   ]),
 ]);
 

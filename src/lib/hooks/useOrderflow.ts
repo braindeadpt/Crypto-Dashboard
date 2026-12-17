@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { wss } from "@/lib/data/sources";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import type { LqBigTrade, LqFlowFrame } from "@/lib/hooks/useLiquidateBattle";
+import type { SessionTrade } from "@/lib/frente/session";
 import {
   addTrade,
   mergeBuckets,
@@ -14,6 +15,8 @@ import {
 export type OrderflowConnection = "connecting" | "live" | "reconnecting" | "offline";
 
 export type OrderflowState = {
+  coin: FrenteCoin;
+  publishedAt: number;
   connection: OrderflowConnection;
   /** Seed histórico fundido com a sessão ao vivo, buckets de 1m asc. */
   buckets: FlowBucket[];
@@ -35,6 +38,7 @@ const MAX_FRAMES = 600;
 const BIG_TRADE_USD = 100_000;
 
 type BinanceAggTrade = {
+  a?: number;
   e?: string;
   p?: string;
   q?: string;
@@ -45,6 +49,7 @@ type BinanceAggTrade = {
 type HlTradesMsg = {
   channel?: string;
   data?: {
+    tid?: number;
     coin?: string;
     side?: string;
     px?: string;
@@ -64,10 +69,12 @@ type HlTradesMsg = {
 export function useOrderflow(
   coin: FrenteCoin,
   seed: readonly FlowBucket[],
-  opts: { enabled?: boolean } = {},
+  opts: { enabled?: boolean; onTrade?: (asset: FrenteCoin, trade: SessionTrade, now: number) => void } = {},
 ): OrderflowState {
-  const { enabled = true } = opts;
+  const { enabled = true, onTrade } = opts;
   const [state, setState] = useState<OrderflowState>({
+    coin,
+    publishedAt: 0,
     connection: "connecting",
     buckets: seed as FlowBucket[],
     frames: [],
@@ -101,6 +108,8 @@ export function useOrderflow(
     framesRef.current = [];
     tradeCountRef.current = [];
     setState({
+      coin,
+      publishedAt: 0,
       connection: connRef.current,
       buckets: seed as FlowBucket[],
       frames: [],
@@ -157,6 +166,8 @@ export function useOrderflow(
       tradeCountRef.current = tradeCountRef.current.filter((t) => now - t < 60_000);
 
       setState({
+        coin,
+        publishedAt: now,
         connection: connRef.current,
         buckets: merged,
         frames: framesRef.current,
@@ -240,6 +251,7 @@ export function useOrderflow(
       };
 
       ws.onmessage = (ev) => {
+        if (ws !== wsRef.current || document.hidden) return;
         lastFrameAtRef.current = Date.now();
         if (connRef.current !== "live") {
           connRef.current = "live";
@@ -252,7 +264,11 @@ export function useOrderflow(
             for (const tr of msg.data) {
               const price = Number(tr.px);
               const qty = Number(tr.sz);
-              if (!Number.isFinite(price) || !Number.isFinite(qty)) continue;
+              if (!Number.isFinite(price) || !Number.isFinite(qty) || price <= 0 || qty <= 0) continue;
+              if (tr.coin !== cfg.hlCoin || (tr.side !== "B" && tr.side !== "A")) continue;
+              if (tr.tid != null && tr.time != null) {
+                onTrade?.(coin, { id: tr.tid, time: tr.time, usd: price * qty, buy: tr.side === "B" }, lastFrameAtRef.current);
+              }
               ingest({
                 time: tr.time ?? Date.now(),
                 price,
@@ -264,7 +280,10 @@ export function useOrderflow(
             const msg = JSON.parse(String(ev.data)) as BinanceAggTrade;
             const price = Number(msg.p);
             const qty = Number(msg.q);
-            if (!Number.isFinite(price) || !Number.isFinite(qty)) return;
+            if (!Number.isFinite(price) || !Number.isFinite(qty) || price <= 0 || qty <= 0) return;
+            if (msg.a != null && msg.T != null && typeof msg.m === "boolean") {
+              onTrade?.(coin, { id: msg.a, time: msg.T, usd: price * qty, buy: !msg.m }, lastFrameAtRef.current);
+            }
             ingest({
               time: msg.T ?? Date.now(),
               price,
@@ -299,7 +318,7 @@ export function useOrderflow(
         disposeSocket();
         connRef.current = "offline";
         publish();
-      } else if (!stoppedRef.current) {
+      } else if (!stoppedRef.current && !wsRef.current) {
         backoffRef.current = 1000;
         connect();
       }
@@ -307,7 +326,9 @@ export function useOrderflow(
 
     connect();
     document.addEventListener("visibilitychange", onVisibility);
-    publishTimer.current = setInterval(publish, PUBLISH_MS);
+    publishTimer.current = setInterval(() => {
+      if (!document.hidden) publish();
+    }, PUBLISH_MS);
 
     // Watchdog do pipe — aggTrade/trades são fluxos densos; silêncio total
     // é pipe morto (rede a filtrar WS), não mercado parado. Admitir e
@@ -341,7 +362,7 @@ export function useOrderflow(
       document.removeEventListener("visibilitychange", onVisibility);
       disposeSocket();
     };
-  }, [coin, enabled]);
+  }, [coin, enabled, onTrade]);
 
   return state;
 }

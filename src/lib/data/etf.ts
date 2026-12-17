@@ -1,5 +1,7 @@
+import enMessages from "../../../messages/en.json";
+import ptMessages from "../../../messages/pt.json";
+import { etfDelayed, etfSessions } from "@/lib/data/flowDays";
 import {
-  isSnapshotStale,
   readSnapshot,
   writeSnapshot,
 } from "@/lib/data/snapshotStore";
@@ -56,8 +58,6 @@ const PAGES: {
 
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-const STALE_MS = 12 * 60 * 60_000; // ETF updates after US close — 12h window
 
 /**
  * Pure fetch — no child_process / curl. May fail behind Cloudflare;
@@ -148,6 +148,7 @@ export function parseFarsideTable(html: string, marker: string): EtfDailyFlow[] 
 
   const rows = [...table.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map((m) => m[0]);
   let tickers: string[] = [];
+  let totalIndex = -1;
   const flows: EtfDailyFlow[] = [];
 
   for (const row of rows) {
@@ -163,6 +164,7 @@ export function parseFarsideTable(html: string, marker: string): EtfDailyFlow[] 
       !parseDateLabel(first)
     ) {
       tickers = cells.slice(1).filter((c) => c && !/^Total$/i.test(c));
+      totalIndex = cells.findIndex((c) => /^Total$/i.test(c));
       continue;
     }
 
@@ -172,17 +174,11 @@ export function parseFarsideTable(html: string, marker: string): EtfDailyFlow[] 
     if (!iso) continue;
 
     const nums = cells.slice(1).map(parseNumberCell);
-    let totalUsdM: number | null = null;
-    for (let i = nums.length - 1; i >= 0; i--) {
-      if (nums[i] != null) {
-        totalUsdM = nums[i];
-        break;
-      }
-    }
+    const totalUsdM = totalIndex > 0 ? nums[totalIndex - 1] ?? null : null;
     if (totalUsdM == null) continue;
 
-    const defined = nums.filter((n) => n != null).length;
-    if (defined <= 1 && totalUsdM === 0) continue;
+    const constituents = totalIndex > 1 ? nums.slice(0, totalIndex - 1) : [];
+    if (totalUsdM === 0 && constituents.every((n) => n == null)) continue;
 
     const byTicker: Record<string, number | null> = {};
     tickers.forEach((t, i) => {
@@ -219,7 +215,7 @@ function streak(history: EtfDailyFlow[]): number {
 }
 
 function sumLast(history: EtfDailyFlow[], n: number): number | null {
-  if (!history.length) return null;
+  if (history.length < n) return null;
   return history.slice(-n).reduce((s, d) => s + d.totalUsdM, 0);
 }
 
@@ -249,11 +245,20 @@ async function scrapeAsset(
   };
 }
 
-export function buildSignal(btc: EtfAssetFlows, eth: EtfAssetFlows): EtfSnapshot["signal"] {
-  const b = btc.latest?.totalUsdM ?? 0;
-  const e = eth.latest?.totalUsdM ?? 0;
-  const combined = b + e;
-  const b5 = btc.sum5dUsdM ?? 0;
+export function buildSignal(
+  btc: EtfAssetFlows | null | undefined,
+  eth: EtfAssetFlows | null | undefined,
+): EtfSnapshot["signal"] {
+  const combined = etfSessions(btc, eth).latest?.v ?? null;
+  const b5 = btc?.sum5dUsdM ?? 0;
+
+  if (combined == null) {
+    return {
+      tone: "warn",
+      spotBidPt: ptMessages.fluxos.partialSignal,
+      spotBidEn: enMessages.fluxos.partialSignal,
+    };
+  }
 
   if (combined > 50 && b5 > 0) {
     return {
@@ -277,9 +282,9 @@ export function buildSignal(btc: EtfAssetFlows, eth: EtfAssetFlows): EtfSnapshot
     return {
       tone: "neutral",
       spotBidPt:
-        "Fluxos ETF próximos de neutro — pouca confirmação de procura spot institucional hoje.",
+        "Fluxos ETF próximos de neutro — pouca confirmação de procura spot institucional na sessão indicada.",
       spotBidEn:
-        "ETF flows near flat — little confirmation of institutional spot bid today.",
+        "ETF flows near flat — little confirmation of institutional spot bid in the reported session.",
     };
   }
   return {
@@ -337,9 +342,19 @@ export async function ingestEtfSnapshot(): Promise<EtfSnapshot> {
  */
 export async function fetchEtfSnapshot(): Promise<EtfSnapshot | null> {
   const snap = await readSnapshot<EtfSnapshot>("etf");
-  if (!snap?.btc?.latest || !snap?.eth?.latest) return null;
+  if (
+    !snap?.btc ||
+    !snap.eth ||
+    !Array.isArray(snap.btc.history) ||
+    !Array.isArray(snap.eth.history)
+  ) {
+    return null;
+  }
+  const { latest } = etfSessions(snap.btc, snap.eth);
+  if (!latest) return null;
   return {
     ...snap,
-    stale: isSnapshotStale(snap.ingestedAt || snap.updatedAt, STALE_MS),
+    signal: buildSignal(snap.btc, snap.eth),
+    stale: etfDelayed(latest.t, Date.now()),
   };
 }

@@ -388,16 +388,16 @@ test.describe("E8 · structural audit", () => {
    * tabela atrás do dial Operador+. Sem cards nem uppercase. */
   const F3_ROUTES = [
     /* legacy = ainda segue a estrutura Instrumento → .sala--anexa → tabela.
-       Mercado (bolhas) e DeFi foram redesenhados em Dez 2026 a pedido do
+       Mercado (bolhas), Fluxos (rio por bolsa) e DeFi foram redesenhados em Dez 2026 a pedido do
        dono: verificam-se só herói, tabela atrás do dial, formatos e caixa. */
     { path: "/pt/mercado", sel: '[data-testid="market-bubbles"]', vt: "", legacy: false, table: false },
-    { path: "/pt/fluxos", sel: "#caudal", vt: "sala-caudal", legacy: true, table: true },
+    { path: "/pt/fluxos", sel: "#exchanges", vt: "", legacy: false, table: true },
     { path: "/pt/defi", sel: "#defi", vt: "", legacy: false, table: true },
     { path: "/pt/cadeias", sel: "#cadeias", vt: "sala-cadeias", legacy: true, table: true },
   ] as const;
 
   for (const r of F3_ROUTES) {
-    test(`F3 ${r.path}: herói em Instrumento + ordem + formatos PT`, async ({
+    test(`F3 ${r.path}: herói + ordem + formatos PT`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -457,7 +457,13 @@ test.describe("E8 · structural audit", () => {
         expect(m.order[1], ".sala depois do herói").toBeGreaterThan(m.order[0]);
         expect(m.order[2], "tabela depois da .sala").toBeGreaterThan(m.order[1]);
       }
-      if (r.table) expect(m.hasTable, "tabela visível para Operador").toBeTruthy();
+      if (r.path === "/pt/fluxos") {
+        await expect(page.getByTestId("flow-tv")).toBeVisible();
+        const sections = await page.locator("#exchanges, #caudal, #positions, #reserves")
+          .evaluateAll((elements) => elements.map((element) => element.id));
+        expect(sections).toEqual(["exchanges", "caudal", "positions", "reserves"]);
+      }
+      if (r.table) expect(m.hasTable, "tabela disponível para Operador").toBeTruthy();
       expect(m.uppercase, "sem text-transform: uppercase na página").toEqual([]);
 
       const text = await page.evaluate(() => document.body.innerText);

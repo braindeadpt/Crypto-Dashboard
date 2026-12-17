@@ -1,6 +1,5 @@
 import { NextRequest } from "next/server";
-import { isFrenteCoin } from "@/lib/frente/coins";
-import { LQFUN_COINS } from "@/lib/frente/lqfun";
+import { isFrenteCoin, LQFUN_COINS } from "@/lib/frente/coins";
 import { LQ_MODE } from "@/lib/frente/lqMode";
 
 export const runtime = "nodejs";
