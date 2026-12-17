@@ -14,8 +14,8 @@ export function AtlasArticle({ slug }: { slug: string }) {
   const title = locale === "pt" ? concept.titlePt : concept.titleEn;
 
   return (
-    <article className="mx-auto max-w-3xl px-4 pb-20 pt-6 md:px-6 enter">
-      <Link href="/aprender" className="text-sm font-semibold text-accent">
+    <article className="edition-article mx-auto max-w-4xl px-4 pb-20 pt-6 md:px-6 enter">
+      <Link href="/aprender#atlas" className="text-sm font-semibold text-accent">
         ← {t("title")}
       </Link>
       <p className="mt-6 text-label text-faint">
@@ -30,8 +30,8 @@ export function AtlasArticle({ slug }: { slug: string }) {
       <p className="mt-3 text-lg text-muted">
         {locale === "pt" ? concept.summaryPt : concept.summaryEn}
       </p>
-      <AtlasDiagram slug={concept.slug} title={title} className="mt-6 max-w-sm" />
-      <div className="prose-atlas mt-8 border border-line bg-surface p-6 leading-relaxed text-ink">
+      <AtlasDiagram slug={concept.slug} title={title} className="mt-6 w-full" />
+      <div className="prose-atlas mt-8 border-t border-line pt-5 leading-relaxed text-ink">
         {locale === "pt" ? concept.bodyPt : concept.bodyEn}
       </div>
 

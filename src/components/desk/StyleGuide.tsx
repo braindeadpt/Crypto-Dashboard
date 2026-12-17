@@ -103,7 +103,7 @@ export function StyleGuide({
       <section className="mt-12">
         <h2 className="text-title text-ink">{labels.type}</h2>
         <p className="mt-1 text-meta text-muted">{labels.typeHint}</p>
-        <div className="mt-6 space-y-6 border border-line bg-surface p-5 shadow-[var(--elev-1)]">
+        <div className="style-samples mt-6 space-y-6 overflow-x-auto border border-line bg-surface p-5 shadow-[var(--elev-1)]">
           <TypeRow
             size="11"
             className="text-micro text-faint"
@@ -164,7 +164,7 @@ export function StyleGuide({
       <section className="mt-14">
         <h2 className="text-title text-ink">{labels.families}</h2>
         <p className="mt-1 text-meta text-muted">{labels.familiesHint}</p>
-        <div className="mt-6 space-y-6 border border-line bg-surface p-5 shadow-[var(--elev-1)]">
+        <div className="style-samples mt-6 space-y-6 overflow-x-auto border border-line bg-surface p-5 shadow-[var(--elev-1)]">
           <div>
             <p className="text-label text-faint">Archivo · wdth</p>
             <div className="mt-2 space-y-1">

@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlIcon } from "@/components/brand/ControlIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { WireFeed, WireItem } from "@/lib/data/wire";
@@ -132,16 +133,16 @@ export function LiveWirePanel({
     >
       <header className="live-wire-head">
         <div>
-          <h2>{t("title")}</h2>
+          <h2><ControlIcon name="news" />{t("title")}</h2>
           <p>
             {sourcesOk > 0
               ? t("sourcesActive", { count: sourcesOk })
               : t("sourcesUnavailable")}
           </p>
         </div>
-        <span className={`live-wire-status${paused ? " is-paused" : ""}`}>
+        <span className={`live-wire-status${paused || !sourcesOk ? " is-paused" : ""}`}>
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-          {paused ? t("paused") : t("live")}
+          {paused || !sourcesOk ? t("paused") : t("live")}
         </span>
       </header>
 

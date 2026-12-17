@@ -7,7 +7,7 @@ import { SignalStrip } from "@/components/cases/SignalStrip";
 import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
 import { Link } from "@/i18n/navigation";
 import type { SectorRow } from "@/lib/data/sectors";
-import { deltaClass, formatPct, formatUsd } from "@/lib/format";
+import { deltaClass, formatPct, formatNumber, priceDecimals } from "@/lib/format";
 import type { CaseFile } from "@/lib/types";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -37,6 +37,7 @@ export function CaseEffectStage({
 }: Props) {
   const t = useTranslations("case");
   const locale = useLocale();
+  const fl = locale === "pt" ? "pt" : "en";
   const up = caseFile.change24h >= 0;
 
   return (
@@ -52,14 +53,14 @@ export function CaseEffectStage({
           </h3>
           <p className={`mt-1 text-data ${deltaClass(caseFile.change24h)}`}>
             <span className={up ? "lum-up" : "lum-down"}>
-              {up ? "▲" : "▼"} {formatPct(caseFile.change24h)}
+              {up ? "▲" : "▼"} {formatPct(caseFile.change24h, 2, fl)}
             </span>
-            <span className="ml-2 text-muted">{formatUsd(caseFile.price)}</span>
+            <span className="ml-2 text-muted">{formatNumber(caseFile.price, fl, { currency: "USD", decimals: priceDecimals(caseFile.price) })}</span>
           </p>
         </div>
         {showOpenLink && (
           <Link
-            href={`/caso/${caseFile.id}`}
+            href={`/caso/${caseFile.id}`} transitionTypes={["nav-forward"]}
             className="shrink-0 text-label text-accent hover:underline"
           >
             {t("openFull")} →
@@ -197,7 +198,7 @@ export function CaseEffectStage({
                 >
                   {s.name}{" "}
                   <span className={deltaClass(s.change24h)}>
-                    {formatPct(s.change24h)}
+                    {formatPct(s.change24h, 2, fl)}
                   </span>
                 </button>
               </li>

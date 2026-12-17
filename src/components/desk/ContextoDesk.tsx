@@ -1,5 +1,7 @@
 "use client";
 
+import { Edition } from "@/components/brand/Edition";
+
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { AtlasDiagram } from "@/components/atlas/AtlasDiagram";
 import { GuidePath, type GuideStep } from "@/components/aprender/GuidePath";
@@ -75,14 +77,14 @@ export function ContextoDesk({ cycle }: Props) {
   return (
     <div className="enter pb-16">
       <div className="obs-shell section-pad pt-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
-          <header className="max-w-2xl">
+        <div>
+          <Edition motif="book">
             <h1 className="font-display text-display text-ink">{t("title")}</h1>
             <p className="mt-1.5 text-body text-muted">{t("subtitle")}</p>
-          </header>
+          </Edition>
 
           <div
-            className="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-surface p-1"
+            className="edition-tabs"
             role="tablist"
             aria-label={t("title")}
           >

@@ -4,6 +4,28 @@
     "tagline": "Market observatory",
     "disclaimer": "This is not financial advice. Market data for observation and operational orientation."
   },
+  "directory": {
+    "title": "Index",
+    "search": "Find a page",
+    "shortcut": "Page index · Ctrl or ⌘ + K",
+    "close": "Close index",
+    "empty": "No matching pages. Try a different term.",
+    "observe": "Observe",
+    "read": "Read and learn",
+    "consult": "Reference",
+    "venues": "Exchange pressure",
+    "atlas": "Atlas",
+    "focus": "Expand chart",
+    "restore": "Restore panels",
+    "map": "Return to map",
+    "history": "12-hour summary unavailable",
+    "compare": "Compare chains",
+    "locked": "Capital locked",
+    "fees": "Fees paid in 24 h",
+    "stable": "Circulating supply",
+    "top": "Share of the top seven chains",
+    "assets": "{n} assets tracked"
+  },
   "nav": {
     "now": "Warzone",
     "market": "Market",
@@ -23,6 +45,7 @@
     "dark": "Night"
   },
   "chrome": {
+    "loading": "Loading…",
     "language": "Language",
     "footerNote": "Read-only · Non-custodial · Liquidations via public stream",
     "styleGuide": "Design system",
@@ -108,6 +131,10 @@
     "breatheNote": "The letterform breathes with the Maestro cadence (wght ±40, wdth ±4)."
   },
   "market": {
+    "pauseBubbles": "Pause bubble motion",
+    "resumeBubbles": "Resume bubble motion",
+    "bubbleKeys": "Use the arrow keys to select an asset, Enter to inspect and Escape to close.",
+    "closeBubble": "Close details",
     "tradTitle": "TradFi · perpetuals",
     "tradNote": "Mark price and change from the previous day's reference. Contracts may diverge from the index or spot price.",
     "tradMissing": "TradFi references unavailable.",
@@ -619,7 +646,7 @@
     "aria": {
       "price": "Market map: one rectangle per asset, sized by market cap, coloured by price change in the chosen window",
       "funding": "Market map: colour follows annualized perpetual funding — grey for assets without a perp",
-      "volume": "Market map: violet intensity follows 24h volume vs the group median",
+      "volume": "Market map: blue intensity follows 24h volume vs the group median",
       "sector": "Market map: colour follows 7-day thematic share rotation — grey for unmapped assets"
     },
     "cap": "Cap.",
@@ -634,7 +661,7 @@
       "sector": "Sector"
     },
     "noteFunding": "annualized funding (perp) · {covered}/{total} with perp · Binance — grey = no perp",
-    "noteVolume": "24h volume ÷ cap vs group median — stronger violet = more intense",
+    "noteVolume": "24h volume ÷ cap vs group median — stronger blue = more intense",
     "noteSector": "7-day thematic share delta · {covered}/{total} mapped — grey = no sector",
     "noVol": "no volatility series — static"
   },
@@ -727,7 +754,7 @@
   "instrumento": {
     "eyebrow": "Level 3 · operational detail",
     "title": "Desk",
-    "subtitle": "Full tape, rulers, spot vs leverage, chart, derivatives, yields and DEX activity — everything that left the entry.",
+    "subtitle": "Compare spot activity, leverage and capital flows.",
     "empty": "Could not load the instrument. Please try again shortly.",
     "openFull": "Open instrument",
     "deeperAria": "Go deeper",
@@ -779,7 +806,7 @@
   "mundo": {
     "eyebrow": "What moved — and what the signals allow us to read",
     "title": "Cases",
-    "subtitle": "Case & Effect at the centre: hypotheses with evidence for and against. Sectors answer where capital rotates — without confusing correlation with cause.",
+    "subtitle": "What changed in the market and what evidence supports each explanation?",
     "readingLabel": "Sector reading",
     "casesTitle": "Case & Effect",
     "casesActNote": "centrepiece · correlation, not cause",
@@ -1023,7 +1050,7 @@
   "contexto": {
     "eyebrow": "A map, not a GPS",
     "title": "Learn",
-    "subtitle": "Self-custody, technology and the cycle — to keep what's yours and understand what you use.",
+    "subtitle": "Keep your assets safe and discover how networks work.",
     "walletBridge": "Wallet is live: paste a public address to see balances and activity — read-only, nothing stored server-side. See VISION for the tax module.",
     "noCycle": "Cycle unavailable right now.",
     "atlasTitle": "Atlas",
@@ -1043,7 +1070,7 @@
   "carteira": {
     "eyebrow": "Read-only · no custody",
     "title": "Wallet",
-    "subtitle": "Paste a public address and see balance, tokens and activity. No login, no private keys — a public address is read-only.",
+    "subtitle": "Check balances and activity using a public address. Never enter a private key.",
     "privacy": "We store nothing server-side: the address is queried live and forgotten. Saved addresses and your API key live only in this browser (localStorage).",
     "addressLabel": "Public address",
     "view": "View",
@@ -1484,7 +1511,7 @@
   "brief": {
     "masthead": "daily edition · clareza",
     "title": "The Briefing",
-    "format": "5 fixed slots · ~5 min · no trade signals"
+    "format": "Five topics · 5 min read"
   },
   "glyph": {
     "calm": "calm",
@@ -1710,15 +1737,15 @@
     "hlPartialNote": "The {coin} board does not include both liquidation totals.",
     "hlZero": "No liquidations recorded in the last 24 hours.",
     "hlZeroSub": "Source: {src} · asset: {coin}.",
-    "hlShorts": "Shorts are getting caught.",
+    "hlShorts": "Short liquidations outweigh longs.",
     "hlShortsButDown": "Shorts liquidated, yet price gives way.",
-    "hlLongs": "Longs are getting caught.",
+    "hlLongs": "Long liquidations outweigh shorts.",
     "hlLongsButUp": "Longs liquidated, despite the rise.",
     "hlBoth": "Pain on both sides.",
     "hlSub": "{main} of {mainSide} liquidated in 24h, against {other} of {otherSide}.",
     "hlSubBoth": "{total} liquidated in 24h: {longs} of longs and {shorts} of shorts.",
-    "hlMoveUp": "Consistent with the day's {pct}% rise.",
-    "hlMoveDown": "Consistent with the day's {pct}% drop.",
+    "hlMoveUp": "Price rose {pct}% over the same period.",
+    "hlMoveDown": "Price fell {pct}% over the same period.",
     "hlRiskShorts": "An estimated {risk} of shorts sits within 2% above price.",
     "hlRiskLongs": "An estimated {risk} of longs sits within 2% below price.",
     "boardAt": "map and totals: {src} at {time}",
@@ -1829,6 +1856,14 @@
       "resume": "Resume updates"
     },
     "desk": {
+      "periods": "24h change · 7-day chart",
+      "short": {
+        "topology": "Map",
+        "recap": "12 h",
+        "flow": "Flow",
+        "intel": "Pulse",
+        "whales": "Whales"
+      },
       "assets": "Live assets",
       "views": "Market views",
       "map": "Topology",

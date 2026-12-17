@@ -34,6 +34,7 @@ export function DefiDesk({
   tvlAt?: string | null;
 }) {
   const t = useTranslations("defi");
+  const labels = useTranslations("directory");
   const locale = useLocale();
   const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const isPt = fl === "pt";
@@ -113,40 +114,44 @@ export function DefiDesk({
   return (
     <div className="obs-shell section-pad space-y-5 pb-16 pt-5">
       {/* 4 KPIs DeFi de topo */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-line bg-surface p-4">
-          <span className="text-[0.72rem] text-muted">TVL Global DeFi</span>
+      <header className="section-lead">
+        <h1>{t("title")}</h1>
+        <Link href="/cadeias" transitionTypes={["nav-forward"]}>{labels("compare")} →</Link>
+      </header>
+      <div className="defi-figures">
+        <div className="defi-stat">
+          <span className="text-[0.72rem] text-muted">TVL · DeFi</span>
           <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
             {usd(data.totalTvl, 1)}
           </strong>
           <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {isPt ? "Capital depositado on-chain" : "Capital locked on-chain"}
+            {labels("locked")}
           </p>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="defi-stat">
           <span className="text-[0.72rem] text-muted">{t("fees24h")}</span>
           <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
             {data.fees24h != null ? usd(data.fees24h, 1) : "—"}
           </strong>
           <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {isPt ? "Actividade económica real 24h" : "Real 24h protocol activity"}
+            {labels("fees")}
           </p>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="defi-stat">
           <span className="text-[0.72rem] text-muted">
-            {isPt ? "Stablecoins Vigiadas" : "Watched Stablecoins"}
+            {labels("stable")}
           </span>
           <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
-            {stableSupply > 0 ? usd(stableSupply, 1) : `${data.stablecoins.length}`}
+            {stableSupply > 0 ? usd(stableSupply, 1) : "—"}
           </strong>
-          <p className="mt-1 font-mono text-[0.65rem] text-up">
-            {data.stablecoins.length} {isPt ? "activos em paridade" : "pegged assets"}
+          <p className="mt-1 font-mono text-[0.65rem] text-faint">
+            {labels("assets", { n: data.stablecoins.length })}
           </p>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface p-4">
+        <div className="defi-stat">
           <span className="text-[0.72rem] text-muted">
             {isPt ? "Rede Líder" : "Leading Chain"}
           </span>
@@ -159,7 +164,7 @@ export function DefiDesk({
             )}
           </div>
           <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {topChain ? `${formatPct((topChain.tvl / totalChainTvl) * 100, 0, fl, false)} do top-7` : "—"}
+            {topChain ? `${formatPct((topChain.tvl / totalChainTvl) * 100, 0, fl, false)} · ${labels("top")}` : "—"}
           </p>
         </div>
       </div>
