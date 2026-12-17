@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "CLAREZA Crypto — Observatório de mercado";
@@ -10,7 +12,13 @@ export default async function Image({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const pt = locale === "pt";
+  if (locale === "pt") {
+    const cover = await readFile(join(process.cwd(), "public", "clareza-capa.png"));
+    return new Response(new Uint8Array(cover), {
+      headers: { "Content-Type": contentType },
+    });
+  }
+
   return new ImageResponse(
     (
       <div
@@ -36,12 +44,10 @@ export default async function Image({
           CLAREZA CRYPTO
         </div>
         <div style={{ fontSize: 84, fontWeight: 700, lineHeight: 1.05 }}>
-          {pt ? "Observatório de mercado" : "Market observatory"}
+          Market observatory
         </div>
         <div style={{ fontSize: 34, color: "#94a3b8", marginTop: 24 }}>
-          {pt
-            ? "O briefing diário · causas, não só preços · PT-PT"
-            : "The daily briefing · causes, not just prices · PT-PT / EN"}
+          The daily briefing · causes, not just prices · PT-PT / EN
         </div>
       </div>
     ),
