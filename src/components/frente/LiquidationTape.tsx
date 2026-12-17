@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlIcon } from "@/components/brand/ControlIcon";
 import { useMemo, type Ref } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, type FormatLocale } from "@/lib/format";
@@ -84,7 +85,7 @@ export function LiquidationTape({
     <section className="liq-tape" aria-label={t("feedTitle")} data-testid="liquidation-tape">
       <header className="liq-tape-head">
         <div>
-          <h2>{t("feedTitle")}</h2>
+          <h2><ControlIcon name="tape" />{t("feedTitle")}</h2>
           <p>{sourceLabel}</p>
         </div>
         <span className="liq-tape-conn">{connectionLabel}</span>

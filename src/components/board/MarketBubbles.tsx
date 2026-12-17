@@ -135,26 +135,22 @@ export function MarketBubbles({
     if (!ctx) return;
 
     const readTheme = () => {
-      const light = document.documentElement.getAttribute("data-theme") === "light";
-      return light
-        ? {
-            bg: "#f7f5f0",
-            ink: "#0f172a",
-            muted: "#475569",
-            up: [4, 120, 87] as const,
-            down: [190, 18, 60] as const,
-            flat: [100, 116, 139] as const,
-            stockRing: "#b45309",
-          }
-        : {
-            bg: "#0b0e13",
-            ink: "#f1f5f9",
-            muted: "#94a3b8",
-            up: [16, 217, 142] as const,
-            down: [244, 63, 94] as const,
-            flat: [100, 116, 139] as const,
-            stockRing: "#f59e0b",
-          };
+      const style = getComputedStyle(wrap);
+      const token = (key: string) => style.getPropertyValue(key).trim();
+      const rgb = (key: string) => {
+        const color = parseInt(token(key).slice(1), 16);
+        return [color >> 16, (color >> 8) & 255, color & 255] as const;
+      };
+      return {
+        ink: token("--ink"),
+        muted: token("--muted"),
+        sans: token("--font-sans"),
+        mono: token("--font-mono"),
+        up: rgb("--up"),
+        down: rgb("--down"),
+        flat: rgb("--faint"),
+        stockRing: token("--warn"),
+      };
     };
     let T = readTheme();
     const obs = new MutationObserver(() => {
@@ -331,7 +327,7 @@ export function MarketBubbles({
 
       if (!nodes.length) {
         ctx.fillStyle = T.muted;
-        ctx.font = "13px 'IBM Plex Sans', sans-serif";
+        ctx.font = `13px ${T.sans}, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(
@@ -351,24 +347,18 @@ export function MarketBubbles({
         const rgb = !Number.isFinite(d) || Math.abs(d) < 0.08 ? T.flat : d > 0 ? T.up : T.down;
         const intensity = Number.isFinite(d) ? Math.min(1, 0.28 + Math.abs(d) / 10) : 0;
 
-        const g = ctx.createRadialGradient(n.x, n.y - r * .12, 0, n.x, n.y, r);
-        g.addColorStop(0, T.bg);
-        g.addColorStop(.62, `rgba(${rgb},.09)`);
-        g.addColorStop(.91, `rgba(${rgb},${.16 + intensity * .42})`);
-        g.addColorStop(1, `rgba(${rgb},.86)`);
-
         ctx.beginPath();
         ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-        ctx.fillStyle = g;
+        ctx.fillStyle = `rgba(${rgb},${isHover ? .24 : .04 + intensity * .1})`;
         ctx.fill();
 
         ctx.lineWidth = isHover ? 2.2 : 1.3;
-        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${isHover ? 0.95 : 0.65})`;
+        ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${isHover ? 0.95 : 0.32})`;
         ctx.stroke();
         if (r > 32 && Number.isFinite(d) && d !== 0) {
           ctx.beginPath();
           ctx.arc(n.x, n.y, r - 3, -Math.PI / 2, -Math.PI / 2 + Math.sign(d) * Math.PI * 2 * Math.min(1, Math.abs(d) / 10), d < 0);
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.strokeStyle = `rgb(${rgb})`;
           ctx.stroke();
         }
@@ -388,17 +378,17 @@ export function MarketBubbles({
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const symSize = Math.max(9.5, Math.min(20, r * 0.33));
-        ctx.font = `700 ${symSize}px 'Sora', sans-serif`;
+        ctx.font = `700 ${symSize}px ${T.sans}, sans-serif`;
         ctx.fillStyle = T.ink;
         ctx.fillText(shortSymbol(n.asset.symbol), n.x, n.y - (r > 34 ? symSize * 0.55 : 4), r * 1.58);
 
         const pctSize = Math.max(8.5, Math.min(13, r * 0.22));
-        ctx.font = `600 ${pctSize}px 'Martian Mono', monospace`;
+        ctx.font = `600 ${pctSize}px ${T.mono}, monospace`;
         ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
         if (r >= 19) ctx.fillText(formatPct(d, 1, fl), n.x, n.y + (r > 34 ? pctSize * 0.6 : 7), r * 1.65);
 
         if (r >= 52) {
-          ctx.font = `500 11px 'Martian Mono', monospace`;
+          ctx.font = `500 11px ${T.mono}, monospace`;
           ctx.fillStyle = T.muted;
           ctx.fillText(
             formatNumber(n.asset.price, fl, {
@@ -411,7 +401,7 @@ export function MarketBubbles({
         }
         // empresa não cotada: o preço é de um token pré-IPO — diz-se na própria bolha
         if (n.asset.preIpo && r >= 40) {
-          ctx.font = `600 11px 'Martian Mono', monospace`;
+          ctx.font = `600 11px ${T.mono}, monospace`;
           ctx.fillStyle = T.stockRing;
           ctx.fillText(fl === "pt" ? "pré-IPO" : "pre-IPO", n.x, n.y + pctSize * (r >= 52 ? 3.1 : 1.9));
         }

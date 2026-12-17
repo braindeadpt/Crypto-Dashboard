@@ -1,9 +1,7 @@
 "use client";
 
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
-import { cn } from "@/lib/format";
-import { useTranslations } from "next-intl";
 
 export function LanguageToggle() {
   const locale = useLocale();
@@ -13,7 +11,7 @@ export function LanguageToggle() {
 
   return (
     <div
-      className="inline-flex border border-line bg-surface p-0.5"
+      className="site-languages"
       role="group"
       aria-label={t("language")}
     >
@@ -21,15 +19,16 @@ export function LanguageToggle() {
         <button
           key={l}
           type="button"
-          onClick={() => router.replace(pathname, { locale: l })}
-          className={cn(
-            "flex h-7 items-center px-1.5 text-[0.6875rem] transition sm:px-2.5",
-            locale === l ? "bg-surface-2 text-ink" : "text-faint hover:text-ink",
-          )}
+          onClick={() => {
+            if (l !== locale) {
+              router.replace(pathname + window.location.search + window.location.hash, { locale: l, scroll: false });
+            }
+          }}
+          lang={l}
           aria-label={l === "pt" ? "Português" : "English"}
           aria-pressed={locale === l}
         >
-          {l === "pt" ? "Pt" : "En"}
+          {l.toUpperCase()}
         </button>
       ))}
     </div>

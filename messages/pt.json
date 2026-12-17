@@ -23,6 +23,7 @@
     "dark": "Noite"
   },
   "chrome": {
+    "loading": "A carregar…",
     "language": "Idioma",
     "footerNote": "Read-only · Sem custódia · Liquidações via stream público",
     "styleGuide": "Sistema de design",
@@ -619,7 +620,7 @@
     "aria": {
       "price": "Mapa do mercado: rectângulos por activo, tamanho proporcional à capitalização, cor conforme a variação de preço na janela escolhida",
       "funding": "Mapa do mercado: cor conforme o funding anualizado dos perpétuos — cinzento para activos sem perp",
-      "volume": "Mapa do mercado: intensidade violeta conforme o volume 24h face à mediana do grupo",
+      "volume": "Mapa do mercado: intensidade azul conforme o volume 24h face à mediana do grupo",
       "sector": "Mapa do mercado: cor conforme a rotação de quota temática a 7 dias — cinzento para activos sem sector"
     },
     "cap": "Cap.",
@@ -634,7 +635,7 @@
       "sector": "Sector"
     },
     "noteFunding": "funding anualizado (perp) · {covered}/{total} com perp · Binance — cinzento = sem perp",
-    "noteVolume": "volume 24h ÷ cap. vs mediana do grupo — violeta mais forte = mais intenso",
+    "noteVolume": "volume 24h ÷ cap. vs mediana do grupo — azul mais forte = mais intenso",
     "noteSector": "Δ quota temática a 7 dias · {covered}/{total} mapeados — cinzento = sem sector",
     "noVol": "sem série de volatilidade — estático"
   },
@@ -1710,15 +1711,15 @@
     "hlPartialNote": "O quadro de {coin} não inclui os dois totais de liquidações.",
     "hlZero": "Sem liquidações registadas nas últimas 24 h.",
     "hlZeroSub": "Fonte: {src} · activo: {coin}.",
-    "hlShorts": "Os shorts estão a ser apanhados.",
+    "hlShorts": "Predominam as liquidações de shorts.",
     "hlShortsButDown": "Shorts liquidados, mas o preço cede.",
-    "hlLongs": "Os longs estão a ser apanhados.",
+    "hlLongs": "Predominam as liquidações de longs.",
     "hlLongsButUp": "Longs liquidados, apesar da subida.",
     "hlBoth": "Dor dos dois lados.",
     "hlSub": "{main} de {mainSide} liquidados em 24 h, contra {other} de {otherSide}.",
     "hlSubBoth": "{total} liquidados em 24 h: {longs} de longs e {shorts} de shorts.",
-    "hlMoveUp": "Consistente com a subida de {pct} % no dia.",
-    "hlMoveDown": "Consistente com a queda de {pct} % no dia.",
+    "hlMoveUp": "O preço subiu {pct} % no mesmo período.",
+    "hlMoveDown": "O preço caiu {pct} % no mesmo período.",
     "hlRiskShorts": "Estimam-se {risk} de shorts a menos de 2 % acima do preço.",
     "hlRiskLongs": "Estimam-se {risk} de longs a menos de 2 % abaixo do preço.",
     "boardAt": "mapa e totais: {src} às {time}",
@@ -1829,6 +1830,14 @@
       "resume": "Retomar actualizações"
     },
     "desk": {
+      "periods": "Variação em 24 h · gráfico de 7 dias",
+      "short": {
+        "topology": "Mapa",
+        "recap": "12 h",
+        "flow": "Fluxo",
+        "intel": "Pulso",
+        "whales": "Baleias"
+      },
       "assets": "Activos em directo",
       "views": "Vistas do mercado",
       "map": "Topologia",

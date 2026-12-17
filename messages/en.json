@@ -23,6 +23,7 @@
     "dark": "Night"
   },
   "chrome": {
+    "loading": "Loading…",
     "language": "Language",
     "footerNote": "Read-only · Non-custodial · Liquidations via public stream",
     "styleGuide": "Design system",
@@ -619,7 +620,7 @@
     "aria": {
       "price": "Market map: one rectangle per asset, sized by market cap, coloured by price change in the chosen window",
       "funding": "Market map: colour follows annualized perpetual funding — grey for assets without a perp",
-      "volume": "Market map: violet intensity follows 24h volume vs the group median",
+      "volume": "Market map: blue intensity follows 24h volume vs the group median",
       "sector": "Market map: colour follows 7-day thematic share rotation — grey for unmapped assets"
     },
     "cap": "Cap.",
@@ -634,7 +635,7 @@
       "sector": "Sector"
     },
     "noteFunding": "annualized funding (perp) · {covered}/{total} with perp · Binance — grey = no perp",
-    "noteVolume": "24h volume ÷ cap vs group median — stronger violet = more intense",
+    "noteVolume": "24h volume ÷ cap vs group median — stronger blue = more intense",
     "noteSector": "7-day thematic share delta · {covered}/{total} mapped — grey = no sector",
     "noVol": "no volatility series — static"
   },
@@ -1710,15 +1711,15 @@
     "hlPartialNote": "The {coin} board does not include both liquidation totals.",
     "hlZero": "No liquidations recorded in the last 24 hours.",
     "hlZeroSub": "Source: {src} · asset: {coin}.",
-    "hlShorts": "Shorts are getting caught.",
+    "hlShorts": "Short liquidations outweigh longs.",
     "hlShortsButDown": "Shorts liquidated, yet price gives way.",
-    "hlLongs": "Longs are getting caught.",
+    "hlLongs": "Long liquidations outweigh shorts.",
     "hlLongsButUp": "Longs liquidated, despite the rise.",
     "hlBoth": "Pain on both sides.",
     "hlSub": "{main} of {mainSide} liquidated in 24h, against {other} of {otherSide}.",
     "hlSubBoth": "{total} liquidated in 24h: {longs} of longs and {shorts} of shorts.",
-    "hlMoveUp": "Consistent with the day's {pct}% rise.",
-    "hlMoveDown": "Consistent with the day's {pct}% drop.",
+    "hlMoveUp": "Price rose {pct}% over the same period.",
+    "hlMoveDown": "Price fell {pct}% over the same period.",
     "hlRiskShorts": "An estimated {risk} of shorts sits within 2% above price.",
     "hlRiskLongs": "An estimated {risk} of longs sits within 2% below price.",
     "boardAt": "map and totals: {src} at {time}",
@@ -1829,6 +1830,14 @@
       "resume": "Resume updates"
     },
     "desk": {
+      "periods": "24h change · 7-day chart",
+      "short": {
+        "topology": "Map",
+        "recap": "12 h",
+        "flow": "Flow",
+        "intel": "Pulse",
+        "whales": "Whales"
+      },
       "assets": "Live assets",
       "views": "Market views",
       "map": "Topology",

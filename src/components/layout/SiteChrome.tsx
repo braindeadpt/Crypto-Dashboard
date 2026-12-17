@@ -1,18 +1,13 @@
 "use client";
 
 import { ExpertiseDial } from "@/components/expertise/ExpertiseDial";
-import { LogoMark } from "@/components/brand/LogoMark";
+import { Wordmark } from "@/components/brand/LogoMark";
 import { Link, usePathname } from "@/i18n/navigation";
-import { cn } from "@/lib/format";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { LanguageToggle } from "./LanguageToggle";
 import { ThemeToggle } from "./ThemeToggle";
 
-/**
- * Primary destinations — depth over breadth.
- * `wallet` is reserved (VISION) — shown disabled so the IA already has a slot.
- */
 const LINKS: {
   href: "/" | "/mercado" | "/fluxos" | "/defi" | "/aprender" | "/ferramentas";
   key: "now" | "market" | "flows" | "defi" | "learn" | "tools";
@@ -45,7 +40,7 @@ function LisbonClock() {
   }, []);
   return (
     <span
-      className="hidden font-mono text-[0.6875rem] tabular-nums text-faint sm:inline"
+      className="site-clock"
       suppressHydrationWarning
       title={t("clockTz")}
     >
@@ -64,11 +59,9 @@ function LisbonClock() {
 function NavLinks({
   pathname,
   t,
-  mobile = false,
 }: {
   pathname: string;
   t: ReturnType<typeof useTranslations>;
-  mobile?: boolean;
 }) {
   return (
     <>
@@ -82,13 +75,7 @@ function NavLinks({
             key={link.href}
             href={link.href}
             transitionTypes={[link.href === "/" ? "nav-back" : "nav-forward"]}
-            className={cn(
-              "shrink-0 rounded-md text-[0.8125rem] transition",
-              mobile ? "px-3 py-2" : "px-2.5 py-1",
-              active
-                ? "bg-[color-mix(in_srgb,var(--ink)_10%,transparent)] font-medium text-ink"
-                : "text-faint hover:text-ink",
-            )}
+            aria-current={active ? "page" : undefined}
           >
             {t(link.key)}
           </Link>
@@ -122,47 +109,23 @@ export function SiteHeader() {
   return (
     <header
       ref={headerRef}
-      className={cn(
-        "sticky top-0 z-40 w-full print:hidden",
-        pathname === "/" ? "cl-site-header" : "bg-bg-elevated desk-site-header",
-      )}
+      className={`site-header sticky top-0 z-40 print:hidden ${pathname === "/" ? "cl-site-header" : "desk-site-header"}`}
       style={{ viewTransitionName: "site-header" }}
     >
-      {/* F2b — uma linha de 52px: marca, nav centrada, dial+tema+locale.
-          A Sala mede --header-h para caber no ecrã; em mobile a nav passa
-          para uma segunda linha com scroll horizontal. */}
-      <div className="obs-shell flex h-[52px] items-center justify-between gap-3 section-pad">
-        <Link
-          href="/"
-          transitionTypes={["nav-back"]}
-          title={meta("tagline")}
-          className="group flex shrink-0 items-center gap-2.5"
-        >
-          <LogoMark className="h-7 w-7 shrink-0 transition-transform duration-200 group-hover:scale-[1.04]" />
-          <span className="font-display text-[0.98rem] font-bold tracking-[0.09em] text-ink">
-            CLAREZA
-          </span>
+      <div className="site-bar">
+        <Link href="/" transitionTypes={["nav-back"]} title={meta("tagline")}>
+          <Wordmark />
         </Link>
-        <nav
-          className="hidden items-center gap-1 min-[900px]:flex"
-          aria-label={t("aria")}
-        >
+        <nav className="site-nav scroll-x" aria-label={t("aria")}>
           <NavLinks pathname={pathname} t={t} />
         </nav>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="site-preferences">
           <LisbonClock />
           <ExpertiseDial compact />
           <ThemeToggle />
           <LanguageToggle />
         </div>
       </div>
-      <nav
-        className="scroll-x nav-fade flex gap-0 border-t border-line section-pad min-[900px]:hidden"
-        aria-label={t("aria")}
-      >
-        <NavLinks pathname={pathname} t={t} mobile />
-      </nav>
-      <div className="rule-double" aria-hidden />
     </header>
   );
 }
@@ -179,8 +142,7 @@ export function SiteFooter() {
       <div className="obs-shell flex flex-col gap-3 section-pad py-10 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="flex items-center gap-2.5 font-display text-title text-ink">
-            <LogoMark className="h-6 w-6" />
-            <span className="tracking-[0.06em]">CLAREZA</span>{" "}
+            <Wordmark />
             <span className="font-normal text-muted">Crypto</span>
           </p>
           <p className="mt-2 max-w-xl text-meta text-muted">{meta("disclaimer")}</p>
