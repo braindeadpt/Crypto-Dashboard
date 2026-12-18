@@ -2,7 +2,7 @@
 
 import { ControlIcon } from "@/components/brand/ControlIcon";
 import type { HlTriggersView } from "@/lib/frente/lqTriggers";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { FlowBucket } from "@/lib/frente/orderflowAgg";
@@ -102,10 +102,10 @@ const ZOOMS = [
 // liquidate.fun. Sem branco no topo: em Papel o quente tem de continuar visível. A intensidade
 // vem do alfa (k × 200).
 const HEAT_STOPS: [number, [number, number, number]][] = [
-  [0, [30, 55, 113]],
-  [0.4, [55, 98, 210]],
-  [0.68, [45, 154, 240]],
-  [1, [77, 227, 255]],
+  [0, [34, 43, 91]],
+  [0.4, [66, 79, 181]],
+  [0.68, [103, 119, 255]],
+  [1, [160, 224, 255]],
 ];
 
 function heatRGB(t: number): readonly [number, number, number] {
@@ -207,15 +207,17 @@ export function FrontlineChart({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("curve");
   const [layersOpen, setLayersOpen] = useState(false);
-  const [winIdx, setWinIdx] = useState(0); // LIVE (5m 1s smooth ribbon)
-  const [zoomIdx, setZoomIdx] = useState(1); // ±2%
-  const [layers, setLayers] = useState<Layers>({
+  const [winIdx, setWinIdx] = useState(2); // 1H
+  const [zoomIdx, setZoomIdx] = useState(0); // Auto
+  const [choices, setChoices] = useState<Partial<Layers>>({});
+  const layers = useMemo<Layers>(() => ({
     heat: true,
     sparks: true,
-    walls: true,
-    clusters: true,
+    walls: level === "analyst",
+    clusters: level === "analyst",
     options: false,
-  });
+    ...choices,
+  }), [level, choices]);
 
   const dataRef = useRef({ battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc });
   const modeRef = useRef(viewMode);
@@ -319,15 +321,15 @@ export function FrontlineChart({
     const rows = heatmap.binCount;
     const cv = document.createElement("canvas");
     cv.width = cols;
-    cv.height = rows;
+    cv.height = rows * 3;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    const img = ctx.createImageData(cols, rows);
+    const img = ctx.createImageData(cols, rows * 3);
     const cvL = document.createElement("canvas");
     cvL.width = cols;
-    cvL.height = rows;
+    cvL.height = rows * 3;
     const ctxL = cvL.getContext("2d");
-    const imgL = ctxL ? ctxL.createImageData(cols, rows) : null;
+    const imgL = ctxL ? ctxL.createImageData(cols, rows * 3) : null;
     let maxV = 0;
     for (const s of heatmap.strips) {
       for (let i = 0; i < rows; i++) {
@@ -374,17 +376,21 @@ export function FrontlineChart({
         const k = Math.pow(clamp((v / maxS - 0.03) / 0.97, 0, 1), 1.05);
         const row = rows - 1 - i;
         const [r, g, b] = heatRGB(k);
-        const o = (row * cols + c) * 4;
-        img.data[o] = r;
-        img.data[o + 1] = g;
-        img.data[o + 2] = b;
-        img.data[o + 3] = Math.round(k * 235);
-        if (imgL) {
-          // Papel: alfa com curva mais forte — o frio desaparece, o quente mantém-se
-          imgL.data[o] = r;
-          imgL.data[o + 1] = g;
-          imgL.data[o + 2] = b;
-          imgL.data[o + 3] = Math.round(Math.pow(k, 2.2) * 245);
+        // Duas linhas de cor e um intervalo fino tornam legíveis os níveis reais.
+        for (let stripe = 0; stripe < 3; stripe++) {
+          const o = ((row * 3 + stripe) * cols + c) * 4;
+          const stripeAlpha = stripe === 2 ? 0.30 : stripe === 1 ? 0.74 : 1;
+          img.data[o] = r;
+          img.data[o + 1] = g;
+          img.data[o + 2] = b;
+          img.data[o + 3] = Math.round(k * 235 * stripeAlpha);
+          if (imgL) {
+            // Papel: alfa com curva mais forte — o frio desaparece, o quente mantém-se
+            imgL.data[o] = Math.round(r * 0.65);
+            imgL.data[o + 1] = Math.round(g * 0.70);
+            imgL.data[o + 2] = Math.round(b * 0.85);
+            imgL.data[o + 3] = Math.round(Math.pow(k, 1.65) * 245 * stripeAlpha);
+          }
         }
       }
     }
@@ -673,7 +679,8 @@ export function FrontlineChart({
 
       // Grelha vertical limpa
       const step = niceStep(pHi - pLo);
-      ctx.strokeStyle = hexA(C.grid, 0.06);
+      ctx.strokeStyle = hexA(C.grid, 0.17);
+      ctx.setLineDash([3, 5]);
       ctx.fillStyle = C.muted;
       ctx.font = `11px ${C.mono}, monospace`;
       ctx.textAlign = "center";
@@ -687,6 +694,7 @@ export function FrontlineChart({
         ctx.fillText(formatNumber(p, fl, { decimals }), gx, MT + plotH + 8);
       }
 
+      ctx.setLineDash([]);
       if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
         const { pTop, step: hStep, n, unit } = liveHeat.grid;
         const scale = hStep / Math.max(1, unit || 100);
@@ -883,10 +891,10 @@ export function FrontlineChart({
 
       ctx.save();
 
-      const ML = 14;
-      const MR = 86;
-      const MT = 48;
-      const WAVE_H = 54; // faixa de volume a mercado
+      const ML = width < 500 ? 8 : 14;
+      const MR = width < 500 ? 72 : 86;
+      const MT = width < 760 ? 58 : 48;
+      const WAVE_H = width < 500 ? 38 : 54; // faixa de volume a mercado
       const MB = 36 + WAVE_H;
       const plotW = Math.max(120, width - ML - MR);
       const plotH = Math.max(100, height - MT - MB);
@@ -955,8 +963,8 @@ export function FrontlineChart({
         const sy2 = Math.min(hm.binCount, (pTop - Math.max(pLo, hm.priceMin)) / hm.binSize);
         const dy = y(Math.min(pHi, pTop));
         const dh = y(Math.max(pLo, hm.priceMin)) - dy;
-        ctx.imageSmoothingEnabled = true;
-        ctx.globalAlpha = isPapel ? 0.68 : 0.82; // no Papel o calor não pode competir com a linha do preço
+        ctx.imageSmoothingEnabled = false;
+        ctx.globalAlpha = isPapel ? 0.88 : 0.95; // no Papel o calor não pode competir com a linha do preço
 
         const sx = Math.max(0, (t0w - meta.t0) / meta.colMs);
         const sx2 = Math.min(cols - 1, (Math.min(tEnd, heatEnd) - meta.t0) / meta.colMs);
@@ -966,9 +974,9 @@ export function FrontlineChart({
           ctx.drawImage(
             bmp,
             sx,
-            sy,
+            sy * 3,
             Math.max(1, sx2 - sx),
-            Math.max(1, sy2 - sy),
+            Math.max(1, (sy2 - sy) * 3),
             dx,
             dy,
             Math.max(1, dx2 - dx),
@@ -979,9 +987,9 @@ export function FrontlineChart({
           ctx.drawImage(
             bmp,
             cols - 1,
-            sy,
+            sy * 3,
             1,
-            Math.max(1, sy2 - sy),
+            Math.max(1, (sy2 - sy) * 3),
             Math.max(ML, dx2),
             dy,
             width - MR - Math.max(ML, dx2),
@@ -991,9 +999,10 @@ export function FrontlineChart({
         ctx.globalAlpha = 1;
       }
 
-      // 2. Grelha horizontal subtil + eixo de preço à direita (limpo, moderno)
+      // Grelha fina sob os níveis de preço.
       const step = niceStep(pHi - pLo);
-      ctx.strokeStyle = hexA(C.grid, 0.06);
+      ctx.strokeStyle = hexA(C.grid, 0.18);
+      ctx.setLineDash([3, 5]);
       ctx.fillStyle = C.muted;
       ctx.lineWidth = 1;
       ctx.font = `11px ${C.mono}, monospace`;
@@ -1013,6 +1022,7 @@ export function FrontlineChart({
         );
       }
 
+      ctx.setLineDash([]);
       // 3. Perfil de liquidez integrado discretamente na borda direita do gráfico
       const liveHeat = d.battle.heat;
       if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
@@ -1108,7 +1118,7 @@ export function FrontlineChart({
           const strength = clamp(w.usd / maxWall, 0.25, 1);
 
           // Aura de escudo de energia (altura proporcional à força da muralha)
-          const shieldH = 5 + strength * 7;
+          const shieldH = 2 + strength * 3;
           const sg = ctx.createLinearGradient(0, wy - shieldH, 0, wy + shieldH);
           sg.addColorStop(0, hexA(col, 0));
           sg.addColorStop(0.5, hexA(col, 0.045 + strength * 0.105));
@@ -1117,9 +1127,9 @@ export function FrontlineChart({
           ctx.fillRect(ML, wy - shieldH, plotW, shieldH * 2);
 
           // A posição e a intensidade dependem do livro, não do relógio.
-          ctx.strokeStyle = hexA(col, 0.36 + strength * 0.28);
-          ctx.lineWidth = 1 + strength * 0.7;
-          ctx.setLineDash([8, 6]);
+          ctx.strokeStyle = hexA(col, 0.24 + strength * 0.22);
+          ctx.lineWidth = 0.8;
+          ctx.setLineDash([5, 6]);
           ctx.beginPath();
           ctx.moveTo(ML, wy);
           ctx.lineTo(width - MR, wy);
@@ -1243,14 +1253,10 @@ export function FrontlineChart({
         }
       }
 
-      // 7. Fita de preço preenchida em área gradiente luminosa (assinatura original CLAREZA!)
+      // 7. Traçado de preço sobre os níveis de liquidação.
       if (pts.length > 1) {
         const visPts = pts.filter((p) => x(p.t) >= ML);
         if (visPts.length > 1) {
-          const firstX = x(visPts[0].t);
-          const lastX = x(visPts[visPts.length - 1].t);
-          const trendUp = visPts[visPts.length - 1].p >= visPts[0].p;
-          const tint = trendUp ? C.up : C.down;
 
           ctx.save();
           ctx.beginPath();
@@ -1263,30 +1269,16 @@ export function FrontlineChart({
             if (idx === 0) ctx.moveTo(px2, py2);
             else ctx.lineTo(px2, py2);
           });
-          // Margem escura: a linha separa-se das bandas de calor e das brasas
-          ctx.lineJoin = "round";
-          ctx.strokeStyle = hexA(C.bg, 0.8);
-          ctx.lineWidth = 7;
+          // Contorno estreito e halo pervinca mantêm o rasto legível sobre o calor.
+          ctx.strokeStyle = hexA(C.bg, 0.85);
+          ctx.lineWidth = 3.8;
           ctx.stroke();
-          // Glow sob a curva
-          ctx.strokeStyle = hexA(tint, 0.28);
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = hexA("#849aff", 0.42);
+          ctx.lineWidth = 2.7;
           ctx.stroke();
-          // Linha principal nítida em platina
-          ctx.strokeStyle = C.ink;
-          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = isPapel ? C.ink : "#f2f5ff";
+          ctx.lineWidth = 1.45;
           ctx.stroke();
-
-          // Preenchimento em área gradiente suave
-          ctx.lineTo(lastX, MT + plotH);
-          ctx.lineTo(firstX, MT + plotH);
-          ctx.closePath();
-          const areaG = ctx.createLinearGradient(0, py - 80, 0, MT + plotH);
-          areaG.addColorStop(0, hexA(tint, 0.16));
-          areaG.addColorStop(0.55, hexA(tint, 0.04));
-          areaG.addColorStop(1, hexA(C.bg, 0));
-          ctx.fillStyle = areaG;
-          ctx.fill();
           ctx.restore();
         }
       }
@@ -1317,7 +1309,12 @@ export function FrontlineChart({
           ctx.arc(em.x, em.y, r * 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = hexA(col, em.est ? 0.35 : 0.6 + 0.35 * heat);
+        ctx.strokeStyle = hexA(C.bg, 0.9);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(em.x, em.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = hexA(col, em.est ? 0.5 : 0.8 + 0.2 * heat);
         ctx.beginPath();
         ctx.arc(em.x, em.y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1332,7 +1329,7 @@ export function FrontlineChart({
         const big = embers
           .filter((em) => em.usd >= 100_000 && !em.est)
           .sort((a, b) => b.usd - a.usd)
-          .slice(0, DENSITY[levelRef.current].labels);
+          .slice(0, width < 500 ? 1 : DENSITY[levelRef.current].labels);
         ctx.font = `700 11.5px ${C.mono}, monospace`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -1638,10 +1635,10 @@ export function FrontlineChart({
       // Pulso localizado; o preço no eixo permanece estável.
       spawnSparks(nowX, py, d.battle.flowFrames);
       const beacon = (nowMs % 2000) / 2000;
-      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.45);
+      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.30);
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(nowX, py, 4 + beacon * 18, 0, Math.PI * 2);
+      ctx.arc(nowX, py, 4 + beacon * 10, 0, Math.PI * 2);
       ctx.stroke();
 
       // 9. Faíscas de fluxo, ondas de choque & partículas
@@ -1850,7 +1847,7 @@ export function FrontlineChart({
   }, [coin, subdued, t, fl, decimals, minUsd, onImpact]);
 
   const toggleLayer = (k: keyof Layers) =>
-    setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
+    setChoices((prev) => ({ ...prev, [k]: !layers[k] }));
 
   return (
     <div className="frontline-wrap relative h-full w-full overflow-hidden">

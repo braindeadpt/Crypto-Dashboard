@@ -1,9 +1,10 @@
 "use client";
 
+import styles from "./TapeV3.module.css";
 import { ControlIcon } from "@/components/brand/ControlIcon";
 import { useMemo, type Ref } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { formatNumber, type FormatLocale } from "@/lib/format";
+import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { LqBattleEvent, LqCasualties } from "@/lib/hooks/useLiquidateBattle";
 
 export type TapeEvent = {
@@ -66,7 +67,8 @@ export function LiquidationTape({
   const shortVal = totals24?.S24 ?? null;
   const sum = (longVal ?? 0) + (shortVal ?? 0);
   const showBalance = longVal != null && shortVal != null && sum > 0;
-  const longPct = showBalance ? (longVal / sum) * 100 : 50;
+  const longPct = showBalance ? (longVal / sum) * 100 : 0;
+  const total = longVal != null && shortVal != null ? sum : null;
   const sourceLabel = aggregate
     ? t("tapeSourceAggregate")
     : venueLive
@@ -82,40 +84,45 @@ export function LiquidationTape({
   );
 
   return (
-    <section className="liq-tape" aria-label={t("feedTitle")} data-testid="liquidation-tape">
+    <section className={`liq-tape ${styles.root}`} aria-label={t("feedTitle")} data-testid="liquidation-tape">
       <header className="liq-tape-head">
         <div>
           <h2><ControlIcon name="tape" />{t("feedTitle")}</h2>
-          <p>{sourceLabel}</p>
+          <p title={aggregate ? t("tapeMethodNote") : undefined}>{sourceLabel}</p>
         </div>
         <span className="liq-tape-conn">{connectionLabel}</span>
       </header>
 
-      <div className="liq-tape-totals">
-        <div className="is-long">
-          <span>{t("tapeLongs24")}</span>
-          <strong>
-            {longVal != null
-              ? formatNumber(longVal, fl, { compact: true, currency: "USD", decimals: 1 })
-              : "—"}
-          </strong>
+      <div className={styles.summary}>
+        <div className={styles.caption}>{t("tapeTotal24")}</div>
+        <strong className={styles.total} data-testid="liquidation-total-24h">{total != null ? formatNumber(total, fl, { compact: true, currency: "USD", decimals: 1 }) : "—"}</strong>
+        <div className="liq-tape-totals">
+          <div className="is-long">
+            <span>{t("tapeLongs24")}{showBalance ? ` · ${formatPct(longPct, 1, fl, false)}` : ""}</span>
+            <strong>
+              {longVal != null
+                ? formatNumber(longVal, fl, { compact: true, currency: "USD", decimals: 1 })
+                : "—"}
+            </strong>
+          </div>
+          <div className="is-short">
+            <span>{t("tapeShorts24")}{showBalance ? ` · ${formatPct(100 - longPct, 1, fl, false)}` : ""}</span>
+            <strong>
+              {shortVal != null
+                ? formatNumber(shortVal, fl, { compact: true, currency: "USD", decimals: 1 })
+                : "—"}
+            </strong>
+          </div>
         </div>
-        <div className="is-short">
-          <span>{t("tapeShorts24")}</span>
-          <strong>
-            {shortVal != null
-              ? formatNumber(shortVal, fl, { compact: true, currency: "USD", decimals: 1 })
-              : "—"}
-          </strong>
-        </div>
-      </div>
 
-      {showBalance && (
-        <div className="liq-tape-balance" aria-hidden="true">
-          <div className="liq-tape-balance-long" style={{ width: `${longPct}%` }} />
-          <div className="liq-tape-balance-short" style={{ width: `${100 - longPct}%` }} />
-        </div>
-      )}
+        {showBalance && (
+          <div className="liq-tape-balance" aria-hidden="true">
+            <div className="liq-tape-balance-long" style={{ width: `${longPct}%` }} />
+            <div className="liq-tape-balance-short" style={{ width: `${100 - longPct}%` }} />
+          </div>
+        )}
+
+      </div>
 
       {/* Estatísticas 24h (como Casualties da referência) */}
       {(totals24?.n24 != null || totals24?.big24?.usd != null || totals24?.mines24 != null) && (
@@ -172,7 +179,12 @@ export function LiquidationTape({
             }}
             className={`${e.side === "long" ? "is-long" : "is-short"}${e.est ? " is-est" : ""}${e.usd >= 500_000 ? " is-mega" : ""}`}
           >
-            <span className="liq-tape-side">{e.side === "long" ? "LONG" : "SHORT"}</span>
+            <span className="liq-tape-side" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d={e.side === "long" ? "M5 5l13 13M6 18h12V6" : "M5 19 18 6M6 6h12v12"} />
+              </svg>
+            </span>
             <strong className="liq-tape-amt">
               {e.est ? "~" : ""}
               {formatNumber(e.usd, fl, {
@@ -185,6 +197,7 @@ export function LiquidationTape({
               {clock.format(e.ts)}
             </time>
             <span className="liq-tape-meta">
+              <span className={styles.direction}>{t(e.side === "long" ? "tapeLongs24" : "tapeShorts24")}</span>
               {e.est
                 ? t("tapeEstimated")
                 : `${e.venue ?? "—"} · @ ${formatNumber(e.price, fl, {

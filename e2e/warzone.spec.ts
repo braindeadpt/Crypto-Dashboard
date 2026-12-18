@@ -498,6 +498,9 @@ test.describe("Warzone · página inicial", () => {
 
     const tape = page.getByTestId("liquidation-tape");
     const book = page.getByTestId("analyst-strip").locator(".cl-an-cell").nth(1);
+    const total = tape.getByTestId("liquidation-total-24h");
+    await expect(total).toHaveText(/133\s*M\s*\$/);
+    await expect(page.getByTestId("battle-narrative")).toContainText(/83,5\s*%/);
     await expect(tape, "o quadro agregado inicial está identificado").toContainText("cross-exchange · liquidate.fun");
     await expect(book, "o livro chega da fotografia").toContainText("77,7", { timeout: 20_000 });
     await expect(page.locator(".cl-live-badge").first(), "a primeira fotografia mostra a sua hora").toContainText(
@@ -513,6 +516,7 @@ test.describe("Warzone · página inicial", () => {
       "Quadro da liquidate.fun indisponível.",
     );
     await expect(page.locator(".liq-tape-totals strong"), "totais 24h velhos são retirados").toHaveText(["—", "—"]);
+    await expect(total).toHaveText("—");
     await expect(page.locator(".liq-stats-grid"), "estatísticas 24h velhas são retiradas").toHaveCount(0);
     await expect(book, "livro com mais de 90 s não fica como actual").not.toContainText("77,7");
     await expect(book).toContainText("—");
@@ -524,6 +528,7 @@ test.describe("Warzone · página inicial", () => {
     await page.clock.fastForward(16_000);
     await expect(page.locator(".liq-tape-totals strong").first(), "totais novos substituem a falha").toContainText("51");
     await expect(page.locator(".liq-tape-totals strong").nth(1)).toContainText("67");
+    await expect(total).toHaveText(/118\s*M\s*\$/);
     await expect(book, "a fotografia sem livro limpa o marcador antigo").not.toContainText("77,7");
     await expect(book).toContainText("—");
     await expect(page.locator(".liq-tape-list li:not(.liq-tape-empty)"), "recuperação continua sem duplicar o evento").toHaveCount(1);
@@ -533,6 +538,7 @@ test.describe("Warzone · página inicial", () => {
     await expect(page.locator(".cl-headline"), "fotografia fresca sem totais é parcial").toHaveText(
       "Totais de 24 h indisponíveis.",
     );
+    await expect(total).toHaveText("—");
     await expect(page.locator(".liq-tape-totals strong"), "totais ausentes ficam por preencher").toHaveText(["—", "—"]);
     const liqVital = page.locator("[data-testid=market-vitals-bar] .cl-vital-item").first();
     await expect(liqVital.locator(".cl-vital-when"), "quadro parcial não finge estar a ligar").toHaveText("indisponível");
@@ -592,6 +598,7 @@ test.describe("Warzone · página inicial", () => {
     await expect(page.locator(".cl-headline"), "zeros explícitos são dados, não ausência").toHaveText(
       "Sem liquidações registadas nas últimas 24 h.",
     );
+    await expect(page.getByTestId("liquidation-total-24h")).toHaveText(/0\s*\$/);
     await expect(page.locator(".liq-tape-totals strong")).toHaveText([/0\s*\$/, /0\s*\$/]);
     await expect(page.getByTestId("liquidation-tape")).toContainText("Sem liquidações observadas na fita.");
     await expect(page.getByTestId("liquidation-tape")).not.toContainText("Nenhuma liquidação corresponde ao filtro.");

@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./Warzone.module.css";
 import { ControlIcon } from "@/components/brand/ControlIcon";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -36,6 +37,10 @@ import type { HlTriggersView } from "@/lib/frente/lqTriggers";
 import { RecapStage } from "@/components/frente/RecapStage";
 import { WhaleOptionsStage } from "./WhaleOptionsStage";
 import { EtfHistory, FearDial, FundingScale } from "./VitalInstruments";
+
+const assetNames: Record<FrenteCoin, string> = {
+  BTC: "Bitcoin", ETH: "Ethereum", HYPE: "Hyperliquid", SOL: "Solana", XMR: "Monero",
+};
 
 type StageMode = "topology" | "recap" | "flow" | "intel" | "whales";
 type RailMode = "split" | "wire" | "liqs" | "session";
@@ -556,35 +561,18 @@ export function FrenteDesk({
     }
     const usd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
     const kind = shorts24 > longs24 * 1.25 ? "shorts" : longs24 > shorts24 * 1.25 ? "longs" : "both";
-    const up = chg != null && chg >= 0;
-    const down = chg != null && chg < 0;
-    const head =
-      kind === "shorts"
-        ? down
-          ? t("hlShortsButDown")
-          : t("hlShorts")
-        : kind === "longs"
-          ? up
-            ? t("hlLongsButUp")
-            : t("hlLongs")
-          : t("hlBoth");
-    const tone =
-      kind === "shorts" && !down ? "is-up" : kind === "longs" && !up ? "is-down" : "";
-    const parts: string[] = [
-      kind === "both"
-        ? t("hlSubBoth", { total: usd(longs24 + shorts24), longs: usd(longs24), shorts: usd(shorts24) })
-        : t("hlSub", {
-            main: usd(kind === "shorts" ? shorts24 : longs24),
-            mainSide: kind === "shorts" ? "shorts" : "longs",
-            other: usd(kind === "shorts" ? longs24 : shorts24),
-            otherSide: kind === "shorts" ? "longs" : "shorts",
-          }),
-    ];
-    if (chg != null) {
-      parts.push(
-        t(chg >= 0 ? "hlMoveUp" : "hlMoveDown", { pct: formatNumber(Math.abs(chg), fl, { decimals: 1 }) }),
-      );
-    }
+    const head = t.rich(kind === "shorts" ? "hlShorts" : kind === "longs" ? "hlLongs" : "hlBoth", {
+      side: (text) => <em>{text}</em>,
+    });
+    const main = Math.max(longs24, shorts24);
+    const sub = kind === "both"
+      ? t("hlSubBoth", { total: usd(longs24 + shorts24), longs: usd(longs24), shorts: usd(shorts24) })
+      : t("hlSub", {
+          main: usd(main),
+          share: formatPct((100 * main) / (longs24 + shorts24), 1, fl, false),
+          coin,
+        });
+    let estimate: string | null = null;
     // alavancagem estimada que ainda está a menos de 2 % do preço, do lado do caminho actual
     const levels = battle.heat?.levels ?? [];
     if (livePrice && levels.length) {
@@ -599,11 +587,11 @@ export function FrenteDesk({
       const side = kind === "shorts" ? "shorts" : kind === "longs" ? "longs" : above >= below ? "shorts" : "longs";
       const risk = side === "shorts" ? above : below;
       if (risk > 0) {
-        parts.push(t(side === "shorts" ? "hlRiskShorts" : "hlRiskLongs", { risk: usd(risk) }));
+        estimate = t(side === "shorts" ? "hlRiskShorts" : "hlRiskLongs", { risk: usd(risk) });
       }
     }
-    return { head, sub: parts.join(" "), tone };
-  }, [hasBoard, fallbackOn, venueFeeds, fbLiq.connection, fbState, coin, longs24, shorts24, chg, battle.heat, livePrice, fl, t]);
+    return { head, sub, estimate, tone: "" };
+  }, [hasBoard, fallbackOn, venueFeeds, fbLiq.connection, fbState, coin, longs24, shorts24, battle.heat, livePrice, fl, t]);
 
   const fng = context.fearGreedValue;
   const fngWord = (() => {
@@ -695,7 +683,7 @@ export function FrenteDesk({
 
   return (
     <MotionProvider readings={readings} realizedVolPct={volRealizedPct}>
-      <div ref={deskRef} className="cl-shell" data-focus={focused && !tv} data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
+      <div ref={deskRef} className={`cl-shell ${styles.desk}`} data-focus={focused && !tv} data-tv={tv} data-level={level} data-calm={calmMode} data-testid="frente-board" onKeyDown={navigateTabs}>
         {/* Faixa superior — 5 activos vivos em simultâneo */}
         <div className="cl-area-ribbon">
           <AssetRibbon
@@ -712,42 +700,51 @@ export function FrenteDesk({
           {/* Cabeçalho do activo + 3 vistas originais CLAREZA */}
           <header className="cl-stage-head">
             <div className="cl-stage-identity">
-              <div className="cl-stage-price-row">
-                <span className="cl-quote-asset" aria-hidden="true">{coin}</span>
-                <h1
-                  id="warzone-heading"
-                  className={`cl-hero-price${heroFlash === "up" ? " is-tick-up" : heroFlash === "down" ? " is-tick-down" : ""}`}
-                  data-testid="warzone-price"
-                >
-                  <span className="sr-only">Warzone · {coin} </span>
-                  {livePrice != null
-                    ? formatNumber(livePrice, fl, {
-                        decimals: livePrice >= 1000 ? 1 : livePrice >= 10 ? 2 : 3,
-                        currency: "USD",
-                      })
-                    : "—"}
-                </h1>
-                {chg != null && (
-                  <span className={`cl-chg-pill ${chg >= 0 ? "is-up" : "is-down"}`}>
-                    {chg >= 0 ? "▲ " : "▼ "}
-                    {formatPct(chg, 2, fl)}
-                    <small>24 h</small>
-                  </span>
+              <div className={styles.quote}>
+                <span className={styles.instrument} aria-hidden="true">
+                  {assetNames[coin]} / {coin} · USD
+                </span>
+                <div className="cl-stage-price-row">
+                  <h1
+                    id="warzone-heading"
+                    className={`cl-hero-price${heroFlash === "up" ? " is-tick-up" : heroFlash === "down" ? " is-tick-down" : ""}`}
+                    data-testid="warzone-price"
+                  >
+                    <span className="sr-only">Warzone · {coin} </span>
+                    {livePrice != null
+                      ? formatNumber(livePrice, fl, {
+                          decimals: livePrice >= 1000 ? 1 : livePrice >= 10 ? 2 : 3,
+                          currency: "USD",
+                        })
+                      : "—"}
+                  </h1>
+                  {chg != null && (
+                    <span className={`cl-chg-pill ${chg >= 0 ? "is-up" : "is-down"}`}>
+                      {chg >= 0 ? "▲ " : "▼ "}
+                      {formatPct(chg, 2, fl)}
+                      <small>24 h</small>
+                    </span>
+                  )}
+                </div>
+                {priceSrc && (
+                  <p className="cl-hero-src" suppressHydrationWarning>
+                    {boardTime && boardTotalsComplete && battle.price != null && !usesVenuePrice
+                      ? t("boardAt", { src: srcLq, time: boardTime })
+                      : priceSrc}
+                    {boardTime && (!boardTotalsComplete || usesVenuePrice || battle.price == null)
+                      ? ` · ${boardTotalsComplete ? t("boardAt", { src: srcLq, time: boardTime }) : t("boardShort", { time: boardTime })}`
+                      : ""}
+                  </p>
                 )}
               </div>
-              {priceSrc && (
-                <p className="cl-hero-src" suppressHydrationWarning>
-                  {boardTime && boardTotalsComplete && battle.price != null && !usesVenuePrice
-                    ? t("boardAt", { src: srcLq, time: boardTime })
-                    : priceSrc}
-                  {boardTime && (!boardTotalsComplete || usesVenuePrice || battle.price == null)
-                    ? ` · ${boardTotalsComplete ? t("boardAt", { src: srcLq, time: boardTime }) : t("boardShort", { time: boardTime })}`
-                    : ""}
-                </p>
-              )}
-              <div data-testid="battle-narrative">
+              <div data-testid="battle-narrative" className={styles.reading}>
                 <h2 className={`cl-headline ${headline.tone}`}>{headline.head}</h2>
                 <p className="cl-stage-summary">{headline.sub}</p>
+                {headline.estimate && (
+                  <p className={styles.estimate}>
+                    <span>{t("hlEstimate")}</span> {headline.estimate}
+                  </p>
+                )}
               </div>
             </div>
 

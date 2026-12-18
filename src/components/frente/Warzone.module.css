@@ -1,0 +1,150 @@
+.desk {
+  --edge: clamp(18px, 2vw, 42px);
+}
+.desk :global(.cl-stage-identity) {
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: var(--edge);
+  padding: clamp(14px, 2vh, 26px) var(--edge);
+}
+.quote { min-width: 0; }
+.instrument {
+  display: block;
+  color: var(--wz-muted);
+  font: 520 .68rem/1.35 var(--font-mono);
+  letter-spacing: .065em;
+  margin-bottom: 5px;
+}
+.desk:not([data-tv=true]) :global(.cl-hero-price) {
+  font: 610 clamp(2.4rem,3.8vw,4.8rem)/1.06 var(--font-display);
+  letter-spacing: -.055em;
+  font-variant-numeric: tabular-nums;
+}
+.desk :global(.cl-hero-src) { margin-top: 5px; font-size: .705rem; line-height: 1.3; }
+.desk :global(.cl-chg-pill) {
+  font: 660 .84rem var(--font-display);
+  padding: 0;
+  background: transparent;
+  white-space: nowrap;
+}
+.desk :global(.cl-chg-pill small) { color: var(--wz-muted); }
+.desk .reading[data-testid] {
+  grid-area: 1 / 2;
+  min-width: 0;
+  padding-left: var(--edge);
+  border-left: var(--wz-line);
+}
+.desk:not([data-tv=true]) .reading h2 {
+  color: var(--wz-ink);
+  font: 560 clamp(1.23rem,1.88vw,2.1rem)/1.16 var(--font-display);
+  letter-spacing: -.042em;
+  margin: 0 0 5px;
+}
+.reading em {
+  color: var(--accent);
+  font: italic 510 1.12em/1 var(--font-serif), Georgia, serif;
+  letter-spacing: -.025em;
+}
+.desk .reading :global(.cl-stage-summary) {
+  font: 460 clamp(.815rem,1vw,.99rem)/1.4 var(--font-sans);
+  color: var(--wz-muted);
+  margin: 0;
+  text-wrap: pretty;
+}
+.estimate {
+  margin-top: 7px;
+  color: var(--wz-muted);
+  font: 485 .775rem/1.35 var(--font-sans);
+  text-wrap: pretty;
+}
+.estimate span {
+  color: var(--accent);
+  font-weight: 640;
+  padding-right: 7px;
+  margin-right: 5px;
+  border-right: var(--wz-line);
+}
+.desk :global(.cl-asset-pill) {
+  background: var(--surface);
+  transition: background .2s ease, box-shadow .22s ease;
+}
+.desk :global(.cl-asset-pill:is(:hover,.is-active)) { background: var(--accent-dim); }
+.desk :global(.cl-asset-sym svg) { width: 21px; height: 21px; }
+.desk :global(.cl-asset-sym) { font: 700 .9rem var(--font-display); }
+.desk :global(.cl-asset-px) { font: 570 .9rem var(--font-display); letter-spacing: -.02em; }
+.desk :global(.cl-asset-chg) { font: 600 .77rem var(--font-display); }
+.desk :global(.cl-asset-pill.is-active) { box-shadow: inset 0 -2px var(--accent); }
+.desk :global(.cl-mode-seg button), .desk :global(.cl-rail-switch button) { font-weight: 540; }
+.desk :global(.cl-stage-controls) { background: var(--bg); padding-inline: calc(var(--edge) - 10px); }
+.desk :global(.cl-vital-v) { font-family: var(--font-display); letter-spacing: -.025em; }
+.desk :global(.cl-vital-item) { padding-inline: clamp(10px,1vw,22px); }
+
+@media (min-width:1180px) {
+  .desk :global(.cl-asset-pill) { min-height: 56px; padding: 8px clamp(14px,1.6vw,32px); }
+  .desk :global(.cl-mini-spark) { height: 27px; max-width: 84px; }
+}
+@media (min-width:1320px) {
+  .desk :global(.cl-asset-pill:has(.cl-asset-chg)) {
+    grid-template-columns: auto minmax(0,1fr) auto auto;
+    column-gap: .68vw;
+  }
+  .desk :global(.cl-asset-chg) { grid-area: 1 / 4 / 3; }
+  .desk :global(.cl-asset-px) { grid-row: 1 / 3; }
+}
+@media (max-width:960px) {
+  .desk :global(.cl-asset-px) { font-size: .775rem; }
+  .desk :global(.cl-stage-price-row) { gap: 7px; }
+}
+@media (max-width:760px) {
+  .desk { --edge: 16px; }
+  .desk :global(.cl-asset-pill) { min-height: 45px; }
+  .desk :global(.cl-asset-sym) { font-size: clamp(.67rem,3.15vw,.8rem); }
+  .desk :global(.cl-asset-sym svg) { width: 16px; height: 16px; }
+  .desk :global(.cl-asset-chg) { font-size: .69rem; }
+  .desk .quote { padding: 14px var(--edge) 0; }
+  .desk :global(.cl-stage-price-row), .desk :global(.cl-hero-src) { padding: 0; }
+  .desk :global(.cl-stage-price-row) { gap: 12px; }
+  .desk:not([data-tv=true]) :global(.cl-hero-price) { font-size: clamp(1.85rem,9.3vw,2.6rem); }
+  .desk :global(.cl-chg-pill) { margin: 0; font-size: .77rem; }
+  .desk :global(.cl-hero-src) { font-size: .65rem; }
+  .instrument { font-size: .61rem; }
+  .desk .reading[data-testid] { order: 0; border: 0; padding: 11px var(--edge) 13px; }
+  .desk:not([data-tv=true]) .reading h2 { font-size: clamp(1.045rem,4.87vw,1.35rem); margin-bottom: 3px; }
+  .desk .reading :global(.cl-stage-summary) { font-size: .81rem; }
+  .estimate { font-size: .72rem; margin-top: 4px; }
+  .desk :global(.cl-stage-controls) { padding-inline: 5px; }
+  .desk[data-focus=true] .reading { display: none; }
+  .desk[data-focus=true] .quote { padding-bottom: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk :global(.cl-asset-pill) { transition: none; }
+}
+@media (min-width:1180px) {
+  .desk :global(.cl-rail-stack.is-split .cl-rail-liqs) { flex: 1.58; }
+  .desk :global(.cl-rail-stack.is-split.is-analyst .cl-rail-liqs) { flex: 1.95; }
+}
+@media (min-width:1024px) {
+  .desk[data-level=operator] :global(.cl-layer-toggle) {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 34px; padding: 5px 10px;
+    background: var(--wz-card); color: var(--wz-ink);
+    border: var(--wz-line); border-radius: 5px; font-size: .79rem;
+  }
+  .desk[data-level=operator] :global(.cl-layer-toggle svg) { width: 16px; height: 16px; }
+  .desk[data-level=operator] :global(.cl-hud-layers:not(.is-open)) { display: none; }
+  .desk[data-level=operator] :global(.cl-hud-layers.is-open) {
+    position: absolute; display: grid; top: calc(100% + 4px); right: 0;
+    min-width: 154px; padding: 5px; background: var(--wz-card);
+    border: var(--wz-line); box-shadow: 0 12px 30px #0003;
+  }
+  .desk[data-level=operator] :global(.cl-hud-tr:has(.is-open)) { z-index: 13; }
+  .desk[data-level=operator] :global(.cl-hud-layers button) {
+    min-height: 36px; text-align: left; padding-inline: 10px;
+  }
+  .desk[data-level=operator] :global(.cl-hud-layers button.is-active)::after { content: "✓"; float: right; }
+}
+/* A 320 px a marca e todos os controlos continuam na mesma linha. */
+@media (max-width:374px) {
+  :global(body):has(.desk) :global(.cl-site-header .site-preferences) { gap: 1px; }
+  :global(body):has(.desk) :global(.cl-site-header .site-languages button) { padding-inline: 4px; }
+  :global(body):has(.desk) :global(.cl-site-header .site-theme) { padding-inline: 5px; }
+}
