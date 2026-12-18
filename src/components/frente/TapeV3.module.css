@@ -1,0 +1,106 @@
+.root {
+  --tape-rule: var(--wz-border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--wz-ink);
+}
+.root :global(.liq-tape-head) {
+  order: 2;
+  padding: 12px 20px 8px;
+  border-top: 1px solid var(--tape-rule);
+  border-bottom: 0;
+  align-items: flex-start;
+}
+.root :global(.liq-tape-head h2) { font-size: 1rem; letter-spacing: -.035em; }
+.root :global(.liq-tape-head p) { font-size: .65rem; }
+.root :global(.liq-tape-conn) { font: 500 .65rem var(--font-mono); color: var(--wz-muted); }
+.summary { order: 0; padding: 18px 20px 16px; }
+.caption {
+  font: 500 .68rem/1.3 var(--font-mono);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--wz-muted);
+}
+.total {
+  display: block;
+  margin: 5px 0 12px;
+  font: 650 clamp(1.7rem, 2.45vw, 2.65rem)/1.1 var(--font-display);
+  letter-spacing: -.065em;
+  font-variant-numeric: tabular-nums;
+}
+.root :global(.liq-tape-totals) {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+}
+.root :global(.liq-tape-totals > div) { padding: 0; border: 0; display: flex; flex-direction: column-reverse; gap: 2px; }
+.root :global(.liq-tape-totals > div:last-child) { text-align: right; }
+.root :global(.liq-tape-totals span) { font: 500 .68rem var(--font-sans); color: var(--wz-muted); }
+.root :global(.liq-tape-totals strong) { font-size: .93rem; margin: 0; }
+.root :global(.liq-tape-balance) { height: 6px; margin-top: 10px; gap: 2px; border-radius: 2px; overflow: hidden; }
+.root :global(.liq-stats-grid) { order: 1; }
+.root :global(.liq-tape-filters) {
+  order: 3;
+  margin: 0 20px 4px;
+  padding: 0;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+}
+.root :global(.liq-tape-filters button) {
+  min-width: 0;
+  padding: 6px 3px;
+  border-radius: 4px;
+  font: 550 .68rem var(--font-sans);
+}
+.root :global(.liq-tape-filters button.is-active) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--wz-card));
+  color: var(--wz-ink);
+}
+.root :global(.liq-tape-list) { order: 4; flex: 1 1 0; min-height: 45px; padding: 0 20px; }
+.root :global(.liq-tape-list li:not(.liq-tape-empty)) {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 9px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--tape-rule);
+}
+.root :global(.liq-tape-side) {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 1rem;
+}
+.root :global(.liq-tape-amt) { grid-column: 2; grid-row: 1; font-size: .88rem; }
+.root :global(.liq-tape-list time) { grid-column: 3; grid-row: 1; font-size: .65rem; }
+.root :global(.liq-tape-meta) { grid-column: 2 / 4; grid-row: 2; font-size: .7rem; }
+.root :global(.liq-dispatches) { order: 5; }
+.root :global(.liq-tape-empty) { padding: 12px 0; }
+@media (max-width: 600px) {
+  .summary { padding: 14px 16px; }
+  .root :global(.liq-tape-head) { padding-inline: 16px; }
+  .root :global(.liq-tape-filters) { margin-inline: 16px; }
+  .root :global(.liq-tape-list) { padding-inline: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root :global(.liq-tape-balance-long), .root :global(.liq-tape-balance-short) { transition: none; }
+}
+
+.direction { float: right; color: var(--impact-ink); margin-left: 6px; font-weight: 580; }
+.root :global(.liq-tape-meta) { display: block; }
+.root :global(.liq-tape-head h2) { letter-spacing: -.025em; }
+.root :global(.liq-tape-amt), .root :global(.liq-tape-totals strong) {
+  font: 610 .95rem/1.2 var(--font-display);
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
