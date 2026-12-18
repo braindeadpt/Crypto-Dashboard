@@ -45,6 +45,7 @@ export default async function MercadoPage({
   return (
     <MercadoDesk
       market={market}
+      stablecoins={regimeBundle?.defi?.stablecoins.map(({ symbol, name }) => ({ symbol, name }))}
       tradfi={tradfi}
       tokenized={tokenized}
       stockPerps={stockPerps}

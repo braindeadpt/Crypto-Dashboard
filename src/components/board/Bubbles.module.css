@@ -1,0 +1,81 @@
+.field {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--faint) 17%, transparent) .65px, transparent .85px);
+  background-size: 19px 19px;
+  isolation: isolate;
+}
+.field:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.key {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px clamp(14px, 2vw, 36px);
+  padding: 5px 0;
+  color: var(--muted);
+  font: 480 .78rem/1.35 var(--font-sans);
+  border-block: 1px solid var(--line);
+}
+.amber, .arc { display: inline-flex; align-items: center; gap: .45rem; }
+.amber::before, .arc::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--warn);
+}
+.arc::before {
+  border: 2px solid var(--line-strong);
+  border-right-color: var(--up);
+  border-top-color: var(--up);
+  transform: rotate(45deg);
+}
+.pause {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  min-width: 34px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.pause:hover, .pause:focus-visible { color: var(--accent); border-color: var(--accent); }
+.detail {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  z-index: 20;
+  max-height: calc(100% - 24px);
+  width: min(320px, calc(100% - 24px));
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 36px #0003;
+  padding: 18px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.detail a {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  min-height: 44px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: .82rem;
+  font-weight: 620;
+}
+.detail a:is(:hover, :focus-visible) { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .detail { animation: reveal .19s cubic-bezier(.2,.8,.2,1) both; }
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(5px); } }
+@media (max-width: 760px) {
+  .key { font-size: .705rem; position: relative; padding-right: 44px; column-gap: 12px; }
+  .key > span:first-child { width: 100%; }
+  .pause { position: absolute; right: 0; width: 38px; height: 38px; }
+  .detail { top: auto; bottom: 8px; right: 8px; width: calc(100% - 16px); }
+}
