@@ -1106,10 +1106,13 @@ test.describe("Warzone · toque no gráfico", () => {
     await page.routeWebSocket(/forceOrder/, () => undefined);
     await openHome(page, { level: "citizen" });
 
-    const chart = page.locator(".frontline-wrap [role=img]");
+    const wrap = page.locator(".frontline-wrap:visible");
+    const chart = wrap.locator(":scope > [role=img]");
+    const detail = wrap.getByTestId("chart-detail");
+    await expect(chart).toHaveCount(1);
     await chart.tap({ position: { x: 130, y: 210 } });
-    await expect(page.getByTestId("chart-detail")).toHaveText(/\d/);
+    await expect(detail).toHaveText(/\d/);
     await chart.tap({ position: { x: 130, y: 210 } });
-    await expect(page.getByTestId("chart-detail")).toHaveText("");
+    await expect(detail).toHaveText("");
   });
 });
