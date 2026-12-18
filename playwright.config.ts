@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3000;
@@ -25,6 +26,9 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run start",
+    env: {
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require="${path.resolve("e2e/stock-perps-fixture.cjs")}"`].filter(Boolean).join(" "),
+    },
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Dados reais da Binance e da liquidate.fun: o teste verifica a forma e a honestidade, não valores.
+// O servidor Playwright fixa as cotações da Binance. A liquidate.fun pode estar indisponível.
 test.describe("Mercado · acções em perpétuos", () => {
   test("MSTR e NVDA com fonte, hora, direcção e o aviso de que não é a acção na bolsa", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
