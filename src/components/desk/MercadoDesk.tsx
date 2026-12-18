@@ -2,6 +2,7 @@
 
 import {
   MarketBubbles,
+  bubbleChange,
   type BubbleAsset,
   type BubbleSizeBy,
   type BubbleWindow,
@@ -19,6 +20,7 @@ import type { StockPerp } from "@/lib/data/stockPerps";
 import type { TradfiSnapshot } from "@/lib/data/tradfi";
 import { StockPerpsStrip } from "./StockPerpsStrip";
 import type { ReadingSet } from "@/lib/reading";
+import { excludeStablecoins, type StablecoinIdentity } from "@/lib/data/bubbleAssets";
 import type { AssetQuote, MarketSnapshot } from "@/lib/types";
 import type { SeriesPoint } from "@/lib/stats";
 import { useLiveTicker } from "@/lib/hooks/useLiveTicker";
@@ -35,12 +37,14 @@ export function MercadoDesk({
   tradfi,
   market,
   tokenized = null,
+  stablecoins,
   stockPerps = null,
   layers,
   readings = null,
   volRealizedPct = null,
 }: {
   market: MarketSnapshot;
+  stablecoins?: StablecoinIdentity[];
   tradfi: TradfiSnapshot | null;
   tokenized?: TokenizedSnapshot | null;
   /** null = não pedido; [] = pedido e a Binance falhou. */
@@ -84,9 +88,6 @@ export function MercadoDesk({
   const [layer, setLayer] = useState<MapColorLayer>("price");
   const [query, setQuery] = useState("");
 
-  const sample = market.top.filter((a) => !a.missingChange24h && Number.isFinite(a.change24h));
-  const up = sample.filter((a) => a.change24h > 0).length;
-  const down = sample.filter((a) => a.change24h < 0).length;
   const stamp = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso))
     ? new Intl.DateTimeFormat(isPt ? "pt-PT" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }).format(Date.parse(iso))
     : "—";
@@ -104,6 +105,24 @@ export function MercadoDesk({
     return [...new Map([...base, ...tokens].map((a) => [a.id, a])).values()]
       .sort((a, b) => b.marketCap - a.marketCap);
   }, [universe, crypto, tokenized]);
+
+  // O mapa e a lista continuam a representar o universo completo.
+  const bubbleAssets = useMemo(() => {
+    const eligible = excludeStablecoins(activeAssets, stablecoins);
+    if (!live.lastUpdate) return eligible;
+    return eligible.map((asset) => {
+      const pair = `${asset.symbol.toUpperCase()}USDT`;
+      if (asset.assetClass !== "crypto" || !(pair === "BTCUSDT" || pair === "ETHUSDT" || pair === "SOLUSDT")) return asset;
+      const tick = live.quotes[pair];
+      return tick ? { ...asset, price: tick.price, change24h: tick.change24h, missingChange24h: false } : asset;
+    });
+  }, [activeAssets, stablecoins, live.quotes, live.lastUpdate]);
+
+  const changes = (view === "bubbles" ? bubbleAssets : market.top)
+    .map((asset) => bubbleChange(asset, view === "bubbles" ? win : "24h"))
+    .filter(Number.isFinite);
+  const up = changes.filter((value) => value > 0).length;
+  const down = changes.filter((value) => value < 0).length;
 
   const listRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -132,9 +151,11 @@ export function MercadoDesk({
             <small>{t("notFlow")}</small></div>
         </header>
         <div className="desk-breadth">
-          <span>{t("breadthLabel", { n: sample.length })}</span>
+          <span>{view === "bubbles"
+            ? t("bubbleBreadth", { n: changes.length, period: win })
+            : t("breadthLabel", { n: changes.length })}</span>
           <b className="text-up">▲ {up}</b>
-          <div aria-hidden="true"><i style={{flex:up}}/><i style={{flex:sample.length-up-down}}/><i style={{flex:down}}/></div>
+          <div aria-hidden="true"><i style={{flex:up}}/><i style={{flex:changes.length-up-down}}/><i style={{flex:down}}/></div>
           <b className="text-down">▼ {down}</b>
         </div>
 
@@ -269,6 +290,11 @@ export function MercadoDesk({
         </div>
 
         <div className="desk-legend">
+          {view === "bubbles" && (
+            <span data-testid="bubble-count">
+              {t("bubbleCount", { n: bubbleAssets.length })}
+            </span>
+          )}
           {view === "treemap" && t("area", { n: activeAssets.filter((a) => a.marketCap > 0).length, total: activeAssets.length })}
           {view === "treemap" && layer === "funding" && ` · Binance ${stamp(layers?.fundingAt)}`}
           {view === "treemap" && layer === "sector" && ` · CoinGecko ${stamp(layers?.sectorAt)}`}
@@ -276,15 +302,10 @@ export function MercadoDesk({
           {view === "bubbles" && live.lastUpdate && ` · Binance BTC/ETH/SOL ${stamp(new Date(live.lastUpdate).toISOString())}`}
         </div>
         <div key={universe} className="desk-stage" data-view={view}>
-          {view !== "list" && !activeAssets.some((a) => view === "bubbles" || a.marketCap > 0) && <p>{t("empty")}</p>}
-          {view === "bubbles" && activeAssets.length > 0 && (
-            <MarketBubbles
-              assets={activeAssets}
-              win={win}
-              sizeBy={sizeBy}
-              liveTicks={live.lastUpdate ? live.quotes : undefined}
-            />
-          )}
+          {view === "treemap" && !activeAssets.some((a) => a.marketCap > 0) && <p>{t("empty")}</p>}
+          {view === "bubbles" && (bubbleAssets.length
+            ? <MarketBubbles assets={bubbleAssets} win={win} sizeBy={sizeBy} />
+            : <p>{t(activeAssets.length ? "bubbleEmpty" : "empty")}</p>)}
 
           {view === "treemap" && activeAssets.some((a) => a.marketCap > 0) && (
             <div className="h-full">
