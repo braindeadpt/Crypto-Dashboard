@@ -94,7 +94,7 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
           </button>
         ))}
       </div>
-      <ul className="mt-4 space-y-1.5">
+      <ul className="mt-4 space-y-3">
         {rows.map((p) => {
           const w = ((sort === "apy" ? p.apy : p.tvlUsd) / max) * 100;
           return (
@@ -106,16 +106,16 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
               }}
               className="group"
             >
-              <div className="flex items-baseline justify-between gap-2 text-meta">
-                <span className="min-w-0 truncate">
-                  <span className="font-medium text-ink">{p.project}</span>{" "}
+              <div className="flex items-start justify-between gap-2 text-[0.81rem] leading-snug">
+                <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                  <span className="block font-semibold text-ink">{p.project}</span>{" "}
                   <span className="text-muted">{p.symbol}</span>
                   {p.apyReward != null && p.apyReward > 0 && (
                     <span className="ml-1 text-[10px] text-faint">⚡</span>
                   )}
-                  <span className="ml-2 text-meta text-faint">{p.chain}</span>
+                  <span className="ml-2 text-xs text-faint">{p.chain}</span>
                 </span>
-                <span className="shrink-0 font-mono tabular-nums">
+                <span className="shrink-0 text-right font-mono tabular-nums">
                   <span
                     className={
                       sort === "apy" ? "delta-up" : "text-faint"
@@ -124,7 +124,7 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
                     {formatPct(p.apy, 2, fl)}
                   </span>
                   <span
-                    className={`ml-3 ${
+                    className={`block ${
                       sort === "tvl" ? "text-ink" : "text-faint"
                     }`}
                   >
@@ -136,9 +136,9 @@ export function YieldBars({ pools }: { pools: YieldPool[] }) {
                   </span>
                 </span>
               </div>
-              <div className="mt-1 h-1.5 w-full bg-surface-3">
+              <div className="mt-1 h-1 w-full bg-surface-3">
                 <div
-                  className="h-full bg-accent transition-[width] duration-500 ease-out"
+                  className="h-full bg-accent motion-safe:transition-[width] duration-500 ease-out"
                   style={{ width: `${w.toFixed(1)}%` }}
                   aria-hidden
                 />

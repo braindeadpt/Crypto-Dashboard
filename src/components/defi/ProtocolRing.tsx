@@ -192,7 +192,7 @@ export function ProtocolRing({
 
         {/* Legenda ordenada — a posição do anel (exterior→interior) segue
             esta lista; a mesma ordem governa as duas metades da peça. */}
-        <ol className="min-w-0 space-y-1">
+        <ol className="min-w-0 space-y-2">
           {shown.map((p, i) => {
             const share = sum > 0 ? (p.tvl / sum) * 100 : 0;
             return (
@@ -215,7 +215,7 @@ export function ProtocolRing({
                   }}
                   aria-hidden
                 />
-                <span className="min-w-0 truncate text-ink">{p.name}</span>
+                <span className="min-w-0 font-sans text-ink [overflow-wrap:anywhere]">{p.name}</span>
                 <span className="ml-auto shrink-0 font-mono text-meta tabular-nums text-muted">
                   {fmtShare(share)}
                 </span>
