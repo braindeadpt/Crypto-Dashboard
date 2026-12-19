@@ -83,10 +83,27 @@ function Channels({ coin, win }: {coin: FrenteCoin; win: VenueWindow}) {
   const [kind, setKind] = useState<VenueRow["kind"]>("spot");
   const [inspect, setInspect] = useState("");
   const [paused, setPaused] = useState(false);
+  const detail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (inspect) detail.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [inspect]);
   const rows = data.rows.filter(r => r.kind === kind).sort((a,b) =>
     position(a.name) - position(b.name) || a.name.localeCompare(b.name));
   const current = rows.find(r => r.name === inspect);
-  const largest = Math.max(1,...rows.flatMap(r => [r.sell, r.buy]));
+  // A mesma escala para os dois lados. Cada faixa termina no seu lugar
+  // dentro da coluna de volume total, sem cruzar as restantes.
+  const largest = Math.max(1,...rows.filter(r => !excluded.includes(r.name)).flatMap(r => [r.sell, r.buy]));
+  const scale = 68 / largest;
+  const paths = (dir: "buy" | "sell") => {
+    let edge = (rows.length * 100 - data[kind][dir] * scale) / 2;
+    return rows.map(({name, [dir]: value}, index) => {
+      const width = excluded.includes(name) ? 0 : value * scale;
+      const end = edge + width / 2 - index * 100;
+      edge += width;
+      return { width, d: `M0 50 C138 50 176 ${end} 320 ${end}` };
+    });
+  };
+  const tracks = { sell: paths("sell"), buy: paths("buy") };
   const total = data[kind];
   const pct = (v: number | null) => v == null ? "—" : formatPct(v,1,locale,false);
   const tone = (v: number) => v > 0 ? "delta-up" : v < 0 ? "delta-down" : "";
@@ -94,42 +111,56 @@ function Channels({ coin, win }: {coin: FrenteCoin; win: VenueWindow}) {
   const available = status === "ready" && data.rows.length;
   const source = status === "ready" && !available ? "down" : status;
   return <div ref={root} data-still={paused || motion.subdued || !visible}>
-    <div className={s.meta}>
+    <div className={s.meta} data-state={source}>
       <span role="status" data-testid="venue-status">liquidate.fun · {time && `${t("capture")} ${time} · `}{t(source)}</span>
-      <span>{t("included",{n:data.all.count,total:data.rows.length + data.missing.length})}</span>
+      {available ? <span>{t("included",{n:data.all.count,total:data.rows.length + data.missing.length})}</span> : null}
       {excluded.length > 0 && <button onClick={() => setExcluded([])}>{t("reset")}</button>}
-      {!motion.subdued && <button onClick={() => setPaused(!paused)}>{t(paused ? "resume" : "pause")}</button>}
+      {!!available && !motion.subdued && <button onClick={() => setPaused(!paused)}>{t(paused ? "resume" : "pause")}</button>}
     </div>
-    <div className={s.summary}>
-      {kinds.map(k => <button key={k} aria-pressed={kind === k} onClick={() => {setKind(k);setInspect("");}}>
-        <span>{t(k)} · {coin} <small>{t("share")} <b data-testid={`${k}-share`}>{pct(data[k].buyPct)}</b></small></span>
-        <strong className={tone(data[k].net)}>{data[k].count ? delta(data[k].net) : "—"}</strong>
-      </button>)}
+    <div className={s.summary} hidden={!available}>
+      {kinds.map(k => {
+        const {net, count, buyPct} = data[k];
+        return <button key={k} aria-pressed={kind === k} onClick={() => {setKind(k);setInspect("");}}>
+          <span className={s.heading}>{t(k)} · {coin} <small>{t("net")}</small></span>
+          <strong className={tone(net)}>{count ? delta(net) : "—"}</strong>
+          <span className={s.ratios}>
+            <span>{t("sell")} <b>{pct(buyPct == null ? null : 100 - buyPct)}</b></span>
+            <span>{t("buy")} <b data-testid={`${k}-share`}>{pct(buyPct)}</b></span>
+          </span>
+          <span aria-hidden="true" className={s.meter}>
+            {buyPct != null && <>
+              <i style={{width: `${100 - buyPct}%`}} />
+              <i style={{width: `${buyPct}%`}} />
+            </>}
+          </span>
+        </button>;
+      })}
     </div>
-    <div className={s.note}>
-      <b>{opposite ? t("opposite") : t("net")}</b>
+    <div className={s.note} hidden={!available}>
+      <b>{opposite ? t("opposite") : total.net > 0 ? t("buyLead") : total.net < 0 ? t("sellLead") : t("title")}</b>
       <span>{t("legend")}</span>
     </div>
-    <div className={s.labels}><span>▼ {t("sell")} {total.count && money(total.sell) || "—"}</span>
-      <b>{t(kind)}</b><span>{total.count && money(total.buy) || "—"} {t("buy")} ▲</span>
+    <div className={s.labels} hidden={!available}>
+      <span>▼ {t("sell")} {total.count ? money(total.sell) : "—"}</span>
+      <b>{t(kind)}</b>
+      <span>{total.count ? money(total.buy) : "—"} {t("buy")} ▲</span>
     </div>
     <div className={s.river} data-dense={rows.length > 8} style={{"--rows":Math.max(1,rows.length)} as CSSProperties}>
-      {!rows.length && <p>{t(status === "waiting" ? status : source === "expired" ? source : "down")}</p>}
+      {!!available && !rows.length && <p>{t("down")}</p>}
       {rows.map((r,i) => {
         const active = !excluded.includes(r.name);
         const side = (dir:"sell"|"buy") => {
-          const value = r[dir];
-          const bend = ((rows.length - 1) / 2 - i) * 29;
-          const path = `M0 20 C 190 20 180 ${20+bend} 320 ${20+bend}`;
+          const {width, d} = tracks[dir][i];
           return <span className={s[dir]}>
-            <span>{money(value)}</span>
-            {value > 0 && active && <svg aria-hidden="true" viewBox="0 0 320 40" preserveAspectRatio="none">
-              <path d={path} strokeWidth={Math.max(0.5, 26*value/largest)} opacity=".38"/>
-              <path d={path} strokeWidth={Math.min(2.5,26*value/largest)} strokeDasharray="2 26" strokeLinecap="round"/>
+            <span>{money(r[dir])}</span>
+            {width > 0 && <svg aria-hidden="true" viewBox="0 0 320 100" preserveAspectRatio="none">
+              <path d={d} strokeWidth={width} opacity=".42"/>
+              <path d={d} strokeWidth={Math.min(2.6,width)} strokeDasharray="2 30" strokeLinecap="round"/>
             </svg>}
           </span>;
         };
-        return <button key={r.name} data-testid={`venue-${r.name}`} aria-expanded={current === r} data-selected={current === r}
+        return <button key={r.name} data-testid={`venue-${r.name}`} aria-expanded={current === r}
+          data-selected={current === r} data-included={active}
           onClick={() => setInspect(current === r ? "" : r.name)}>
           {side("sell")}
           <span className={s.name}>{r.name.replace(/ spot$/i,"")}<small className={tone(r.net)}>{active ? delta(r.net) : t("excluded")}</small></span>
@@ -137,7 +168,7 @@ function Channels({ coin, win }: {coin: FrenteCoin; win: VenueWindow}) {
         </button>;
       })}
     </div>
-    {current && <div className={s.detail}>
+    {current && <div ref={detail} className={s.detail}>
       <b>{current.name} · {t(kind)}</b>
       <span>{t("share")} {pct(current.total ? current.buy/current.total*100 : null)}</span>
       <span>{t("volume")} {money(current.total)}</span>

@@ -1,3 +1,5 @@
+import { closedHourlyBtcPoints } from "@/lib/data/binanceHourly";
+import { dailyFundingPoints } from "@/lib/data/binanceFunding";
 import { readSnapshot, writeSnapshot } from "@/lib/data/snapshotStore";
 import { flushHealth, recordError, recordOk } from "@/lib/data/health";
 import { http, type SourceId } from "@/lib/data/sources";
@@ -17,6 +19,7 @@ import {
 import {
   appendToday,
   dayKey,
+  utcToday,
   mergeDailyPoints,
   mergeHourlyPoints,
   realizedVolSeries,
@@ -87,18 +90,9 @@ export async function ingestHistorySeries(): Promise<{
       id: "funding_btc",
       src: "binance_rest",
       run: async () => {
-        const rows = await fetchJson<
-          { fundingRate: string; fundingTime: number }[]
-        >(`${FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000`);
-        // Last funding of each UTC day
-        const byDay = new Map<string, number>();
-        for (const r of rows) {
-          const t = dayKey(new Date(r.fundingTime).toISOString());
-          byDay.set(t, Number(r.fundingRate));
-        }
-        const points = [...byDay.entries()]
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([t, v]) => ({ t, v }));
+        const rows = await fetchJson<unknown>(`${FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000`);
+        const points = dailyFundingPoints(rows, utcToday());
+        if (!points.length) throw new Error("No completed BTCUSDT funding days");
         return {
           points,
           source: METRIC_META.funding_btc.bootstrap,
@@ -318,10 +312,7 @@ export async function ingestHistorySeries(): Promise<{
     const raw = await fetchJson<(string | number)[][]>(
       `${SPOT}/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=720`,
     );
-    const points: SeriesPoint[] = raw.map((k) => ({
-      t: new Date(Number(k[0])).toISOString().slice(0, 13),
-      v: Number(k[4]),
-    }));
+    const points = closedHourlyBtcPoints(raw, Date.now());
     series.price_btc_1h = {
       points: mergeHourlyPoints(
         prev?.series?.price_btc_1h?.points ?? [],

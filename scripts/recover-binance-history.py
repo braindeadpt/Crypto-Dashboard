@@ -102,17 +102,41 @@ def parse_hourly(day, stream):
     return points
 
 
-def last_funding(rows):
+def last_funding(rows, *, completed_only=False):
     points = {}
     for row in rows:
         try:
             at, rate = int(row[0]), float(row[1])
-            t = datetime.fromtimestamp(at / 1000, timezone.utc).date().isoformat()
+            stamp = datetime.fromtimestamp(at / 1000, timezone.utc)
+            if completed_only and (stamp.hour, stamp.minute, stamp.second) != (16, 0, 0):
+                continue
+            t = stamp.date().isoformat()
         except (TypeError, ValueError, OverflowError, OSError):
             continue
         if isfinite(rate) and (t not in points or at > points[t][0]):
             points[t] = (at, rate)
     return {t: p[1] for t, p in points.items()}
+
+
+def parse_funding(month, stream):
+    """Read settled funding rates from a Binance USD-M monthly archive."""
+    reader = csv.DictReader(stream)
+    if not {"calc_time", "last_funding_rate"}.issubset(reader.fieldnames or []):
+        raise ValueError("missing funding columns")
+
+    def valid_rows():
+        for row in reader:
+            try:
+                at = int(row["calc_time"])
+                rate = float(row["last_funding_rate"])
+                # Binance funding archives use Unix milliseconds.
+                stamp = datetime.fromtimestamp(at / 1000, timezone.utc)
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+            if stamp.strftime("%Y-%m") == month and isfinite(rate):
+                yield at, rate
+
+    return last_funding(valid_rows(), completed_only=True)
 
 
 def save_missing(history, metric, candidates, limit, origin="binance_archive"):
@@ -136,15 +160,18 @@ def recover_price_and_funding(history, today, days):
     load_day = lambda day: archive_points(SPOT, f"BTCUSDT-1h-{day}", lambda stream: parse_hourly(day, stream))
     with ThreadPoolExecutor(max_workers=4) as pool:
         prices = {t: v for points in pool.map(load_day, sorted(
-            day for day in targets if hours[day] < 24
+            day for day in targets if hours[day] < 24 and day >= (today - timedelta(days=30)).isoformat()
         )) for t, v in points.items()}
     funding = {}
     today_iso = today.isoformat()
+    # Monthly ZIPs can appear after their first dates have left the hourly window.
+    funding_targets = {(today - timedelta(days=i)).isoformat()
+                       for i in range(1, min(days, history["windowDays"]) + 1)}
     # Only completed months have a published archive. The normal ingest uses REST.
-    for month in sorted({day[:7] for day in targets - funding_days if day[:7] < today_iso[:7]}):
+    for month in sorted({day[:7] for day in funding_targets - funding_days if day[:7] < today_iso[:7]}):
         rows = archive_points(FUNDING, f"BTCUSDT-fundingRate-{month}", lambda stream:
-                              last_funding((r["calc_time"], r["last_funding_rate"]) for r in csv.DictReader(stream)))
-        funding.update({t: v for t, v in rows.items() if t in targets})
+                              parse_funding(month, stream))
+        funding.update({t: v for t, v in rows.items() if t in funding_targets})
     return {
         "price_btc_1h": save_missing(history, "price_btc_1h", prices, 720),
         "funding_btc": save_missing(history, "funding_btc", funding, history["windowDays"]),
@@ -157,7 +184,11 @@ def recover_funding_rest(history, today, days):
            f"&startTime={int(since.timestamp()) * 1000}")
     with urllib.request.urlopen(url, timeout=12) as response:
         rows = json.load(response)
-    points = last_funding((r["fundingTime"], r["fundingRate"]) for r in rows if r.get("symbol") == "BTCUSDT")
+    points = last_funding(
+        ((r.get("fundingTime"), r.get("fundingRate")) for r in rows
+         if isinstance(r, dict) and r.get("symbol") == "BTCUSDT"),
+        completed_only=True,
+    )
     points = {t: v for t, v in points.items() if since.date().isoformat() <= t < today.isoformat()}
     return save_missing(history, "funding_btc", points, history["windowDays"], "binance_rest")
 
@@ -183,7 +214,7 @@ def recover(history, today, days, load=download):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--days", type=int, choices=range(1, 31), default=30, metavar="1-30")
+    parser.add_argument("--days", type=int, choices=range(1, 91), default=90, metavar="1-90")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--funding-rest", action="store_true", help="also recover completed days from REST")
     args = parser.parse_args()
