@@ -30,7 +30,7 @@ export function WalletHoldings({view, explorer, summary, facts, children, qty, u
   const rows = positions(view, t("an.nativeRow"));
   const priced = rows.filter(r => r.value !== null);
   const leaders = rows.filter(r => r.share !== null && r.share > 0).slice(0, 4);
-  const selected = leaders.find(r=>r.key===picked);
+  const selected = rows.find(r=>r.key===picked);
   const sum = leaders.reduce((v,r) => v + (r.share ?? 0), 0);
   // A resposta pode omitir posições pequenas. O denominador é o total da fonte.
   const remainder = Math.max(0, 1 - sum);
@@ -63,7 +63,7 @@ export function WalletHoldings({view, explorer, summary, facts, children, qty, u
           {summary}
           <div className={s.jumps}>
             <button type="button" onClick={()=>document.getElementById("wallet-positions")?.scrollIntoView()}>{t("an.posTitle")} ↓</button>
-            <button type="button" onClick={()=>document.getElementById("wallet-activity")?.scrollIntoView()}>{t("activity")} ↓</button>
+            <button type="button" onClick={()=>document.getElementById("wallet-activity")?.scrollIntoView()}>{t("hold.activityJump")} ↓</button>
           </div>
         </div>
         <div className={s.allocation}>

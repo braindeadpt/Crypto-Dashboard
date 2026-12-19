@@ -1161,6 +1161,7 @@
   },
   "carteira": {
     "hold": {
+      "activityJump": "Transactions",
       "search": "Name, ticker or contract",
       "filter": "Filter holdings",
       "all": "All",

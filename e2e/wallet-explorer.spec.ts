@@ -18,6 +18,7 @@ for (const { locale, width } of [{ locale: "pt", width: 390 }, { locale: "en", w
     await page.goto(`/${locale}/ferramentas`, { waitUntil: "load" });
     await page.getByRole("button", { name: "Vitalik (ETH)" }).click();
     await expect(page.getByTestId("wallet-reading")).toBeVisible();
+    await expect(page.getByText(locale === "pt" ? /Actividade recente/i : /Recent activity/i)).toHaveCount(1);
 
     const picks = page.getByTestId("allocation-pick");
     const detail = page.getByTestId("position-detail");

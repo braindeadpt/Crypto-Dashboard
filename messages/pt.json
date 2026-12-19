@@ -1161,6 +1161,7 @@
   },
   "carteira": {
     "hold": {
+      "activityJump": "Movimentos",
       "search": "Nome, símbolo ou contrato",
       "filter": "Filtrar posições",
       "all": "Todas",
