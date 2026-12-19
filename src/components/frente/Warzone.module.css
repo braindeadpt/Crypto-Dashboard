@@ -6,6 +6,9 @@
   column-gap: var(--edge);
   padding: clamp(14px, 2vh, 26px) var(--edge);
 }
+@media (min-width: 1180px) and (max-height: 960px) {
+  .desk[data-level="analyst"] :global(.cl-stage-identity) { padding-block: 11px; }
+}
 .quote { min-width: 0; }
 .instrument {
   display: block;
@@ -108,7 +111,7 @@
   .desk :global(.cl-hero-src) { font-size: .65rem; }
   .instrument { font-size: .61rem; }
   .desk .reading[data-testid] { order: 0; border: 0; padding: 11px var(--edge) 13px; }
-  .desk:not([data-tv=true]) .reading h2 { font-size: clamp(1.045rem,4.87vw,1.35rem); margin-bottom: 3px; }
+  .desk:not([data-tv=true]) .reading h2 { font-size: clamp(1.045rem,4.87vw,1.35rem); min-height: 2lh; margin-bottom: 3px; }
   .desk .reading :global(.cl-stage-summary) { font-size: .81rem; }
   .estimate { font-size: .72rem; margin-top: 4px; }
   .desk :global(.cl-stage-controls) { padding-inline: 5px; }

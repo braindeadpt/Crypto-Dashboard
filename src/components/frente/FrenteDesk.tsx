@@ -251,6 +251,47 @@ export function FrenteDesk({
   const [candlesByCoin, setCandlesByCoin] = useState<
     Partial<Record<FrenteCoin, FrenteCandle[]>>
   >(() => ({ [initialCoin]: initialCandles }));
+  const [minuteCandlesByCoin, setMinuteCandlesByCoin] = useState<
+    Partial<Record<FrenteCoin, FrenteCandle[]>>
+  >({});
+  useEffect(() => {
+    if (!active) return;
+    const controllers = new Map<string, AbortController>();
+    const load = (interval: "1m" | "5m", limit: number) => {
+      if (document.hidden || controllers.has(interval)) return;
+      const controller = new AbortController();
+      controllers.set(interval, controller);
+      void fetch(`/api/frente/candles?coin=${coin}&interval=${interval}&limit=${limit}`, { signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<{ bars?: FrenteCandle[] }> : null)
+        .then((data) => {
+          const bars = data?.bars;
+          if (controller.signal.aborted || !bars?.length) return;
+          const update = interval === "1m" ? setMinuteCandlesByCoin : setCandlesByCoin;
+          update((previous) => ({ ...previous, [coin]: bars }));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (controllers.get(interval) === controller) controllers.delete(interval);
+        });
+    };
+    const refresh = () => { load("1m", 90); load("5m", 288); };
+    const onVisibility = () => {
+      if (document.hidden) {
+        controllers.forEach((controller) => controller.abort());
+        controllers.clear();
+      } else refresh();
+    };
+    refresh();
+    const minuteTimer = setInterval(() => load("1m", 90), 60_000);
+    const fiveMinuteTimer = setInterval(() => load("5m", 288), 5 * 60_000);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(minuteTimer);
+      clearInterval(fiveMinuteTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      controllers.forEach((controller) => controller.abort());
+    };
+  }, [active, coin]);
   const [heatmapByCoin, setHeatmapByCoin] = useState<
     Partial<Record<FrenteCoin, HeatmapData | null>>
   >(() => ({ [initialCoin]: expandHeat(initialHeatmap) }));
@@ -282,13 +323,6 @@ export function FrenteDesk({
     const controller = new AbortController();
     const { signal } = controller;
 
-    const candlesRequest = fetch(`/api/frente/candles?coin=${c}&interval=5m&limit=288`, { signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-      .then((d) => {
-        if (!signal.aborted) setCandlesByCoin((prev) => ({ ...prev, [c]: d.bars ?? [] }));
-      })
-      .catch(() => undefined);
-
     const heatRequest = fetch(`/api/frente/lqheat?coin=${c}&packed=1`, { signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
       .then((d) => {
@@ -310,7 +344,7 @@ export function FrenteDesk({
           .catch(() => undefined);
       });
     let finished = false;
-    void Promise.all([candlesRequest, heatRequest]).then(() => { finished = true; });
+    void heatRequest.then(() => { finished = true; });
     return () => {
       controller.abort();
       if (!finished) requested.delete(c);
@@ -885,9 +919,12 @@ export function FrenteDesk({
                     flowHistory={flowHistoryByCoin[coin]}
                     hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null}
                     candles={candles}
+                    minuteCandles={minuteCandlesByCoin[coin]}
                     heatmap={heatmap}
                     livePrice={livePrice}
-                    priceIsLive={active && (venueTickLive || battle.price != null)}
+                    quoteAt={!active ? null : usesVenuePrice || battle.price == null
+                      ? (venueTickLive ? tickAt ?? null : null)
+                      : battle.connection === "live" ? battle.lastMessageAt : null}
                     calmMode={!active || calmMode || !!recording}
                     liquidations={chartEvents}
                     minUsd={tapeLimits[filter]}

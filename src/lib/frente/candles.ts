@@ -12,7 +12,7 @@ export type FrenteCandle = {
   volume: number;
 };
 
-export type FrenteCandleInterval = "5m" | "15m" | "1h";
+export type FrenteCandleInterval = "1m" | "5m" | "15m" | "1h";
 
 const FAPI = http("binance_rest");
 
@@ -30,7 +30,7 @@ export async function fetchFrenteCandles(
 
   if (cfg.venue === "hyperliquid" && cfg.hlCoin) {
     const msPerBar =
-      interval === "5m" ? 5 * 60_000 : interval === "15m" ? 15 * 60_000 : 3_600_000;
+      interval === "1m" ? 60_000 : interval === "5m" ? 5 * 60_000 : interval === "15m" ? 15 * 60_000 : 3_600_000;
     const end = Date.now();
     const start = end - limit * msPerBar;
     const candles = await fetchHlCandles(cfg.hlCoin, interval, start, end).catch(
