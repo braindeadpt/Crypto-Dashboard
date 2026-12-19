@@ -3,7 +3,8 @@
 import type { WalletAnalysis, WalletView } from "@/lib/data/etherscan";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { MonthBars, ShareBar, WeekHourHeat, monthLabel } from "@/components/carteira/WalletCharts";
-import { WalletDonut } from "@/components/carteira/WalletViz";
+import { positions } from "@/lib/wallet/positions";
+import { WalletHoldings } from "./WalletHoldings";
 import { DataAge } from "@/components/explain/DataAge";
 import { cn, formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
@@ -135,7 +136,7 @@ export function WalletReport({
 
   return (
     <div className="mt-8 space-y-10" data-testid="wallet-report">
-      <Hero view={view} a={a} t={t} usd={usd} qty={qty} date={date} age={age} />
+      <Hero key={view.address+":"+view.chainId} view={view} a={a} t={t} usd={usd} qty={qty} date={date} age={age} explorer={explorer}>
 
       {deep === "loading" && (
         <p className="flex items-center gap-3 border-l-4 border-[var(--accent)] bg-[var(--accent-dim)] px-4 py-3 text-[0.9375rem] text-ink" role="status">
@@ -149,16 +150,11 @@ export function WalletReport({
         </p>
       )}
 
+      </Hero>
+
       {a && <Reading view={view} a={a} t={t} usd={usd} qty={qty} date={date} age={age} />}
 
       <div className="grid gap-x-10 gap-y-10 lg:grid-cols-12">
-        <Positions view={view} t={t} usd={usd} qty={qty} fl={fl} className={isBtc ? "lg:col-span-12" : "lg:col-span-8"} />
-        {!isBtc && (
-          <Panel title={t("an.compTitle")} className="lg:col-span-4">
-            <WalletDonut view={view} />
-          </Panel>
-        )}
-
         {a && !isBtc && (
           <Approvals a={a} t={t} date={date} qty={qty} explorer={explorer} className="lg:col-span-12" />
         )}
@@ -195,6 +191,7 @@ export function WalletReport({
 type Fmt = ReturnType<typeof useFmt>;
 
 function Hero({
+  children, explorer,
   view,
   a,
   t,
@@ -203,6 +200,7 @@ function Hero({
   date,
   age,
 }: {
+  children: ReactNode; explorer: string;
   view: WalletView;
   a: WalletAnalysis | undefined;
   t: T;
@@ -241,22 +239,24 @@ function Hero({
     },
   ];
   return (
-    <section className="overflow-hidden rounded-sm" data-testid="wallet-hero">
-      <div className="bg-[var(--accent)] px-5 pb-6 pt-5 text-[var(--bg)] sm:px-8">
-        <p className="font-mono text-[0.8125rem] uppercase tracking-[0.1em] opacity-90">
-          {t("an.heroLabel")} · {view.chainName}
-        </p>
-        <p className="mt-2 font-display text-[clamp(3rem,11vw,7.5rem)] font-semibold leading-[0.9] tracking-[-0.04em] tabular-nums">
+    <WalletHoldings view={view} explorer={explorer} qty={qty} usd={usd} summary={<>
+        <p>{t("an.heroLabel")} · {view.chainName}</p>
+        <strong>
           {view.estValueUsd != null ? usd(view.estValueUsd) : "—"}
-        </p>
+        </strong>
         <p className="mt-3 font-mono text-[0.9375rem] tabular-nums">
           {view.estValueUsd == null && <span className="mr-2">{t("an.heroNoValue")} ·</span>}
           {t("an.heroNative", { amount: qty(view.nativeBalance), symbol: view.nativeSymbol })}
         </p>
         <p className="mt-1 max-w-2xl text-[0.8125rem] opacity-90">{t("an.heroNote")}</p>
-        <DataAge at={view.updatedAt} warnAfterMs={5 * 60_000} className="mt-2 block font-mono text-[0.75rem] opacity-90" />
-      </div>
-      <dl className="grid grid-cols-2 border-x border-b border-line bg-surface lg:grid-cols-4">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
+          <a className="text-accent hover:underline" href={explorer+"/address/"+view.address} target="_blank" rel="noopener noreferrer">
+            {view.address.slice(0,8)}…{view.address.slice(-6)}
+          </a>
+          <DataAge at={view.updatedAt} warnAfterMs={5 * 60_000} />
+        </div>
+      </>} facts={
+      <dl className="grid grid-cols-2 border-y border-line lg:grid-cols-4">
         {facts.map((f, i) => (
           <div
             key={f.k}
@@ -269,8 +269,9 @@ function Hero({
             {f.hint && <dd className="mt-1 text-[0.8125rem] leading-snug text-muted">{f.hint}</dd>}
           </div>
         ))}
-      </dl>
-    </section>
+      </dl>}>
+      {children}
+    </WalletHoldings>
   );
 }
 
@@ -308,18 +309,15 @@ function Reading({
     out.push(t("an.readTxEvm", { n: a.totalTx, c: num(a.totalTx) }));
   }
   // maior posição com preço
-  const priced = [
-    ...(view.nativeUsd ? [{ s: view.nativeSymbol, v: view.nativeUsd }] : []),
-    ...view.tokens.filter((x) => x.usdValue != null && x.usdValue > 0).map((x) => ({ s: x.symbol, v: x.usdValue! })),
-  ].sort((x, y) => y.v - x.v);
+  const priced = positions(view, t("an.nativeRow")).filter(r => r.share != null && r.share > 0);
   if (view.estValueUsd != null && priced.length === 1) {
     out.push(t("an.readValueOne", { usd: usd(view.estValueUsd) }));
   } else if (view.estValueUsd != null && priced.length) {
     out.push(
       t("an.readValue", {
         usd: usd(view.estValueUsd),
-        top: priced[0].s,
-        pct: formatPct((priced[0].v / view.estValueUsd) * 100, 0, fl, false),
+        top: priced[0].symbol,
+        pct: formatPct((priced[0].share ?? 0) * 100, 1, fl, false),
       }),
     );
   } else {
@@ -361,123 +359,6 @@ function Reading({
         {out.join(" ")}
       </p>
     </section>
-  );
-}
-
-function Positions({
-  view,
-  t,
-  usd,
-  qty,
-  fl,
-  className,
-}: {
-  view: WalletView;
-  t: T;
-  usd: Fmt["usd"];
-  qty: Fmt["qty"];
-  fl: FormatLocale;
-  className?: string;
-}) {
-  const { show } = useExpertise();
-  const [all, setAll] = useState(false);
-  const total = view.estValueUsd ?? 0;
-  const rows = [
-    {
-      key: "native",
-      symbol: view.nativeSymbol,
-      name: t("an.nativeRow"),
-      amount: view.nativeBalance,
-      price: view.nativeUsd != null && view.nativeBalance > 0 ? view.nativeUsd / view.nativeBalance : null,
-      value: view.nativeUsd,
-      exact: true,
-      suspect: false,
-    },
-    ...view.tokens.map((x) => ({
-      key: x.contract,
-      symbol: x.symbol,
-      name: x.name,
-      amount: x.balanceEst,
-      price: x.usdPrice,
-      value: x.usdValue,
-      exact: !!x.balanceExact,
-      suspect: !!x.suspect,
-    })),
-  ];
-  // por defeito só o que tem preço (o resto é quase sempre pó ou spam); tudo à distância de um clique
-  const limit = show("walletLab") ? 12 : 6;
-  const pricedRows = rows.filter((r) => r.key === "native" || r.price != null);
-  const visible = all ? rows : pricedRows.slice(0, limit);
-  const hidden = rows.length - visible.length;
-  const priceFmt = (p: number) => formatNumber(p, fl, { currency: "USD", decimals: p >= 1000 ? 0 : p >= 1 ? 2 : p >= 0.01 ? 4 : 8 });
-
-  return (
-    <Panel
-      title={t("an.posTitle")}
-      className={className}
-      testId="wallet-positions"
-      reading={view.chainId !== "btc" ? <span className="text-[0.8125rem] text-muted">{t("an.posHint", { n: view.tokenScan.rows })}</span> : undefined}
-    >
-      <div className="overflow-x-auto" data-scroll-x>
-        <table className="w-full border-collapse text-left sm:min-w-[34rem]">
-          <thead>
-            <tr className="border-b border-line-strong font-mono text-[0.75rem] uppercase tracking-[0.08em] text-faint">
-              <th className="py-2 pr-3 font-normal">{t("an.colAsset")}</th>
-              <th className="py-2 pr-3 text-right font-normal">{t("an.colQty")}</th>
-              <th className="hidden py-2 pr-3 text-right font-normal sm:table-cell">{t("an.colPrice")}</th>
-              <th className="py-2 pr-3 text-right font-normal">{t("an.colValue")}</th>
-              <th className="hidden w-[22%] py-2 font-normal sm:table-cell">{t("an.colShare")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((r) => {
-              const share = total > 0 && r.value != null ? r.value / total : 0;
-              return (
-                <tr key={r.key} className="border-b border-line align-baseline">
-                  <td className="py-2.5 pr-3">
-                    <span className="font-display text-[1.0625rem] font-semibold text-ink">{r.symbol.slice(0, 14)}</span>
-                    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
-                      {r.key !== "native" && (r.exact ? <Badge tone="up">{t("an.badgeExact")}</Badge> : <Badge tone="muted">{t("an.badgeEst")}</Badge>)}
-                      {r.price == null && r.key !== "native" && (r.suspect ? <Badge tone="down">{t("an.badgeSpam")}</Badge> : <Badge tone="warn">{t("an.badgeNoPrice")}</Badge>)}
-                    </span>
-                    <span className="block max-w-[16rem] truncate text-[0.8125rem] text-muted" title={r.name}>
-                      {r.suspect ? "—" : r.name}
-                    </span>
-                  </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-[0.9375rem] tabular-nums text-ink">{qty(r.amount)}</td>
-                  <td className="hidden py-2.5 pr-3 text-right font-mono text-[0.875rem] tabular-nums text-muted sm:table-cell">{r.price != null ? priceFmt(r.price) : "—"}</td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-[0.9375rem] tabular-nums text-ink">
-                    {r.value != null && r.value >= 0.01 ? usd(r.value) : "—"}
-                    {/* no telemóvel o peso vem por baixo do valor */}
-                    {share > 0 && (
-                      <span className="block text-[0.75rem] text-muted sm:hidden">{formatPct(share * 100, share < 0.1 ? 1 : 0, fl, false)}</span>
-                    )}
-                  </td>
-                  <td className="hidden py-2.5 sm:table-cell">
-                    {share > 0 ? (
-                      <span className="flex items-center gap-2">
-                        <ShareBar frac={share} className="flex-1" />
-                        <span className="w-12 text-right font-mono text-[0.8125rem] tabular-nums text-muted">
-                          {formatPct(share * 100, share < 0.1 ? 1 : 0, fl, false)}
-                        </span>
-                      </span>
-                    ) : (
-                      <span className="font-mono text-[0.8125rem] text-faint">—</span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {(hidden > 0 || all) && rows.length > pricedRows.slice(0, limit).length && (
-        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 font-mono text-[0.8125rem] text-accent hover:underline">
-          {all ? t("an.posLess") : t("an.posMore", { n: rows.length })}
-        </button>
-      )}
-      {view.chainId === "btc" && <p className="mt-3 text-[0.875rem] text-muted">{t("tokensBtc")}</p>}
-    </Panel>
   );
 }
 

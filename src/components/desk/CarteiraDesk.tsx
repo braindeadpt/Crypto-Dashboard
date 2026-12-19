@@ -1,5 +1,6 @@
 "use client";
 
+import s from "./Carteira.module.css";
 import { Edition } from "@/components/brand/Edition";
 
 import {
@@ -24,7 +25,7 @@ import { useHashTab } from "@/lib/hooks/useHashTab";
 import { downloadBlob } from "@/lib/local/store";
 import { cn, formatNumber } from "@/lib/format";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 const BTC_RE =
@@ -53,9 +54,17 @@ export function CarteiraDesk() {
   const locale = useLocale();
   const [tab, setTab] = useHashTab(CARTEIRA_TABS, "analisar", CARTEIRA_ALIASES);
   const numLocale = locale === "pt" ? ("pt" as const) : ("en" as const);
+  const request = useRef(0);
+  const analysisRequest = useRef(0);
   const [input, setInput] = useState("");
   const [chain, setChain] = useState<WalletChainId>(1);
   const [view, setView] = useState<WalletView | null>(null);
+  const result = useRef<HTMLDivElement>(null);
+  const loadedAddress = view?.address;
+  useEffect(() => {
+    if (!loadedAddress || !window.matchMedia("(max-width: 900px)").matches) return;
+    result.current?.scrollIntoView({ block: "start" });
+  }, [loadedAddress]);
   const [allViews, setAllViews] = useState<WalletView[] | null>(null);
   const [agg, setAgg] = useState<{
     n: number;
@@ -63,6 +72,8 @@ export function CarteiraDesk() {
     symbol: string;
     usd: number | null;
     errors: number;
+    missingUsd: number;
+    network: WalletChainId;
   } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
@@ -87,7 +98,7 @@ export function CarteiraDesk() {
   const isBtc = BTC_RE.test(trimmed);
   // Auto-detect: a pasted BTC address switches the network for you.
   const effectiveChain: WalletChainId =
-    isBtc && chain !== "btc" ? "btc" : chain;
+    isBtc ? "btc" : chain === "btc" && ADDRESS_RE.test(trimmed) ? 1 : chain;
   const valid =
     effectiveChain === "btc" ? isBtc : ADDRESS_RE.test(trimmed);
   const usd = (v: number) =>
@@ -144,29 +155,35 @@ export function CarteiraDesk() {
 
   /** Pede a análise completa de uma vista já carregada e substitui-a quando chega. */
   async function deepen(address: string, chainId: WalletChainId) {
+    const id = ++analysisRequest.current;
     setDeep("loading");
     setDeepError("");
     try {
       const full = await fetchOne(address, chainId, "full");
+      if (id !== analysisRequest.current) return;
+      setAllViews(prev => prev?.map(item => item.chainId === chainId ? full : item) ?? null);
       // só substitui se o utilizador ainda estiver a ver o mesmo endereço/rede
       setView((cur) =>
         cur && cur.address === full.address && cur.chainId === full.chainId ? full : cur,
       );
       setDeep("ready");
     } catch (e) {
+      if (id !== analysisRequest.current) return;
       setDeep("error");
       setDeepError(explain(e instanceof Error ? e.message : "error", chainId));
     }
   }
 
-  async function loadHl(address: string) {
+  async function loadHl(address: string, id: number) {
     setHl({ status: "loading", view: null });
     try {
       const res = await fetch(`/api/wallet/hyperliquid?address=${encodeURIComponent(address)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const view = (await res.json()) as HlWalletView;
+      if (id !== request.current) return;
       setHl((cur) => (cur.status === "loading" ? { status: "ready", view } : cur));
     } catch {
+      if (id !== request.current) return;
       setHl({ status: "error", view: null });
     }
   }
@@ -176,25 +193,36 @@ export function CarteiraDesk() {
     setRateHit(false);
     setStatus("loading");
     setErrorMsg("");
+    const id = ++request.current;
+    ++analysisRequest.current;
+    setAgg(null);
     setView(null);
     setAllViews(null);
     setDeep("idle");
     setHl({ status: "idle", view: null });
     try {
-      setView(await fetchOne(address, chainId));
+      const result = await fetchOne(address, chainId);
+      if (id !== request.current) return;
+      setView(result);
       setStatus("idle");
       void deepen(address, chainId);
-      if (chainId !== "btc") void loadHl(address);
+      if (chainId !== "btc") void loadHl(address, id);
       else setHl({ status: "idle", view: null });
     } catch (e) {
+      if (id !== request.current) return;
       setStatus("error");
       setErrorMsg(explain(e instanceof Error ? e.message : "error", chainId));
     }
   }
 
   async function scanAll(address: string) {
+    setRateHit(false);
+    setLastQuery({address, chainId: 1});
     setStatus("loading");
     setErrorMsg("");
+    const id = ++request.current;
+    ++analysisRequest.current;
+    setAgg(null);
     setView(null);
     setAllViews(null);
     setDeep("idle");
@@ -202,6 +230,7 @@ export function CarteiraDesk() {
     const results = await Promise.allSettled(
       WALLET_CHAINS.map((c) => fetchOne(address, c.chainId)),
     );
+    if (id !== request.current) return;
     const ok = results
       .filter((r): r is PromiseFulfilledResult<WalletView> => r.status === "fulfilled")
       .map((r) => r.value);
@@ -218,11 +247,12 @@ export function CarteiraDesk() {
     setChain(ok[0].chainId);
     setStatus("idle");
     void deepen(address, ok[0].chainId);
-    void loadHl(address);
+    void loadHl(address, id);
   }
 
   /** Sum every saved address that matches the selected network's format. */
   async function sumSaved() {
+    const id = request.current;
     const matches = saved.filter((s) =>
       effectiveChain === "btc"
         ? BTC_RE.test(s.address)
@@ -234,9 +264,11 @@ export function CarteiraDesk() {
     const results = await Promise.allSettled(
       matches.map((s) => fetchOne(s.address, effectiveChain)),
     );
+    if (id !== request.current) return;
     let native = 0;
     let usd = 0;
     let anyUsd = false;
+    let missingUsd = 0;
     let errors = 0;
     let symbol = "";
     let n = 0;
@@ -251,9 +283,9 @@ export function CarteiraDesk() {
       if (r.value.estValueUsd != null) {
         usd += r.value.estValueUsd;
         anyUsd = true;
-      }
+      } else missingUsd++;
     }
-    setAgg({ n, native, symbol, usd: anyUsd ? usd : null, errors });
+    setAgg({ n, native, symbol, usd: anyUsd ? usd : null, errors, missingUsd, network:effectiveChain });
     setStatus("idle");
   }
 
@@ -296,7 +328,7 @@ export function CarteiraDesk() {
       chainId: 1,
     },
     {
-      label: "Bitcoin (BTC público)",
+      label: t("hold.btcDemo"),
       address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",
       chainId: "btc",
     },
@@ -335,38 +367,13 @@ export function CarteiraDesk() {
       ) : (
       <>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="rounded-xl border border-line bg-surface p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="wallet-address" className="text-label text-muted">
-              {t("addressLabel")}{" "}
-              {/* .text-label força maiúsculas: "0x" não pode virar "0X" */}
-              <span style={{ textTransform: "none" }}>(0x… / bc1…)</span>
-            </label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[0.6875rem] text-faint">
-                {isPt ? "Experimentar:" : "Try:"}
-              </span>
-              {DEMO_ADDRESSES.map((d) => (
-                <button
-                  key={d.address}
-                  type="button"
-                  onClick={() => {
-                    setInput(d.address);
-                    setChain(d.chainId);
-                    void lookup(d.address, d.chainId);
-                  }}
-                  className="rounded-md border border-line bg-bg px-2 py-0.5 font-mono text-[0.6875rem] text-muted transition hover:border-line-strong hover:text-ink"
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+      <div className={s.desk}>
+        <div className={s.query}>
+          <label htmlFor="wallet-address">{t("addressLabel")}</label>
+          <div className={s.entry}>
             <input
               id="wallet-address"
+              onKeyDown={e=>{if(e.key==="Enter" && !e.nativeEvent.isComposing && valid && status!=="loading") void lookup(trimmed,effectiveChain);}}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="0x… / bc1…"
@@ -397,7 +404,7 @@ export function CarteiraDesk() {
             <p className="mt-1.5 text-xs text-down">{t("invalidAddress")}</p>
           )}
 
-          <div className="mt-3.5 flex flex-wrap gap-1.5" role="radiogroup">
+          <div className={s.networks} role="radiogroup" aria-label={t("hold.network")}>
             {NETWORKS.map((c) => (
               <button
                 key={c.chainId}
@@ -417,7 +424,7 @@ export function CarteiraDesk() {
             ))}
           </div>
 
-          <p className="mt-4 rounded-lg border border-line bg-bg px-3 py-2.5 text-[0.75rem] text-muted">
+          <p className={s.privacy}>
             {t("privacy")}
           </p>
 
@@ -435,7 +442,7 @@ export function CarteiraDesk() {
                       setInput(a.address);
                       void lookup(
                         a.address,
-                        BTC_RE.test(a.address) ? "btc" : chain,
+                        BTC_RE.test(a.address) ? "btc" : chain === "btc" ? 1 : chain,
                       );
                     }}
                     className="chip hover:border-accent"
@@ -472,13 +479,13 @@ export function CarteiraDesk() {
             >
               {t("sumSaved")}
             </button>
-            {agg && (
+            {agg && agg.network === effectiveChain && (
               <div className="mt-2 border border-line bg-surface p-3">
                 <p className="text-label text-faint">
                   {t("sumSavedTitle", { n: agg.n })}
                 </p>
                 <p className="mt-1 font-mono text-sm text-ink">
-                  {formatNumber(agg.native, numLocale, { decimals: 6 })}{" "}
+                  {agg.n ? formatNumber(agg.native, numLocale, { decimals: 6 }) : "—"}{" "}
                   {agg.symbol}
                   {agg.usd != null && (
                     <span className="ml-2 text-muted">
@@ -486,6 +493,7 @@ export function CarteiraDesk() {
                     </span>
                   )}
                 </p>
+                {agg.missingUsd > 0 && <p className="text-sm text-muted">{t("hold.partialUsd", {n:agg.missingUsd})}</p>}
                 {agg.errors > 0 && (
                   <p className="mt-1 text-meta text-faint">
                     {t("sumSavedErrors", { n: agg.errors })}
@@ -559,47 +567,25 @@ export function CarteiraDesk() {
         )}
       </div>
 
-      {/* Painel lateral CLAREZA Pro (em desenvolvimento) */}
-      <aside className="flex flex-col justify-between rounded-xl border border-line bg-surface p-5">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-[1rem] font-semibold text-ink">
-              CLAREZA Pro
-            </h2>
-            <span className="rounded-full border border-line bg-bg px-2.5 py-0.5 font-mono text-[0.625rem] text-muted">
-              {isPt ? "Em desenvolvimento" : "In development"}
-            </span>
-          </div>
-          <p className="mt-2 text-[0.8125rem] leading-relaxed text-muted">
-            {isPt
-              ? "Análise avançada de portefólio read-only sem nunca pedir chaves privadas, preparada para investidores e contabilistas em Portugal."
-              : "Advanced read-only portfolio analytics without ever requesting private keys, tailored for investors and accountants."}
-          </p>
-          <ul className="mt-4 space-y-2 text-[0.78rem] text-muted">
-            <li className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
-              {isPt ? "Multi-carteira unificada (40+ redes via Bitquery)" : "Unified multi-wallet (40+ chains via Bitquery)"}
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
-              {isPt ? "PnL histórico, custo médio e exposição por protocolo DeFi" : "Historical PnL, cost basis and DeFi exposure"}
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
-              {isPt ? "Alertas de aprovações de risco e movimentos de carteira" : "Risky approval and wallet movement alerts"}
-            </li>
-            <li className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
-              {isPt ? "Exportação CSV estruturada de apoio ao TOC (IRS)" : "Structured CSV export for Portuguese tax prep"}
-            </li>
-          </ul>
-        </div>
-        <p className="mt-5 border-t border-line pt-3 font-mono text-[0.6875rem] text-faint">
-          {isPt
-            ? "100 % só de leitura · verificação gratuita já activa à esquerda"
-            : "100% read-only · free lookup active on the left"}
-        </p>
-      </aside>
+        <aside className={s.examples}>
+          <h2>{t("hold.try")}</h2>
+          {DEMO_ADDRESSES.map(d=><button key={d.address} type="button" aria-label={d.label}
+            onClick={()=>{setInput(d.address); setChain(d.chainId); void lookup(d.address,d.chainId);}}>
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              {d.chainId === "btc" ? <>
+                <circle cx="16" cy="16" r="15" fill="#ec9320" />
+                <path d="M12 9h6a3.5 3.5 0 0 1 0 7h-5m0-7v14m-1 0h7a3.5 3.5 0 0 0 0-7h-2M15 7v2m3-2v2m-3 14v2m3-2v2" stroke="white" strokeWidth="2" strokeLinecap="round" transform="rotate(13 16 16)" />
+              </> : <>
+                <path d="M16 1 6 17l10 5 10-5z" fill="var(--accent)"/>
+                <path d="m6 19 10 5 10-5-10 12z" fill="var(--accent)"/>
+                <path d="M16 1v21l10-5zm0 23v7l10-12z" fill="#061233" opacity=".42"/>
+              </>}
+            </svg>
+            <span>{d.label}<small>{d.address.slice(0,8)}…{d.address.slice(-6)}</small></span>
+            <span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></span>
+          </button>)}
+          <small>{t("hold.demoNote")}</small>
+        </aside>
       </div>
 
       {status === "error" && (
@@ -627,50 +613,25 @@ export function CarteiraDesk() {
         </section>
       )}
 
-      {/* Estado inicial rico: explica exactamente o que o utilizador vai obter (sem vazio preto) */}
-      {!view && status !== "loading" && (
-        <section className="mt-6 grid gap-4 md:grid-cols-3">
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <span className="font-mono text-[0.68rem] text-up">01 · SALDOS &amp; REDES</span>
-            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
-              {isPt ? "Visão multi-rede em segundos" : "Multi-chain overview in seconds"}
-            </h2>
-            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
-              {isPt
-                ? "Cola um endereço público (0x… ou bc1…) e consulta saldo nativo, estimativa em USD e tokens ERC-20 em Ethereum, Base, Arbitrum e Bitcoin — sem nunca ligar carteira nem assinar nada."
-                : "Paste any public address (0x… or bc1…) to inspect native balance, USD value and ERC-20 tokens across Ethereum, Base, Arbitrum and Bitcoin — zero wallet connect required."}
-            </p>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <span className="font-mono text-[0.68rem] text-up">02 · ACTIVIDADE ON-CHAIN</span>
-            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
-              {isPt ? "Histórico e fluxos verificáveis" : "Verifiable activity & flows"}
-            </h2>
-            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
-              {isPt
-                ? "Vê as transacções recentes com direcção (entrada/saída), contraparte, gráfico temporal de movimentos e ligação directa ao Etherscan ou mempool.space."
-                : "Inspect recent transactions with inflow/outflow direction, counterparties, activity timeline and direct links to Etherscan or mempool.space."}
-            </p>
-          </div>
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <span className="font-mono text-[0.68rem] text-up">03 · EXPORTAÇÃO FISCAL</span>
-            <h2 className="mt-1.5 font-display text-[1rem] font-semibold text-ink">
-              {isPt ? "CSV pronto para o teu TOC" : "CSV ready for your accountant"}
-            </h2>
-            <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
-              {isPt
-                ? "Guarda endereços localmente no navegador para somar saldos de várias carteiras e descarrega um CSV limpo com datas, montantes e hashes para preparar o IRS em Portugal."
-                : "Save addresses locally in your browser to aggregate multiple wallets and export a clean CSV with dates, amounts and hashes."}
-            </p>
-          </div>
-        </section>
-      )}
+      {!view && status === "idle" && <div className={s.guide}>
+        {(["balances","activity","export","pro"] as const).map(key=>
+          <details key={key}>
+            <summary>{t(`hold.${key}Title`)}</summary>
+            <p>{t(`hold.${key}Copy`)}</p>
+          </details>
+        )}
+      </div>}
+      <div ref={result} className={s.result}>
+      {allViews && allViews.length < WALLET_CHAINS.length && <p role="status" className={s.privacy}>
+        {t("hold.missingChains",{names:WALLET_CHAINS.filter(c=>!allViews.some(v=>v.chainId===c.chainId)).map(c=>c.name).join(", ")})}
+      </p>}
 
       {allViews && allViews.length > 1 && (
         <div className="mt-6 grid gap-2 sm:grid-cols-3">
           {allViews.map((v) => (
             <button
               key={v.chainId}
+              aria-pressed={view?.chainId === v.chainId}
               type="button"
               onClick={() => {
                 setView(v);
@@ -728,7 +689,7 @@ export function CarteiraDesk() {
             </button>
           </section>
 
-          <section className="mt-10 border-t-2 border-ink pt-3" data-testid="wallet-activity">
+          <section className="mt-10 scroll-mt-36 border-t-2 border-ink pt-3" id="wallet-activity" data-testid="wallet-activity">
             <div className="flex flex-wrap items-baseline justify-between gap-3">
               <h2 className="font-display text-title text-ink">{t("activity")}</h2>
               <div className="flex flex-wrap items-center gap-2">
@@ -836,6 +797,7 @@ export function CarteiraDesk() {
           </p>
         </>
       )}
+      </div>
       </>
       )}
     </div>
