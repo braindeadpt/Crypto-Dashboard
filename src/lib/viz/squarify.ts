@@ -178,3 +178,27 @@ function splitRect(
     ...splitRect(rest, x, y + hf, w, h - hf),
   ];
 }
+
+/** In reading order. Weight each row by its cell count so even an
+ * incomplete final row gives each asset exactly the same area. */
+export function equalGrid(ids: string[], width: number, height: number): TreemapRect[] {
+  const count = ids.length;
+  if (!count || width <= 0 || height <= 0) return [];
+  const target = Math.sqrt(count * height / width * 1.25);
+  let rows = Math.max(1, Math.min(count, Math.round(target)));
+  for (const candidate of [rows - 1, rows + 1]) {
+    if (candidate > 0 && count % rows && count % candidate === 0 && Math.abs(candidate - target) < 1)
+      rows = candidate;
+  }
+  const rects: TreemapRect[] = [];
+  for (let row = 0; row < rows; row++) {
+    const start = rects.length;
+    const columns = Math.ceil((count - start) / (rows - row));
+    const w = width / columns;
+    const h = height * columns / count;
+    for (let col = 0; col < columns; col++) {
+      rects.push({ id: ids[start + col], value: 1, x: w * col, y: height * start / count, w, h });
+    }
+  }
+  return rects;
+}
