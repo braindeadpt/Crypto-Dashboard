@@ -1,3 +1,4 @@
+import { dailyFundingPoints } from "./binanceFunding";
 import { cachedFetch } from "@/lib/cache";
 import { dailyPoints } from "@/lib/data/flowDays";
 import { http } from "@/lib/data/sources";
@@ -34,6 +35,38 @@ export async function recoverDailyOi(history: SeriesPoint[], today: string): Pro
   }).catch(() => []);
 
   return mergeDailyPoints(incoming.filter(({ t }) => t <= today), local, 90);
+}
+
+const DAY_MS = 86_400_000;
+
+/** Repair missing completed days in memory, preserving all archived values. */
+export async function recoverDailyFunding(history: SeriesPoint[], today: string): Promise<SeriesPoint[]> {
+  const local = mergeDailyPoints([], history, 90);
+  const end = Date.parse(today);
+  if (!Number.isFinite(end)) return local;
+  const start = end - 30 * DAY_MS;
+  const present = new Set(local.map(({ t }) => t));
+  let missing = false;
+  for (let time = start; time < end; time += DAY_MS) {
+    if (!present.has(new Date(time).toISOString().slice(0, 10))) {
+      missing = true;
+      break;
+    }
+  }
+  if (!missing) return local;
+  const incoming = await cachedFetch(`binance-funding-daily:BTCUSDT:${today}`, 60 * 60_000, async () => {
+    const res = await fetch(`${FAPI}/fapi/v1/fundingRate?symbol=BTCUSDT&limit=100`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(2500),
+      redirect: "error",
+    });
+    // Cache denials and temporary failures so one outage does not slow every page.
+    if (!res.ok) return [];
+    return dailyFundingPoints(await res.json(), today);
+  }).catch(() => []);
+  const missingPoints = incoming.filter(({ t }) =>
+    !present.has(t) && Date.parse(t) >= start && Date.parse(t) < end);
+  return mergeDailyPoints(missingPoints, local, 90);
 }
 
 async function binance<T>(path: string): Promise<T> {

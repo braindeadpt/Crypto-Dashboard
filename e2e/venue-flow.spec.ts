@@ -17,8 +17,13 @@ test("Fluxos separa bolsas, exclui mercados e recusa janelas em falta ou antigas
   const share = page.getByTestId("spot-share");
   await expect(share).toHaveText(/^50(?:,0)?\s*%$/);
   await expect(page.getByTestId("perp-share")).toHaveText(/^0(?:,0)?\s*%$/);
+  const ribbons = page.getByTestId("venue-Coinbase").locator("svg path:first-child");
+  await expect(ribbons).toHaveCount(2);
+  const widths = await ribbons.evaluateAll(paths => paths.map(path => Number(path.getAttribute("stroke-width"))));
+  expect(widths[1]).toBeCloseTo(4 * widths[0]);
   await page.getByTestId("venue-Coinbase").click();
   await page.getByTestId("venue-toggle").click();
+  await expect(ribbons).toHaveCount(0);
   await expect(share).toHaveText(/^20(?:,0)?\s*%$/);
   await page.getByTestId("venue-window-60").click();
   await expect(share).toHaveText("—");

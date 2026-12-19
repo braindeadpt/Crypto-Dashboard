@@ -119,8 +119,8 @@ export function buildCorrentes(
 
 /** Disk-only loader for server components. */
 export async function getCorrentes(): Promise<CorrentesData> {
-  const snap =
-    await readSnapshot<HistorySnapshot & { updatedAt?: string }>("history");
+  const { withDailyFunding } = await import("@/lib/history/runtime");
+  const snap = await withDailyFunding(await readSnapshot<HistorySnapshot & { updatedAt?: string }>("history"));
   const data = buildCorrentes(snap);
   return { ...data, updatedAt: snap?.updatedAt ?? null };
 }

@@ -52,7 +52,8 @@ export async function getHistoryContexts(
   windowDays: number;
   metrics: Partial<Record<HistoryMetricId, MetricContextApi>>;
 }> {
-  const snap = await readSnapshot<HistorySnapshot>("history");
+  const { withDailyFunding } = await import("@/lib/history/runtime");
+  const snap = await withDailyFunding(await readSnapshot<HistorySnapshot>("history"));
   const windowDays = snap?.windowDays ?? 90;
   const metrics: Partial<Record<HistoryMetricId, MetricContextApi>> = {};
 

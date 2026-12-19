@@ -134,7 +134,8 @@ export async function getHistoryDayDeltas(): Promise<{
   updatedAt: string | null;
   deltas: DayDelta[];
 }> {
-  const snap = await readSnapshot<HistorySnapshot>("history");
+  const { withDailyFunding } = await import("@/lib/history/runtime");
+  const snap = await withDailyFunding(await readSnapshot<HistorySnapshot>("history"));
   return {
     updatedAt: snap?.updatedAt ?? null,
     deltas: computeDayDeltas(snap?.series),

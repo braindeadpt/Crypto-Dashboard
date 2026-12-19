@@ -96,8 +96,8 @@ export function buildConcordancia(
 
 /** Disk-only loader. */
 export async function getConcordancia(): Promise<Concordancia> {
-  const snap =
-    await readSnapshot<HistorySnapshot & { updatedAt?: string }>("history");
+  const { withDailyFunding } = await import("@/lib/history/runtime");
+  const snap = await withDailyFunding(await readSnapshot<HistorySnapshot & { updatedAt?: string }>("history"));
   const data = buildConcordancia(snap);
   return { ...data, updatedAt: snap?.updatedAt ?? null };
 }

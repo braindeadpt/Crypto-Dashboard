@@ -124,7 +124,8 @@ export async function getRegimeHistory(): Promise<{
   days: RegimeDay[];
   updatedAt: string | null;
 }> {
-  const snap = await readSnapshot<HistorySnapshot>("history");
+  const { withDailyFunding } = await import("@/lib/history/runtime");
+  const snap = await withDailyFunding(await readSnapshot<HistorySnapshot>("history"));
   return {
     days: computeRegimeHistory(snap?.series),
     updatedAt: snap?.updatedAt ?? null,
