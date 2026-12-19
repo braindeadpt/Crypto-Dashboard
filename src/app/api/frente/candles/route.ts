@@ -4,7 +4,7 @@ import { isFrenteCoin } from "@/lib/frente/coins";
 
 export const revalidate = 60;
 
-const INTERVALS = new Set(["5m", "15m", "1h"]);
+const INTERVALS = new Set(["1m", "5m", "15m", "1h"]);
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   try {
     const bars = await fetchFrenteCandles(
       coin,
-      interval as "5m" | "15m" | "1h",
+      interval as "1m" | "5m" | "15m" | "1h",
       limit,
     );
     return NextResponse.json({ coin, interval, bars });

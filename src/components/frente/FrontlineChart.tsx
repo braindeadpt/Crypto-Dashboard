@@ -10,6 +10,8 @@ import { useMotion } from "@/lib/motion/useMotion";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
+import { chartSeries } from "@/lib/frente/chartSeries";
+import { heatIndexAt, heatWindow } from "@/lib/frente/heatWindow";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
@@ -162,6 +164,7 @@ export function FrontlineChart({
   coin,
   battle,
   candles,
+  minuteCandles,
   heatmap,
   livePrice,
   liquidations,
@@ -171,13 +174,14 @@ export function FrontlineChart({
   fallbackSrc,
   boardTime,
   flowSrc,
-  priceIsLive,
+  quoteAt,
   flowHistory,
   hlTriggers,
 }: {
   coin: FrenteCoin;
   battle: LqBattleState;
   candles: FrenteCandle[];
+  minuteCandles?: FrenteCandle[];
   heatmap: HeatmapData | null;
   livePrice: number | null;
   liquidations: SpawnLiq[];
@@ -191,7 +195,7 @@ export function FrontlineChart({
   /** Bolsa única de onde vem o volume; sem valor = agregado. */
   flowSrc?: string;
   /** false enquanto o preço é o do servidor: não se desenha como ponto de agora. */
-  priceIsLive: boolean;
+  quoteAt: number | null;
   /** Últimas 24 h de compras/vendas a mercado, só Binance (1 m) — histórico da faixa de volume. */
   flowHistory?: FlowBucket[];
   /** Analista: stops e take-profits pendentes na Hyperliquid (API paga da liquidate.fun). */
@@ -219,7 +223,7 @@ export function FrontlineChart({
     ...choices,
   }), [level, choices]);
 
-  const dataRef = useRef({ battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc });
+  const dataRef = useRef({ battle, candles, minuteCandles, heatmap, livePrice, quoteAt, liquidations, flowHistory, hlTriggers, flowSrc });
   const modeRef = useRef(viewMode);
   const winRef = useRef(winIdx);
   const zoomRef = useRef(zoomIdx);
@@ -227,7 +231,7 @@ export function FrontlineChart({
   const heatBmpRef = useRef<HTMLCanvasElement | null>(null);
   /** Versão Papel: as zonas frias ficam transparentes (no claro viravam um véu lilás). */
   const heatBmpLightRef = useRef<HTMLCanvasElement | null>(null);
-  const heatMetaRef = useRef<{ colMs: number; t0: number; priceTop: number } | null>(null);
+
   const gateRef = useRef<ReturnType<typeof createImpactGate> | null>(null);
   const seededRef = useRef(false);
   const lastFlowAtRef = useRef<number>(0);
@@ -242,6 +246,8 @@ export function FrontlineChart({
   const shakeRef = useRef({ y: 0, v: 0 });
   const agitRef = useRef(motion.agitation);
   const levelRef = useRef<ExpertiseLevel>(level);
+  const pinnedRef = useRef(false);
+  const clearReadoutRef = useRef<(() => void) | null>(null);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
   const detailRef = useRef<HTMLSpanElement>(null);
   const layerToggleRef = useRef<HTMLButtonElement>(null);
@@ -255,8 +261,8 @@ export function FrontlineChart({
   );
 
   useEffect(() => {
-    dataRef.current = { battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc };
-  }, [battle, candles, heatmap, livePrice, priceIsLive, liquidations, flowHistory, hlTriggers, flowSrc]);
+    dataRef.current = { battle, candles, minuteCandles, heatmap, livePrice, quoteAt, liquidations, flowHistory, hlTriggers, flowSrc };
+  }, [battle, candles, minuteCandles, heatmap, livePrice, quoteAt, liquidations, flowHistory, hlTriggers, flowSrc]);
 
   useEffect(() => {
     modeRef.current = viewMode;
@@ -295,6 +301,10 @@ export function FrontlineChart({
     shakeRef.current = { y: 0, v: 0 };
   }, [coin, subdued, viewMode, minUsd, winIdx, zoomIdx]);
 
+  useEffect(() => {
+    clearReadoutRef.current?.();
+  }, [coin, viewMode, minUsd, winIdx, zoomIdx]);
+
   const boardReady = battle.lastMessageAt != null && !battle.fallback;
   useEffect(() => {
     const take = gateRef.current;
@@ -311,12 +321,9 @@ export function FrontlineChart({
 
   // Bitmap offscreen do campo topográfico de liquidez
   useEffect(() => {
-    if (!heatmap || !heatmap.strips.length) {
-      heatBmpRef.current = null;
-      heatBmpLightRef.current = null;
-      heatMetaRef.current = null;
-      return;
-    }
+    heatBmpRef.current = null;
+    heatBmpLightRef.current = null;
+    if (!heatmap?.strips.length) return;
     const cols = heatmap.strips.length;
     const rows = heatmap.binCount;
     const cv = document.createElement("canvas");
@@ -330,14 +337,8 @@ export function FrontlineChart({
     cvL.height = rows * 3;
     const ctxL = cvL.getContext("2d");
     const imgL = ctxL ? ctxL.createImageData(cols, rows * 3) : null;
-    let maxV = 0;
-    for (const s of heatmap.strips) {
-      for (let i = 0; i < rows; i++) {
-        const v = (s.longs[i] || 0) + (s.shorts[i] || 0);
-        if (v > maxV) maxV = v;
-      }
-    }
-    if (!(maxV > 0)) return;
+    const since = Date.now() - WINDOWS[winIdx].ms;
+    const start = Math.max(0, heatmap.strips.findIndex(strip => strip.time * 1000 >= since) - 1);
     const raw = new Float32Array(cols * rows);
     for (let c = 0; c < cols; c++) {
       const strip = heatmap.strips[c];
@@ -345,41 +346,27 @@ export function FrontlineChart({
         raw[i * cols + c] = (strip.longs[i] || 0) + (strip.shorts[i] || 0);
       }
     }
-    const blur1d = (src: Float32Array, radius: number, horizontal: boolean) => {
-      const out = new Float32Array(src.length);
-      const b = horizontal ? cols : rows;
-      const n = horizontal ? rows : cols;
-      for (let line = 0; line < n; line++) {
-        for (let i = 0; i < b; i++) {
-          let sum = 0;
-          let cnt = 0;
-          for (let k2 = -radius; k2 <= radius; k2++) {
-            const j = i + k2;
-            if (j < 0 || j >= b) continue;
-            const idx = horizontal ? line * cols + j : j * cols + line;
-            sum += src[idx];
-            cnt++;
-          }
-          const idx = horizontal ? line * cols + i : i * cols + line;
-          out[idx] = sum / cnt;
-        }
-      }
-      return out;
-    };
-    const smooth = blur1d(blur1d(raw, 1, false), 1, true);
+    // Scale each window independently. Leave quiet cells transparent, with no
+    // temporal blur across missing samples or smoothing into adjacent levels.
     let maxS = 0;
-    for (let i = 0; i < smooth.length; i++) if (smooth[i] > maxS) maxS = smooth[i];
+    for (let c = start; c < cols; c++) {
+      for (let i=0; i<rows; i++) maxS = Math.max(maxS, raw[i*cols+c]);
+    }
     if (!(maxS > 0)) return;
-    for (let c = 0; c < cols; c++) {
+    for (let c = start; c < cols; c++) {
       for (let i = 0; i < rows; i++) {
-        const v = smooth[i * cols + c];
-        const k = Math.pow(clamp((v / maxS - 0.03) / 0.97, 0, 1), 1.05);
+        const v = raw[i * cols + c];
+        // The narrow windows can contain just one column. Retain the
+        // smaller observed levels close to the quote without filling zeros.
+        const k = winIdx <= 1
+          ? Math.sqrt(clamp(v / maxS, 0, 1))
+          : Math.pow(clamp((v / maxS - .035) / .965, 0, 1), .78);
         const row = rows - 1 - i;
         const [r, g, b] = heatRGB(k);
         // Duas linhas de cor e um intervalo fino tornam legíveis os níveis reais.
         for (let stripe = 0; stripe < 3; stripe++) {
           const o = ((row * 3 + stripe) * cols + c) * 4;
-          const stripeAlpha = stripe === 2 ? 0.30 : stripe === 1 ? 0.74 : 1;
+          const stripeAlpha = stripe === 2 ? .64 : .93;
           img.data[o] = r;
           img.data[o + 1] = g;
           img.data[o + 2] = b;
@@ -399,15 +386,8 @@ export function FrontlineChart({
       ctxL.putImageData(imgL, 0, 0);
       heatBmpLightRef.current = cvL;
     }
-    const t0 = heatmap.strips[0].time * 1000;
-    const t1 = heatmap.strips[cols - 1].time * 1000;
     heatBmpRef.current = cv;
-    heatMetaRef.current = {
-      colMs: cols > 1 ? (t1 - t0) / (cols - 1) : 300_000,
-      t0,
-      priceTop: heatmap.priceMin + (rows - 1) * heatmap.binSize,
-    };
-  }, [heatmap]);
+  }, [heatmap, winIdx]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -422,6 +402,7 @@ export function FrontlineChart({
     const screen = output;
     let economical = false;
     let invalid = true;
+    const seconds = new Intl.DateTimeFormat(fl, {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Europe/Lisbon"});
     const clock = new Intl.DateTimeFormat(fl, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Europe/Lisbon" });
 
     const readC = () => {
@@ -478,40 +459,48 @@ export function FrontlineChart({
 
     // Uma leitura por gesto, não um anúncio a cada fotograma do mercado.
     let announce = false;
-    let pinned = false;
     const describe = (text: string) => {
       if (announce && detail) detail.textContent = text;
       announce = false;
     };
     const onMove = (ev: PointerEvent) => {
-      if (ev.pointerType !== "mouse" || pinned) return;
+      if (ev.pointerType !== "mouse" || pinnedRef.current) return;
       const rect = wrap.getBoundingClientRect();
       mouseRef.current = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
       if (subdued) requestPaint();
     };
     const clearDetail = () => {
-      pinned = false;
+      pinnedRef.current = false;
       announce = false;
       if (detail) detail.textContent = "";
       mouseRef.current = null;
       if (subdued) requestPaint();
     };
+    clearReadoutRef.current = clearDetail;
     const onLeave = () => {
-      if (!pinned) clearDetail();
+      if (!pinnedRef.current) clearDetail();
     };
     const inspect = (x: number, y: number) => {
-      pinned = true;
+      pinnedRef.current = true;
       if (detail) detail.textContent = "";
       announce = true;
       mouseRef.current = { x, y };
       if (subdued) requestPaint();
     };
+    // A live headline can wrap between two taps. Test both the chart
+    // coordinates and the original touch position in the viewport.
+    let lastTap: { x: number; y: number; at: number } | null = null;
     const onTap = (ev: MouseEvent) => {
       const rect = wrap.getBoundingClientRect();
       const x = ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
       const prev = mouseRef.current;
-      if (pinned && prev && Math.hypot(prev.x - x, prev.y - y) < 14) return clearDetail();
+      const sameTouch = lastTap && ev.timeStamp - lastTap.at < 800 &&
+        Math.hypot(lastTap.x - ev.clientX, lastTap.y - ev.clientY) < 14;
+      lastTap = { x: ev.clientX, y: ev.clientY, at: ev.timeStamp };
+      if (pinnedRef.current && prev && (sameTouch || Math.hypot(prev.x - x, prev.y - y) < 14)) {
+        return clearDetail();
+      }
       wrap.focus({ preventScroll: true });
       inspect(x, y);
     };
@@ -520,12 +509,15 @@ export function FrontlineChart({
       if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
       if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(ev.key)) return;
       ev.preventDefault();
+      lastTap = null;
       const profile = modeRef.current === "profile";
       const prev = mouseRef.current ?? { x: width / 2, y: height / 2 };
       const dx = ev.key === "ArrowRight" ? 12 : ev.key === "ArrowLeft" ? -12 : 0;
       const dy = ev.key === "ArrowDown" ? 12 : ev.key === "ArrowUp" ? -12 : 0;
-      inspect(clamp(prev.x + dx, profile ? 56 : 14, width - (profile ? 56 : 86)),
-        clamp(prev.y + dy, 56, height - 90));
+      const margin = width < 620 ? 14 : 32;
+      const rail = layersRef.current.heat && profileAt(Date.now()).levels.length ? (width < 500 ? 23 : 62) : 6;
+      inspect(clamp(prev.x + dx, profile ? margin : 14, width - (profile ? margin : (width < 500 ? 66 : 82) + rail) - 1),
+        clamp(prev.y + dy, profile ? (width < 760 ? 124 : 104) : 60, height - (profile ? 52 : 91)));
     };
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
@@ -632,238 +624,183 @@ export function FrontlineChart({
       }
     };
 
-    const drawMirroredWave = (ml: number, plotW: number, yBase: number, waveH: number) => {
-      const tl = dataRef.current.battle.timeline24h;
-      const mid = yBase + waveH / 2;
-      ctx.strokeStyle = hexA(C.grid, 0.12);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(ml, mid);
-      ctx.lineTo(ml + plotW, mid);
-      ctx.stroke();
-
-      if (!tl.length) return;
-      const bw = plotW / tl.length;
-      const maxT = Math.max(...tl.map((b) => Math.max(b.l, b.s)), 1);
-      for (let i = 0; i < tl.length; i++) {
-        const b = tl[i];
-        const bx = ml + i * bw;
-        if (b.s > 0) {
-          const sh = clamp(Math.pow(b.s / maxT, 0.52) * (waveH * 0.46), 1, waveH * 0.46);
-          ctx.fillStyle = hexA(C.up, 0.78);
-          ctx.fillRect(bx, mid - sh, Math.max(1, bw - 0.6), sh);
-        }
-        if (b.l > 0) {
-          const lh = clamp(Math.pow(b.l / maxT, 0.52) * (waveH * 0.46), 1, waveH * 0.46);
-          ctx.fillStyle = hexA(C.down, 0.78);
-          ctx.fillRect(bx, mid, Math.max(1, bw - 0.6), lh);
-        }
+    let cached: {hm: HeatmapData | null; at: number; ms: number; span: ReturnType<typeof heatWindow>} | undefined;
+    function getWindow(hm: HeatmapData | null, now: number, ms: number) {
+      if (!cached || cached.hm !== hm || cached.ms !== ms || now - cached.at >= 5000) {
+        cached = {hm, at: now, ms, span:heatWindow(hm,now,ms)};
       }
+      return cached.span;
+    }
+
+    // Snapshot for LIVE, or the mean of observed price levels for the selected window.
+    const profileAt = (now: number) => {
+      const d = dataRef.current;
+      const hm = d.heatmap;
+      const live = d.battle.heat;
+      const win = WINDOWS[winRef.current];
+      const span = getWindow(hm, now, win.ms);
+      const hasLive = !!(live?.grid && live.live?.length && live.grid.step > 0);
+      const useLive = hasLive && (win.key === "LIVE" || !span.indices.length);
+      const point = win.key === "LIVE" && !useLive && hm && span.indices.length
+        ? hm.strips[span.indices[span.indices.length - 1]] : null;
+      const levels: {p:number;usd:number}[] = [];
+      if (useLive && live?.grid) {
+        const {pTop, step, unit, n} = live.grid;
+        for (let i=0; i<Math.min(n,live.live.length); i++) {
+          const usd = live.live[i] * step / Math.max(1,unit || 100);
+          if (Number.isFinite(usd) && usd >= 0) levels.push({p:pTop-i*step,usd});
+        }
+      } else if (hm && span.indices.length) {
+        span.means.forEach((v,i)=>{
+          const usd = point ? (point.longs[i] || 0) + (point.shorts[i] || 0) : v;
+          levels.push({p:hm.priceMin + hm.binSize*i,usd});
+        });
+      }
+      const label = useLive ? (d.battle.lastMessageAt
+        ? t("desk.lastBoard", { time: seconds.format(d.battle.lastMessageAt) }) : t("desk.snapshotOnly")) :
+        span.indices.length === 1 || point ? t("desk.singleSample",{time:clock.format(span.last ?? now)}) :
+        t("desk.meanSamples",{n:span.indices.length});
+      const caption = levels.length ? label : t("desk.noProfile");
+      return { levels, caption, binStep: useLive ? live?.grid.step : hm?.binSize };
     };
 
-    const drawProfile = (price: number) => {
-      const d = dataRef.current;
-      const liveHeat = d.battle.heat;
-      const ML = 56;
-      const MR = 56;
-      const MT = 56;
-      const WAVE_H = 34;
-      const MB = 30 + WAVE_H;
-      const plotW = Math.max(140, width - ML - MR);
-      const plotH = Math.max(100, height - MT - MB);
-
-      const zoomPct = ZOOMS[zoomRef.current].pct || 0.03;
-      const pLo = price * (1 - zoomPct);
-      const pHi = price * (1 + zoomPct);
-      const px = (p: number) => ML + ((p - pLo) / (pHi - pLo)) * plotW;
-
-      // Grelha vertical limpa
-      const step = niceStep(pHi - pLo);
-      ctx.strokeStyle = hexA(C.grid, 0.17);
-      ctx.setLineDash([3, 5]);
-      ctx.fillStyle = C.muted;
-      ctx.font = `11px ${C.mono}, monospace`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      for (let p = Math.ceil(pLo / step) * step; p <= pHi; p += step) {
-        const gx = Math.round(px(p)) + 0.5;
-        ctx.beginPath();
-        ctx.moveTo(gx, MT);
-        ctx.lineTo(gx, MT + plotH);
-        ctx.stroke();
-        ctx.fillText(formatNumber(p, fl, { decimals }), gx, MT + plotH + 8);
-      }
-
-      ctx.setLineDash([]);
-      if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
-        const { pTop, step: hStep, n, unit } = liveHeat.grid;
-        const scale = hStep / Math.max(1, unit || 100);
-        const bins: { p: number; usd: number }[] = [];
-        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
-          const p = pTop - r * hStep;
-          if (p < pLo || p > pHi) continue;
-          bins.push({ p, usd: (liveHeat.live[r] || 0) * scale });
-        }
-        bins.sort((a, b) => a.p - b.p);
-        const maxBar = Math.max(...bins.map((b) => b.usd), 1);
-
-        const longsBins = bins.filter((b) => b.p <= price).reverse();
-        const shortsBins = bins.filter((b) => b.p > price);
-        let accL = 0;
-        const cumL = longsBins.map((b) => ({ p: b.p, cum: (accL += b.usd) }));
-        let accS = 0;
-        const cumS = shortsBins.map((b) => ({ p: b.p, cum: (accS += b.usd) }));
-        const maxCum = Math.max(accL, accS, 1);
-
-        // Áreas cumulativas preenchidas com gradiente suave (original CLAREZA!)
-        const drawAreaCurve = (pts2: { p: number; cum: number }[], col: string) => {
-          if (pts2.length < 2) return;
-          ctx.beginPath();
-          pts2.forEach((pt, idx) => {
-            const cx = px(pt.p);
-            const cy = MT + plotH - (pt.cum / maxCum) * (plotH * 0.85);
-            if (idx === 0) ctx.moveTo(cx, cy);
-            else ctx.lineTo(cx, cy);
-          });
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 2;
-          ctx.stroke();
-          ctx.lineTo(px(pts2[pts2.length - 1].p), MT + plotH);
-          ctx.lineTo(px(pts2[0].p), MT + plotH);
-          ctx.closePath();
-          const g = ctx.createLinearGradient(0, MT, 0, MT + plotH);
-          g.addColorStop(0, hexA(col, 0.2));
-          g.addColorStop(1, hexA(col, 0.01));
-          ctx.fillStyle = g;
-          ctx.fill();
-        };
-        // cor = efeito no preço: longs liquidados vendem (▼ rosa), shorts compram (▲ verde)
-        drawAreaCurve(cumL, C.down);
-        drawAreaCurve(cumS, C.up);
-
-        // Barras arredondadas por nível de preço
-        const barW = Math.max(2.5, (hStep / (pHi - pLo)) * plotW - 1.5);
-        for (const b of bins) {
-          if (b.usd <= 0) continue;
-          const bh = (b.usd / maxBar) * (plotH * 0.68);
-          const bx = px(b.p) - barW / 2;
-          ctx.fillStyle = hexA(b.p <= price ? C.down : C.up, 0.68);
-          drawRoundRect(ctx, bx, MT + plotH - bh, barW, bh, 2);
-          ctx.fill();
-        }
-
-        // Etiquetas arredondadas dos maiores ímanes de liquidez
-        const peaks = [...bins].filter((b) => b.usd > maxBar * 0.28).sort((a, b) => b.usd - a.usd);
-        const placedX: { x: number; w: number }[] = [];
-        for (const pk of peaks) {
-          if (placedX.length >= 6) break;
-          const bx = px(pk.p);
-          const bh = (pk.usd / maxBar) * (plotH * 0.68);
-          const by = clamp(MT + plotH - bh - 24, MT + 18, MT + plotH - 26);
-          const col = pk.p <= price ? C.down : C.up;
-          const lbl = formatNumber(pk.usd, fl, { compact: true, currency: "USD", decimals: 1 });
-          ctx.font = `600 11px ${C.mono}, monospace`;
-          const lw = ctx.measureText(lbl).width + 12;
-          if (bx < lw / 2 || bx + lw / 2 > width ||
-            placedX.some((p) => Math.abs(p.x - bx) < (p.w + lw) / 2 + 6)) continue;
-          placedX.push({ x: bx, w: lw });
-          drawRoundRect(ctx, bx - lw / 2, by, lw, 18, 5);
-          ctx.fillStyle = hexA(C.panel, 0.95);
-          ctx.fill();
-          ctx.strokeStyle = hexA(col, 0.6);
-          ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(lbl, bx, by + 9);
-        }
-
-        ctx.fillStyle = C.muted;
-        ctx.font = `600 11px ${C.sans}, sans-serif`;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText(
-          `Longs abaixo · ${formatNumber(accL, fl, { compact: true, currency: "USD", decimals: 1 })}`,
-          ML + 6,
-          MT + 6,
-        );
-        ctx.textAlign = "right";
-        ctx.fillText(
-          `Shorts acima · ${formatNumber(accS, fl, { compact: true, currency: "USD", decimals: 1 })}`,
-          width - MR - 6,
-          MT + 6,
-        );
-      }
-
-      // Marcador central do preço actual
-      const cx = px(price);
-      ctx.strokeStyle = hexA(C.ink, 0.5);
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(cx, MT);
-      ctx.lineTo(cx, MT + plotH);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const tag = formatNumber(price, fl, { decimals });
-      ctx.font = `700 11.5px ${C.mono}, monospace`;
-      const tw = ctx.measureText(tag).width + 16;
-      drawRoundRect(ctx, cx - tw / 2, MT - 24, tw, 20, 6);
-      ctx.fillStyle = C.ink;
-      ctx.fill();
-      ctx.fillStyle = C.bg;
-      ctx.textAlign = "center";
+    const drawProfile = (price: number, now: number) => {
+      const {levels, caption, binStep} = profileAt(now);
+      const small = width < 620;
+      const margin = small ? 14 : 32;
+      const left = margin;
+      const right = width - margin;
+      const w = right - left;
+      const top = width < 760 ? 124 : 104;
+      const bottom = height - 52;
+      const h = Math.max(50, bottom - top);
+      const compact = (n: number) => formatNumber(n, fl, {compact:true,currency:"USD",decimals:1});
+      if (canvas.dataset.profile !== caption) canvas.dataset.profile = caption;
       ctx.textBaseline = "middle";
-      ctx.fillText(tag, cx, MT - 14);
+      ctx.textAlign = "center";
+      ctx.font = `11px ${C.sans}, sans-serif`;
+      ctx.fillStyle = C.muted;
+      if (!levels.length) {
+        ctx.fillText(caption,width/2, height/2, w);
+        return;
+      }
 
-      drawMirroredWave(ML, plotW, height - WAVE_H - 4, WAVE_H);
-
-      // Hover forense no Perfil de Preço (mostra nível + acumulado até ao cursor)
-      const m = mouseRef.current;
-      if (m && m.x >= ML && m.x <= width - MR && m.y >= MT && m.y <= MT + plotH && liveHeat?.grid) {
-        const hoverP = pLo + ((m.x - ML) / plotW) * (pHi - pLo);
-        const { pTop, step: hStep, n, unit } = liveHeat.grid;
-        const scale = hStep / Math.max(1, unit || 100);
-        const row = Math.round((pTop - hoverP) / hStep);
-        const atLevel = row >= 0 && row < Math.min(n, liveHeat.live.length) ? liveHeat.live[row] * scale : null;
-        let cumToHere = 0;
-        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
-          const rp = pTop - r * hStep;
-          if ((hoverP >= price && rp > price && rp <= hoverP) || (hoverP < price && rp < price && rp >= hoverP)) {
-            cumToHere += (liveHeat.live[r] || 0) * scale;
-          }
-        }
-        ctx.strokeStyle = hexA(C.ink, 0.3);
-        ctx.setLineDash([3, 3]);
+      // Auto includes the central 95% of available liquidity and leaves space for context.
+      const nearby = levels.filter(l => l.usd > 0 && Math.abs(l.p-price) <= price*.15)
+        .sort((a,b)=>Math.abs(a.p-price)-Math.abs(b.p-price));
+      let remaining = nearby.reduce((s,l)=>s+l.usd,0)*.95;
+      let radius = .008;
+      for (const l of nearby) {
+        radius = Math.max(radius,Math.abs(l.p-price)/price*1.07);
+        if ((remaining-=l.usd) <= 0) break;
+      }
+      const pct = ZOOMS[zoomRef.current].pct || Math.min(.15,radius);
+      const lo = price * (1-pct), hi = price * (1+pct);
+      const x = (p:number) => left + (p-lo)/(hi-lo)*w;
+      const mid = x(price);
+      const step = niceStep(hi-lo);
+      const bins = levels.filter(l=>l.p>=lo && l.p<=hi).sort((a,b)=>a.p-b.p);
+      const below = bins.filter(b=>b.p<price).reverse();
+      const above = bins.filter(b=>b.p>price);
+      const sum = (list:typeof levels)=>list.reduce((n,b)=>n+b.usd,0);
+      const down = sum(below), up = sum(above);
+      const maxTotal = Math.max(down,up,1);
+      const max = bins.reduce((m,b)=>Math.max(m,b.usd),0);
+      const barW = clamp(w*(binStep ?? 0)/(hi-lo)*.82,1,26);
+      const quote = formatNumber(price, fl, {decimals});
+      ctx.font = `600 11px ${C.mono}, monospace`;
+      const tagW = ctx.measureText(quote).width + 16;
+      const sideW = Math.max(40,(w-tagW)/2-10);
+      const baseline = top - 21;
+      drawRoundRect(ctx,mid-tagW/2,baseline-11,tagW,22,5);
+      ctx.fillStyle=C.ink;
+      ctx.fill();
+      ctx.fillStyle=C.bg;
+      ctx.fillText(quote,mid,baseline);
+      for (const side of [0,1]) {
+        const anchor = side ? right : left;
+        ctx.textAlign=side ? "right" : "left";
+        ctx.fillStyle=side ? C.up : C.down;
+        ctx.font=`600 11px ${C.sans}, sans-serif`;
+        ctx.fillText(t(side ? "desk.above" : "desk.below"),anchor,baseline-9,sideW);
+        ctx.font=`650 ${small ? 12 : 15}px ${C.mono}, monospace`;
+        ctx.fillText((side ? above : below).length ? compact(side ? up : down) : "—",anchor,baseline+7,sideW);
+      }
+      ctx.font=`11px ${C.mono}, monospace`;
+      ctx.textAlign="center";
+      let lastX = -Infinity;
+      for(let p=Math.ceil(lo/step)*step;p<=hi;p+=step) {
+        const px=x(p);
+        const text=formatNumber(p,fl,{decimals:step>=1?0:decimals});
+        const half=ctx.measureText(text).width/2;
+        if(px-half<lastX+10 || px-half<3 || px+half>width-3) continue;
+        lastX=px+half;
+        ctx.fillStyle=C.muted;
+        ctx.fillText(text,px,bottom+13);
+        ctx.fillStyle=hexA(C.grid,.13);
+        ctx.fillRect(Math.round(px),top,1,h);
+      }
+      ctx.fillStyle=hexA(C.grid,.35);
+      ctx.fillRect(left,bottom,w,1);
+      ctx.fillRect(mid,top,1,h);
+      ctx.fillStyle=C.muted;
+      ctx.font=`11px ${C.sans}, sans-serif`;
+      ctx.fillText(caption+" · "+t("desk.profileKey"),width/2,height-14,w);
+      if (!max) {
+        ctx.fillText(t("desk.noRange"),width/2,top+h/2,w);
+        return;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left,top,w,h);
+      ctx.clip();
+      for (const side of [below,above]) {
+        const col=side===below?C.down:C.up;
+        let acc=0;
         ctx.beginPath();
-        ctx.moveTo(m.x, MT);
-        ctx.lineTo(m.x, MT + plotH);
+        ctx.moveTo(mid,bottom);
+        for (const b of side) {
+          const bx=x(b.p);
+          acc+=b.usd;
+          const bh=h*.65*b.usd/max;
+          ctx.fillStyle=hexA(col,.53);
+          ctx.fillRect(bx-barW/2,bottom-bh,barW,bh);
+          ctx.lineTo(bx,bottom-h*.91*acc/maxTotal);
+        }
+        ctx.lineWidth=1.8;
+        ctx.strokeStyle=col;
         ctx.stroke();
-        ctx.setLineDash([]);
-
-        const sideTxt = hoverP >= price ? "Shorts" : "Longs";
-        const l1 = `${formatNumber(hoverP, fl, { decimals })} · ${sideTxt}`;
-        const l2 = atLevel == null ? t("desk.noLevel") : t("desk.depth", {
-          amount: formatNumber(atLevel, fl, { compact: true, currency: "USD", decimals: 1 }),
-          total: formatNumber(cumToHere, fl, { compact: true, currency: "USD", decimals: 1 }),
-        });
-        describe(`${l1} · ${l2}`);
-        ctx.font = `600 11px ${C.mono}, monospace`;
-        const tipW = Math.min(width - 12, Math.max(ctx.measureText(l1).width, ctx.measureText(l2).width) + 18);
-        const tipX = clamp(m.x + 12 + tipW > width - MR ? m.x - tipW - 10 : m.x + 12, 6, width - tipW - 6);
-        const tipY = clamp(m.y - 36, MT + 6, MT + plotH - 38);
-        drawRoundRect(ctx, tipX, tipY, tipW, 34, 6);
-        ctx.fillStyle = hexA(C.panel, 0.96);
+        if (side.length) ctx.lineTo(x(side[side.length-1].p),bottom);
+        ctx.closePath();
+        const gradient=ctx.createLinearGradient(0,top,0,bottom);
+        gradient.addColorStop(0,hexA(col,.17));
+        gradient.addColorStop(1,hexA(col,.015));
+        ctx.fillStyle=gradient;
         ctx.fill();
-        ctx.strokeStyle = C.border;
-        ctx.stroke();
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = hoverP >= price ? C.up : C.down;
-        ctx.fillText(l1, tipX + 9, tipY + 11);
-        ctx.fillStyle = C.ink;
-        ctx.fillText(l2, tipX + 9, tipY + 24, tipW - 18);
+      }
+      ctx.restore();
+      const m=mouseRef.current;
+      if (m && bins.length && m.x>=left && m.x<=right && m.y>=top && m.y<=bottom) {
+        const hover=lo+(m.x-left)/w*(hi-lo);
+        const near=bins.reduce((a,b)=>Math.abs(a.p-hover)<Math.abs(b.p-hover)?a:b);
+        const hit=Math.abs(near.p-hover) <= (binStep ?? 0)*.51;
+        const target=hit?near.p:hover;
+        const cumulative=sum((target<price?below:above).filter(b=>Math.abs(b.p-price)<=Math.abs(target-price)));
+        const line1=formatNumber(target,fl,{decimals,currency:"USD"})+" · "+formatPct((target/price-1)*100,2,fl);
+        const line2=hit?t("desk.depth",{amount:compact(near.usd),total:compact(cumulative)}):t("desk.noLevel");
+        describe(line1+" · "+line2);
+        ctx.fillStyle=hexA(C.ink,.46);
+        ctx.fillRect(x(target),top,1,h);
+        ctx.font=`600 11px ${C.mono}, monospace`;
+        const tw=Math.min(width-16,Math.max(ctx.measureText(line1).width,ctx.measureText(line2).width)+22);
+        const tx=clamp(m.x-tw/2,8,width-tw-8);
+        const ty=clamp(m.y-56,top+2,bottom-44);
+        drawRoundRect(ctx,tx,ty,tw,42,6);
+        ctx.fillStyle=hexA(C.panel,.97);
+        ctx.fill();
+        ctx.fillStyle=C.ink;
+        ctx.fillText(line1,tx+tw/2,ty+13,tw-16);
+        ctx.fillText(line2,tx+tw/2,ty+29,tw-16);
       }
     };
 
@@ -884,52 +821,37 @@ export function FrontlineChart({
         return;
       }
 
+      const now = Date.now();
+      const ot = ownTrailRef.current;
+      const fresh = d.quoteAt != null && now >= d.quoteAt && now - d.quoteAt < 15_000;
+      if (fresh && d.quoteAt != null && (!ot.length || d.quoteAt - ot[ot.length - 1].t >= 1000)) {
+        ot.push({ t: d.quoteAt, p: price });
+        if (ot.length > 4000) ot.splice(0, ot.length - 4000);
+      }
       if (modeRef.current === "profile") {
-        drawProfile(price);
+        drawProfile(price, now);
         return;
       }
 
       ctx.save();
 
       const ML = width < 500 ? 8 : 14;
-      const MR = width < 500 ? 72 : 86;
-      const MT = width < 760 ? 58 : 48;
+      const axis = width < 500 ? 66 : 82;
+      const liveHeat = d.battle.heat;
+      const profile = ly.heat ? profileAt(now) : null;
+      const rail = profile?.levels.length ? (width < 500 ? 23 : 62) : 6;
+      const MR = axis + rail;
+      const MT = width < 760 ? 60 : 54;
       const WAVE_H = width < 500 ? 38 : 54; // faixa de volume a mercado
       const MB = 36 + WAVE_H;
       const plotW = Math.max(120, width - ML - MR);
       const plotH = Math.max(100, height - MT - MB);
 
       const winMs = WINDOWS[winRef.current].ms;
-      const now = Date.now();
-      const tEnd = now + winMs * 0.06;
-      const t0w = tEnd - winMs;
-
-      type Pt = { t: number; p: number };
-      const pts: Pt[] = [];
-      const firstTickMs = d.battle.priceTrail.length ? d.battle.priceTrail[0].t : Infinity;
-      for (const c of d.candles) {
-        const ms = c.time * 1000;
-        if (ms >= t0w - 300_000 && ms < firstTickMs && ms <= tEnd) pts.push({ t: ms, p: c.close });
-      }
-      for (const p of d.battle.priceTrail) {
-        if (p.t >= t0w - 60_000 && p.t <= tEnd) pts.push(p);
-      }
-      // rasto próprio: amostra o preço vivo a cada segundo e preenche o que o stream não trouxe
-      const ot = ownTrailRef.current;
-      if (d.priceIsLive && (!ot.length || now - ot[ot.length - 1].t >= 1000)) {
-        ot.push({ t: now, p: price });
-        if (ot.length > 4000) ot.splice(0, ot.length - 4000);
-      }
-      const lastStreamT = d.battle.priceTrail.length
-        ? d.battle.priceTrail[d.battle.priceTrail.length - 1].t
-        : -Infinity;
-      for (const q of ot) {
-        if (q.t > lastStreamT + 1500 && q.t >= t0w - 60_000) pts.push(q);
-      }
-      if (!pts.length || (d.priceIsLive && pts[pts.length - 1].t < now - 1000)) {
-        pts.push({ t: now, p: price });
-      }
-      pts.sort((a, b) => a.t - b.t);
+      const tEnd = now;
+      const t0w = now - winMs;
+      const span = getWindow(d.heatmap,now,winMs);
+      const pts = chartSeries(d.candles,d.minuteCandles ?? [],d.battle.priceTrail,ot,now,winMs,plotW,fresh ? price : null);
 
       const zoomPct = ZOOMS[zoomRef.current].pct;
       let pLo = price * (1 - (zoomPct || 0.015));
@@ -940,63 +862,68 @@ export function FrontlineChart({
           pLo = Math.min(...vis.map((p) => p.p), price);
           pHi = Math.max(...vis.map((p) => p.p), price);
         }
-        const pad = Math.max((pHi - pLo) * 0.45, price * 0.004);
+        const pad = Math.max((pHi - pLo) * .28, price * (winMs <= 900_000 ? .0015 : .003));
         pLo -= pad;
         pHi += pad;
       }
 
+      // A quiet market still needs space for nearby liquidity on both sides.
+      if (!zoomPct && profile?.binStep && winMs <= 900_000) {
+        const radius = Math.min(price * .012, Math.max(price * .004, profile.binStep * 5));
+        pLo = Math.min(pLo, price - radius);
+        pHi = Math.max(pHi, price + radius);
+      }
       const x = (ms: number) => ML + ((ms - t0w) / (tEnd - t0w)) * plotW;
       const y = (p: number) => MT + (1 - (p - pLo) / (pHi - pLo)) * plotH;
       const py = y(price);
       const nowX = x(now);
 
-      // 1. Campo topográfico de liquidez (contínuo até ao presente)
+      // 1. Campo de liquidez limitado à cadência observada.
       const isPapel = document.documentElement.getAttribute("data-theme") === "light";
       const bmp = (isPapel ? heatBmpLightRef.current : null) ?? heatBmpRef.current;
-      const meta = heatMetaRef.current;
-      if (ly.heat && bmp && meta && d.heatmap) {
-        const hm = d.heatmap;
-        const cols = hm.strips.length;
-        const heatEnd = meta.t0 + (cols - 1) * meta.colMs;
-        const pTop = meta.priceTop;
-        const sy = Math.max(0, (pTop - Math.min(pHi, pTop)) / hm.binSize);
-        const sy2 = Math.min(hm.binCount, (pTop - Math.max(pLo, hm.priceMin)) / hm.binSize);
-        const dy = y(Math.min(pHi, pTop));
-        const dh = y(Math.max(pLo, hm.priceMin)) - dy;
-        ctx.imageSmoothingEnabled = false;
-        ctx.globalAlpha = isPapel ? 0.88 : 0.95; // no Papel o calor não pode competir com a linha do preço
+      const hm = d.heatmap;
+      if (ly.heat && bmp && hm && span.cadence > 0) {
+        const top = hm.priceMin + (hm.binCount - .5) * hm.binSize;
+        const low = hm.priceMin - hm.binSize * .5;
+        const sy = Math.max(0,(top-pHi)/hm.binSize);
+        const sy2 = Math.min(hm.binCount,(top-pLo)/hm.binSize);
+        const dy = y(Math.min(pHi,top));
+        const dh = y(Math.max(pLo,low))-dy;
+        if (dh > 0 && sy2 > sy) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(ML,MT,plotW,plotH);
+          ctx.clip();
+          ctx.imageSmoothingEnabled = false;
+          ctx.globalAlpha = isPapel ? .76 : .88;
+          // The last observation expires after its sampling interval, even
+          // when zooming. Never carry an old column to the live marker.
+          for (let i=0; i<hm.strips.length; i++) {
+            const from=hm.strips[i].time*1000;
+            const to=Math.min(now,from+span.cadence,(hm.strips[i+1]?.time ?? Infinity)*1000);
+            if(to<=t0w || from>=now || from>=to) continue;
+            const x1=Math.round(x(Math.max(from,t0w))*dpr)/dpr;
+            const x2=Math.round(x(to)*dpr)/dpr;
+            if(x2>x1) ctx.drawImage(bmp,i,sy*3,1,(sy2-sy)*3,x1,dy,x2-x1,dh);
+          }
+          ctx.restore();
+        }
+      }
 
-        const sx = Math.max(0, (t0w - meta.t0) / meta.colMs);
-        const sx2 = Math.min(cols - 1, (Math.min(tEnd, heatEnd) - meta.t0) / meta.colMs);
-        const dx = x(Math.max(t0w, meta.t0));
-        const dx2 = x(Math.min(tEnd, heatEnd));
-        if (sx2 > sx && dh > 0) {
-          ctx.drawImage(
-            bmp,
-            sx,
-            sy * 3,
-            Math.max(1, sx2 - sx),
-            Math.max(1, (sy2 - sy) * 3),
-            dx,
-            dy,
-            Math.max(1, dx2 - dx),
-            dh,
-          );
+      if (ly.heat && hm && span.cadence > 0) {
+        const last = span.last ?? (hm.strips.at(-1)?.time ?? 0) * 1000;
+        const cutoff = last + span.cadence;
+        const gapStart = Math.max(ML, x(cutoff));
+        if (gapStart < nowX - 2) {
+          ctx.fillStyle = hexA(C.muted, 0.045);
+          ctx.fillRect(gapStart, MT, nowX - gapStart, plotH);
+          ctx.fillStyle = C.muted;
+          ctx.font = `10px ${C.sans}, sans-serif`;
+          ctx.textAlign = "right";
+          const message = t("desk.heatUntil", { time: clock.format(last) });
+          if (ctx.measureText(message).width + 12 < nowX - gapStart)
+            ctx.fillText(message, nowX - 6, MT + plotH - 10);
         }
-        if (dx2 < width - MR && dh > 0) {
-          ctx.drawImage(
-            bmp,
-            cols - 1,
-            sy * 3,
-            1,
-            Math.max(1, (sy2 - sy) * 3),
-            Math.max(ML, dx2),
-            dy,
-            width - MR - Math.max(ML, dx2),
-            dh,
-          );
-        }
-        ctx.globalAlpha = 1;
       }
 
       // Grelha fina sob os níveis de preço.
@@ -1017,35 +944,28 @@ export function FrontlineChart({
         if (Math.abs(gy - py) < 19) continue;
         ctx.fillText(
           formatNumber(p, fl, { decimals: step >= 100 ? 0 : decimals + 1 }),
-          width - MR + 10,
-          gy,
+          width - axis + 7,
+          gy, axis-10,
         );
       }
 
       ctx.setLineDash([]);
-      // 3. Perfil de liquidez integrado discretamente na borda direita do gráfico
-      const liveHeat = d.battle.heat;
-      if (liveHeat?.grid && Array.isArray(liveHeat.live) && liveHeat.live.length) {
-        const { pTop, step: hStep, n } = liveHeat.grid;
-        let maxBar = 0;
-        for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
-          const p = pTop - r * hStep;
-          if (p >= pLo && p <= pHi && liveHeat.live[r] > maxBar) maxBar = liveHeat.live[r];
-        }
-        if (maxBar > 0) {
-          const maxW = Math.min(54, plotW * 0.09);
-          const barH = Math.max(1.8, (hStep / (pHi - pLo)) * plotH);
-          for (let r = 0; r < Math.min(n, liveHeat.live.length); r++) {
-            const val = liveHeat.live[r];
-            if (!val) continue;
-            const p = pTop - r * hStep;
-            if (p < pLo || p > pHi) continue;
-            const ratio = Math.pow(val / maxBar, 0.68);
-            const bw = Math.max(2, ratio * maxW);
-            const by = y(p) - barH / 2;
-            ctx.fillStyle = hexA(p >= price ? C.up : C.down, 0.22 + ratio * 0.5);
-            ctx.fillRect(width - MR - bw, by, bw, Math.max(1.2, barH - 0.8));
-          }
+      // O perfil lateral usa a mesma janela e a mesma unidade do Perfil completo.
+      if (profile?.binStep && profile.levels.length) {
+        const visible = profile.levels.filter(l => l.p >= pLo && l.p <= pHi && l.p !== price);
+        const maxBar = visible.reduce((m, l) => Math.max(m,l.usd), 0);
+        const maxW = rail - 5;
+        ctx.fillStyle = hexA(C.grid,.2);
+        ctx.fillRect(width-MR+2,MT,1,plotH);
+        const barH = clamp(profile.binStep / (pHi-pLo) * plotH, 1, 26);
+        for (const {p,usd} of visible) {
+          if (!(usd > 0) || !(maxBar > 0)) continue;
+          const ratio = usd / maxBar;
+          const bw = Math.max(1, ratio * maxW);
+          const by = Math.max(MT,y(p)-barH/2);
+          const end = Math.min(MT+plotH,y(p)+barH/2);
+          ctx.fillStyle = hexA(p > price ? C.up : C.down, .3 + ratio * .48);
+          ctx.fillRect(width-axis-bw,by,bw,Math.max(1,end-by-.65));
         }
       }
 
@@ -1255,7 +1175,7 @@ export function FrontlineChart({
 
       // 7. Traçado de preço sobre os níveis de liquidação.
       if (pts.length > 1) {
-        const visPts = pts.filter((p) => x(p.t) >= ML);
+        const visPts = pts;
         if (visPts.length > 1) {
 
           ctx.save();
@@ -1266,12 +1186,13 @@ export function FrontlineChart({
           visPts.forEach((p, idx) => {
             const px2 = x(p.t);
             const py2 = y(p.p);
-            if (idx === 0) ctx.moveTo(px2, py2);
+            if (idx === 0 || p.gap) ctx.moveTo(px2, py2);
             else ctx.lineTo(px2, py2);
           });
           // Contorno estreito e halo pervinca mantêm o rasto legível sobre o calor.
           ctx.strokeStyle = hexA(C.bg, 0.85);
-          ctx.lineWidth = 3.8;
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 4;
           ctx.stroke();
           ctx.strokeStyle = hexA("#849aff", 0.42);
           ctx.lineWidth = 2.7;
@@ -1354,38 +1275,54 @@ export function FrontlineChart({
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
       ctx.moveTo(nowX, py);
-      ctx.lineTo(width - MR, py);
+      ctx.lineTo(width - axis, py);
       ctx.stroke();
       ctx.setLineDash([]);
 
       ctx.fillStyle = C.ink;
       ctx.beginPath();
       ctx.arc(nowX, py, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (fresh) ctx.fill();
+      else { ctx.strokeStyle = C.muted; ctx.stroke(); }
 
       const priceTxt = formatNumber(price, fl, { decimals });
       ctx.font = `700 11.5px ${C.mono}, monospace`;
-      const pillW = Math.max(MR - 12, ctx.measureText(priceTxt).width + 14);
-      drawRoundRect(ctx, width - MR + 4, py - 11, pillW, 22, 6);
+      const pillW = axis - 7;
+      drawRoundRect(ctx, width - axis + 4, py - 11, pillW, 22, 6);
       ctx.fillStyle = C.ink;
       ctx.fill();
       ctx.fillStyle = C.bg;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(priceTxt, width - MR + 4 + pillW / 2, py + 0.5);
+      ctx.fillText(priceTxt, width - axis + 4 + pillW / 2, py + 0.5, pillW - 8);
 
       // 10. Eixo temporal + Onda de Pulso em Espelho (base original CLAREZA)
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.font = `11px ${C.mono}, monospace`;
-      const intervals = Math.max(1, Math.min(5, Math.floor(plotW / 76)));
-      for (let i = 0; i <= intervals; i++) {
-        const ms = t0w + ((tEnd - t0w) * i) / intervals;
+      const stepMs = [60_000, 300_000, 900_000, 3600_000, 6 * 3600_000][winRef.current];
+      const liveWindow = winRef.current === 0;
+      const endClock = liveWindow ? seconds : clock;
+      const firstLabel = endClock.format(t0w);
+      const lastLabel = endClock.format(now);
+      const limit = nowX - ctx.measureText(lastLabel).width - 12;
+      let occupied = ML + ctx.measureText(firstLabel).width + 12;
+      ctx.textAlign = "left";
+      ctx.fillStyle = C.muted;
+      ctx.fillText(firstLabel, ML, MT + plotH + 6);
+      ctx.textAlign = "center";
+      for (let ms = Math.ceil(t0w / stepMs) * stepMs; ms < now; ms += stepMs) {
         const tx = x(ms);
         const label = clock.format(ms);
-        ctx.fillStyle = C.faint;
-        ctx.fillText(label, clamp(tx, ML + 20, width - MR - 20), MT + plotH + (plotW < 480 ? 3 : 8));
+        const half = ctx.measureText(label).width / 2;
+        if (tx - half < occupied || tx + half > limit || now - ms < 60_000) continue;
+        ctx.fillText(label, tx, MT + plotH + 6);
+        occupied = tx + half + 12;
       }
+      ctx.fillStyle = C.ink;
+      ctx.textAlign = "right";
+      ctx.fillText(lastLabel, nowX, MT + plotH + 6);
+      ctx.textAlign = "center";
       // 10b. Volume a mercado no MESMO tempo do gráfico: compras ▲ verde para cima, vendas ▼ rosa
       //      para baixo, linha = saldo acumulado. Altura = ritmo ($/s), para comparar barras de
       //      larguras diferentes. Recente: fotogramas do fluxo; mais antigo: agregados por minuto.
@@ -1502,7 +1439,7 @@ export function FrontlineChart({
         const fmtUsd = (v: number) => formatNumber(v, fl, { compact: true, currency: "USD", decimals: 1 });
         const sinceTxt =
           covStart == null
-            ? t("volWaiting")
+            ? histFrom != null ? t("desk.historyOnly") : t("volWaiting")
             : histFrom != null
               ? ` · ${t("volHistBefore", { time: hhmm(covStart) })}`
               : covStart > t0w + binMs
@@ -1582,17 +1519,17 @@ export function FrontlineChart({
         ctx.setLineDash([]);
 
         const distPct = ((hoverPrice - price) / price) * 100;
-        const timeStr = clock.format(hoverMs);
+        const timeStr = endClock.format(hoverMs);
 
         let heatLine = "";
-        if (liveHeat?.grid && liveHeat.live.length) {
-          const row = Math.round((liveHeat.grid.pTop - hoverPrice) / liveHeat.grid.step);
-          if (row >= 0 && row < Math.min(liveHeat.grid.n, liveHeat.live.length)) {
-            const usd = (liveHeat.live[row] || 0) * (liveHeat.grid.step / Math.max(1, liveHeat.grid.unit || 100));
-            if (usd > 1000) {
-              heatLine = t("desk.risk", { side: hoverPrice >= price ? "Shorts" : "Longs", amount: formatNumber(usd, fl, { compact: true, currency: "USD", decimals: 1 }) });
-            }
-          }
+        if (ly.heat && hm) {
+          const index=heatIndexAt(hm,hoverMs,span.cadence);
+          const row=Math.round((hoverPrice-hm.priceMin)/hm.binSize);
+          const strip=hm.strips[index];
+          if (strip && row>=0 && row<hm.binCount) {
+            const long=strip.longs[row] ?? 0, short=strip.shorts[row] ?? 0;
+            if(long+short>0) heatLine=t("desk.heatAt",{amount:formatNumber(long+short,fl,{compact:true,currency:"USD",decimals:1}),time:clock.format(strip.time*1000)});
+          } else heatLine=t("desk.noLevel");
         }
 
         const tip = t("desk.axis", { price: `${formatNumber(hoverPrice, fl, { decimals })} (${formatPct(distPct, 2, fl)})`, time: timeStr });
@@ -1618,7 +1555,7 @@ export function FrontlineChart({
       }
 
       ctx.restore();
-      return { x, y, nowX, py, pLo, pHi, plotH, MT, ML, plotW };
+      return { x, y, nowX, py, pLo, pHi, plotH, MT, ML, plotW, fresh };
     };
 
     const paintEffects = (ctx: CanvasRenderingContext2D, scene: NonNullable<ReturnType<typeof drawScene>>, nowMs: number, dt: number) => {
@@ -1633,13 +1570,15 @@ export function FrontlineChart({
       }
 
       // Pulso localizado; o preço no eixo permanece estável.
-      spawnSparks(nowX, py, d.battle.flowFrames);
-      const beacon = (nowMs % 2000) / 2000;
-      ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.30);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(nowX, py, 4 + beacon * 10, 0, Math.PI * 2);
-      ctx.stroke();
+      if (scene.fresh) {
+        spawnSparks(nowX, py, d.battle.flowFrames);
+        const beacon = (nowMs % 2000) / 2000;
+        ctx.strokeStyle = hexA(C.ink, (1 - beacon) * 0.30);
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(nowX, py, 4 + beacon * 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // 9. Faíscas de fluxo, ondas de choque & partículas
       ctx.globalCompositeOperation = "lighter";
@@ -1768,7 +1707,7 @@ export function FrontlineChart({
     const draw = (ms: number, dt: number) => {
       if (document.hidden) return;
       const d = dataRef.current;
-      const next = [d.livePrice, d.priceIsLive, d.battle, d.liquidations, d.candles, d.heatmap,
+      const next = [d.livePrice, d.quoteAt, d.battle, d.liquidations, d.candles, d.minuteCandles, d.heatmap,
         d.flowHistory, d.hlTriggers, d.flowSrc, modeRef.current, winRef.current, zoomRef.current,
         layersRef.current, levelRef.current, mouseRef.current, heatBmpRef.current];
       const repaint = invalid || announce || ms - paintedAt >= 250 ||
@@ -1840,9 +1779,9 @@ export function FrontlineChart({
       wrap.removeEventListener("pointerleave", onLeave);
       wrap.removeEventListener("click", onTap);
       wrap.removeEventListener("keydown", onKey);
+      clearReadoutRef.current = null;
       wrap.removeEventListener("blur", clearDetail);
-      mouseRef.current = null;
-      if (detail) detail.textContent = "";
+      if (!pinnedRef.current) mouseRef.current = null;
     };
   }, [coin, subdued, t, fl, decimals, minUsd, onImpact]);
 
@@ -1850,14 +1789,14 @@ export function FrontlineChart({
     setChoices((prev) => ({ ...prev, [k]: !layers[k] }));
 
   return (
-    <div className="frontline-wrap relative h-full w-full overflow-hidden">
+    <div className="frontline-wrap relative h-full w-full overflow-hidden" data-mode={viewMode} data-window={WINDOWS[winIdx].key}>
       <div
         ref={wrapRef}
         className="absolute inset-0 cursor-crosshair"
         role="img"
         tabIndex={0}
         aria-describedby="chart-instructions"
-        aria-label={t("frontlineAria", { coin })}
+        aria-label={viewMode === "profile" ? t("desk.profileAria", { coin, period: WINDOWS[winIdx].key }) : t("frontlineAria", { coin })}
       >
         <canvas ref={canvasRef} className="block" />
       </div>
@@ -1879,11 +1818,11 @@ export function FrontlineChart({
               ? t(`conn.${battle.connection === "unsupported" ? "offline" : battle.connection}`)
               : t("battleUnsupported")}
         </span>
-        {viewMode === "curve" && (
-          <div className="cl-seg" role="group" aria-label={t("windowAria")}>
+        <div className="cl-seg" role="group" aria-label={t("windowAria")}>
             {WINDOWS.map((w, i) => (
               <button
                 key={w.key}
+                title={w.key === "LIVE" ? t("desk.liveWindow") : undefined}
                 type="button"
                 onClick={() => setWinIdx(i)}
                 aria-pressed={i === winIdx}
@@ -1893,7 +1832,6 @@ export function FrontlineChart({
               </button>
             ))}
           </div>
-        )}
         <div className="cl-seg cl-hud-zoom" role="group" aria-label={t("zoomAria")}>
           {ZOOMS.map((z, i) => (
             <button

@@ -126,7 +126,7 @@ type HlRawCandle = {
  * OI histórico). Janela em ms epoch. cachedFetch 15min: candles fechadas
  * são imutáveis, só a última hora mexe.
  */
-export type HlCandleInterval = "5m" | "15m" | "1h" | "4h" | "1d";
+export type HlCandleInterval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 
 export async function fetchHlCandles(
   coin: string,
