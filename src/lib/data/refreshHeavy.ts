@@ -1,3 +1,4 @@
+import { isStableYield } from "@/lib/data/yieldFilter";
 import { ingestEtfSnapshot } from "@/lib/data/etf";
 import { ingestLiquiditySnapshot } from "@/lib/data/liquidity";
 import { pegDeviationPct } from "@/lib/data/peg";
@@ -189,7 +190,7 @@ async function ingestYields(): Promise<{ count: number }> {
       apy: p.apy,
       apyBase: p.apyBase ?? null,
       apyReward: p.apyReward ?? null,
-      stablecoin: Boolean(p.stablecoin),
+      stablecoin: isStableYield(p),
     }));
 
   await writeSnapshot(

@@ -2,7 +2,10 @@
 
 import { PegWatch } from "@/components/defi/PegWatch";
 import { ProtocolRing } from "@/components/defi/ProtocolRing";
-import { TvlChart } from "@/components/defi/TvlChart";
+import { TvlHistory } from "@/components/defi/TvlHistory";
+import { NetworkMap } from "@/components/defi/NetworkMap";
+import { isStableYield } from "@/lib/data/yieldFilter";
+import styles from "./DefiDesk.module.css";
 import { YieldBars } from "@/components/defi/YieldBars";
 import { ExpertiseGate } from "@/components/expertise/ExpertiseGate";
 import { Instrumento } from "@/components/instrument/Instrumento";
@@ -16,20 +19,18 @@ import { useMemo, useState } from "react";
 
 type ProtoSort = "tvl" | "move";
 
-/**
- * DEFI — Observatório on-chain completo (sem CEXs no ranking DeFi).
- * 4 KPIs no topo + Anel/TVL 90d & Quota de Cadeias + Paridade/Yields/Movimentos
- * + Tabela pesquisável e filtrável de protocolos on-chain.
- */
 export function DefiDesk({
   data,
   yields = [],
+  yieldsAt,
+  yieldsStale,
   tvlPoints = [],
   tvlAt = null,
 }: {
   data: DefiSnapshot;
   yields?: YieldPool[];
   yieldsAt?: string | null;
+  yieldsStale?: boolean;
   tvlPoints?: SeriesPoint[];
   tvlAt?: string | null;
 }) {
@@ -38,6 +39,7 @@ export function DefiDesk({
   const locale = useLocale();
   const fl = locale === "pt" ? ("pt" as const) : ("en" as const);
   const isPt = fl === "pt";
+  const [view, setView] = useState<"map" | "ring">("map");
   const [sort, setSort] = useState<ProtoSort>("tvl");
   const [catFilter, setCatFilter] = useState<string>("all");
   const [protoQuery, setProtoQuery] = useState("");
@@ -53,29 +55,29 @@ export function DefiDesk({
     () =>
       Array.from(
         new Set(onChainProtocols.map((p) => p.category).filter(Boolean)),
-      ).slice(0, 6),
+      ),
     [onChainProtocols],
   );
 
+  const ordered = useMemo(() => [...onChainProtocols].sort((a,b) => {
+    if (sort === "tvl") return b.tvl - a.tvl;
+    const movement = (v: number | null) => v == null ? -1 : Math.abs(v);
+    return movement(b.change1d) - movement(a.change1d) || b.tvl - a.tvl;
+  }), [onChainProtocols,sort]);
+
   const protocols = useMemo(() => {
     const q = protoQuery.trim().toLowerCase();
-    return [...onChainProtocols]
+    return ordered
       .filter((p) => catFilter === "all" || p.category === catFilter)
-      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q))
-      .sort((a, b) =>
-        sort === "move"
-          ? (b.change1d ?? -Infinity) - (a.change1d ?? -Infinity)
-          : b.tvl - a.tvl,
-      );
-  }, [onChainProtocols, catFilter, protoQuery, sort]);
+      .filter((p) => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+  }, [ordered, catFilter, protoQuery]);
 
   const topChains = data.chains.slice(0, 7);
-  const totalChainTvl = topChains.reduce((s, c) => s + c.tvl, 0) || 1;
-  const topChain = topChains[0];
+  const totalChainTvl = topChains.reduce((s, c) => s + c.tvl, 0);
 
   const filteredYields = useMemo(() => {
     if (!stableYieldsOnly) return yields;
-    return yields.filter((y) => /usd|dai|eur/i.test(y.symbol));
+    return yields.filter(isStableYield);
   }, [yields, stableYieldsOnly]);
 
   const stableSupply = useMemo(
@@ -87,164 +89,87 @@ export function DefiDesk({
     formatNumber(n, fl, { compact: true, currency: "USD", decimals: dec });
   const pct = (n: number, d = 2) => formatPct(n, d, fl);
 
-  const sortActions = (
-    <span
-      className="inline-flex rounded-lg border border-line bg-bg p-0.5"
-      role="group"
-      aria-label={t("sortLabel")}
-    >
-      {(["tvl", "move"] as const).map((s) => (
-        <button
-          key={s}
-          type="button"
-          aria-pressed={sort === s}
-          onClick={() => setSort(s)}
-          className={`rounded-md px-2 py-0.5 font-mono text-[10px] transition ${
-            sort === s
-              ? "bg-surface-2 font-semibold text-ink"
-              : "text-faint hover:text-ink"
-          }`}
-        >
-          {s === "tvl" ? t("sortTvl") : t("sortMove")}
-        </button>
-      ))}
-    </span>
-  );
+  const timestamp = new Intl.DateTimeFormat(isPt ? "pt-PT" : "en-GB", {
+    day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Lisbon",
+  });
+  const stamp = (value: string) => timestamp.format(new Date(value));
+  const top = ordered.slice(0, 10);
 
   return (
-    <div className="obs-shell section-pad space-y-5 pb-16 pt-5">
-      {/* 4 KPIs DeFi de topo */}
-      <header className="section-lead">
+    <div className={`obs-shell section-pad pb-16 ${styles.desk}`}>
+      <header className={styles.mast}>
         <h1>{t("title")}</h1>
+        <span>DefiLlama · {stamp(data.updatedAt)} {t("clock")}</span>
+        {data.stale && <small>{t("late")}</small>}
         <Link href="/cadeias" transitionTypes={["nav-forward"]}>{labels("compare")} →</Link>
       </header>
-      <div className="defi-figures">
-        <div className="defi-stat">
-          <span className="text-[0.72rem] text-muted">TVL · DeFi</span>
-          <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
-            {usd(data.totalTvl, 1)}
-          </strong>
-          <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {labels("locked")}
-          </p>
-        </div>
-
-        <div className="defi-stat">
-          <span className="text-[0.72rem] text-muted">{t("fees24h")}</span>
-          <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
-            {data.fees24h != null ? usd(data.fees24h, 1) : "—"}
-          </strong>
-          <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {labels("fees")}
-          </p>
-        </div>
-
-        <div className="defi-stat">
-          <span className="text-[0.72rem] text-muted">
-            {labels("stable")}
-          </span>
-          <strong className="mt-1 block font-display text-2xl font-bold tabular-nums text-ink">
-            {stableSupply > 0 ? usd(stableSupply, 1) : "—"}
-          </strong>
-          <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {labels("assets", { n: data.stablecoins.length })}
-          </p>
-        </div>
-
-        <div className="defi-stat">
-          <span className="text-[0.72rem] text-muted">
-            {isPt ? "Rede Líder" : "Leading Chain"}
-          </span>
-          <div className="mt-1 flex items-baseline gap-2">
-            <strong className="font-display text-2xl font-bold text-ink">
-              {topChain?.name ?? "—"}
-            </strong>
-            {topChain && (
-              <span className="font-mono text-xs text-muted">{usd(topChain.tvl, 1)}</span>
-            )}
+      <section className={styles.overview} aria-label={t("tvl")}>
+        <div className={styles.figures}>
+          <div className={styles.primary}>
+            <span>{t("tvlLabel")}</span>
+            <strong>{data.totalTvl >= 1e9 && data.totalTvl < 1e12 ? <>
+              {formatNumber(data.totalTvl/1e9,fl,{decimals:2})} <span>{t("billions")}</span>
+            </> : usd(data.totalTvl,2)}</strong>
           </div>
-          <p className="mt-1 font-mono text-[0.65rem] text-faint">
-            {topChain ? `${formatPct((topChain.tvl / totalChainTvl) * 100, 0, fl, false)} · ${labels("top")}` : "—"}
-          </p>
-        </div>
-      </div>
-
-      {/* Herói em 2 colunas: Anel de Protocolos + TVL 90d | Quota de Cadeias */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Instrumento
-          id="defi"
-          title={t("ringHeroTitle")}
-          asOf={data.updatedAt}
-          source="defillama"
-          state={data.stale ? "stale" : "ok"}
-          hint={t("ringHeroHint")}
-          actions={sortActions}
-          className="sala-hero relative overflow-hidden rounded-xl border border-line bg-surface px-4 py-3"
-          bodyClassName="relative flex flex-col"
-          style={{ viewTransitionName: "sala-defi" } as React.CSSProperties}
-        >
-          {tvlPoints.length > 1 && (
-            <div className="pointer-events-none absolute inset-0 opacity-25">
-              <TvlChart points={tvlPoints} updatedAt={tvlAt} compact />
-            </div>
-          )}
-          <div className="relative flex min-h-0 flex-1 items-center">
-            <ProtocolRing protocols={onChainProtocols} sort={sort} />
-          </div>
-        </Instrumento>
-
-        <div className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4">
           <div>
-            <div className="flex items-center justify-between border-b border-line pb-2.5">
-              <h2 className="text-[0.8125rem] font-semibold text-ink">
-                {isPt ? "Cadeias por TVL" : "Chains by TVL"}
-              </h2>
-              <Link href="/cadeias" className="font-mono text-[0.68rem] text-muted hover:text-ink">
-                {isPt ? "Ver todas ↗" : "View all ↗"}
-              </Link>
-            </div>
-            <ul className="mt-3 space-y-3">
-              {topChains.map((c) => {
-                const share = (c.tvl / totalChainTvl) * 100;
-                return (
-                  <li key={c.name} className="space-y-1">
-                    <div className="flex items-baseline justify-between text-meta">
-                      <span className="font-medium text-ink">{c.name}</span>
-                      <span className="font-mono tabular-nums text-muted">
-                        {usd(c.tvl, 1)} · {formatPct(share, 0, fl, false)}
-                      </span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-bg">
-                      <div className="h-full bg-ink/80" style={{ width: `${Math.max(4, share)}%` }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <span>{t("fees24h")}</span>
+            <strong>{data.fees24h == null ? "—" : usd(data.fees24h)}</strong>
+            <small>{data.feesChange1d == null ? labels("fees") : <span className={deltaClass(data.feesChange1d)}>{pct(data.feesChange1d)} · 24 h</span>}</small>
           </div>
-          <p className="mt-4 border-t border-line pt-2.5 text-[0.72rem] text-faint">
-            {t("tvlFeesWhy")}
-          </p>
+          <div>
+            <span>{t("summaryStable")}</span>
+            <strong>{stableSupply > 0 ? usd(stableSupply) : "—"}</strong>
+            <small>{t("sample", {n: data.stablecoins.length})}</small>
+          </div>
         </div>
-      </div>
+        <TvlHistory points={tvlPoints} updatedAt={tvlAt} />
+      </section>
 
-      {/* Secundários: Paridade de Stablecoins + Yields com filtro Stablecoins */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <section id="defi" className={styles.explorer} style={{viewTransitionName:"sala-defi"}}>
+        <div className={styles.tools}>
+          <h2>{view === "map" ? t("mapTitle") : t("ringHeroTitle")}</h2>
+          <div role="group" aria-label={t("viz")}>
+            {(["map","ring"] as const).map(v => <button key={v} type="button" onClick={() => setView(v)}
+              data-testid={`defi-view-${v}`} aria-pressed={view === v}>{t(v === "map" ? "mapName" : "ringName")}</button>)}
+          </div>
+          <div role="group" aria-label={t("sortLabel")}>
+            {(["tvl","move"] as const).map(key => <button key={key} type="button" onClick={() => setSort(key)}
+              data-testid={`defi-sort-${key}`} aria-pressed={sort === key}>{t(key === "tvl" ? "sortTvl" : "sortMove")}</button>)}
+          </div>
+        </div>
+        {view === "map" ? <>
+          <NetworkMap chains={topChains} protocols={top} />
+          <small className={styles.scope}>{t("mapHelp")}</small>
+        </> : <div className={styles.rings}>
+          {top.length ? <ProtocolRing protocols={top} sort={sort} /> : <p>{t("mapEmpty")}</p>}
+          <div>
+            <h3>{t("networksLabel", {n:topChains.length})}</h3>
+            {topChains.map(c => <div key={c.name} className={styles.chain}>
+              <b>{c.name}</b>
+              <span>{usd(c.tvl)}</span>
+              <span>{totalChainTvl ? formatPct(c.tvl / totalChainTvl * 100,1,fl,false) : "—"}</span>
+            </div>)}
+          </div>
+        </div>}
+      </section>
+      <div className={styles.secondary}>
         <Instrumento
           title={t("pegTitle")}
+          asOf={data.updatedAt}
           hint={t("pegHint")}
           source="defillama"
           state={data.stale ? "stale" : "ok"}
-          className="rounded-xl border border-line bg-surface p-4"
+          className={styles.column}
         >
           <PegWatch stables={data.stablecoins} />
         </Instrumento>
 
         <Instrumento
           title={t("yieldTitle")}
+          asOf={yieldsAt || undefined}
           hint={t("yieldHint")}
           source="defillama"
-          state={filteredYields.length ? "ok" : "short"}
+          state={!yields.length ? "short" : yieldsStale ? "stale" : "ok"}
           actions={
             <button
               type="button"
@@ -256,15 +181,18 @@ export function DefiDesk({
                   : "border-line text-faint hover:text-ink"
               }`}
             >
-              {isPt ? "Só Stablecoins" : "Stablecoins only"}
+              {t("onlyStable")}
             </button>
           }
-          className="rounded-xl border border-line bg-surface p-4"
+          className={styles.column}
         >
+          <p className={styles.foot}>{t("yieldSample", {n:filteredYields.length})}
+            {yieldsStale && yieldsAt && <span> · {stamp(yieldsAt)} · {t("late")}</span>}
+          </p>
           {filteredYields.length ? (
             <YieldBars pools={filteredYields} />
           ) : (
-            <p className="text-meta text-faint">—</p>
+            <p className="text-meta text-faint">{t("noYield")}</p>
           )}
         </Instrumento>
       </div>
@@ -272,26 +200,25 @@ export function DefiDesk({
       {/* Tabela completa de protocolos on-chain */}
       {/* tabela densa só a partir de Operador (o redesenho tinha tirado o gate) */}
       <ExpertiseGate section="derivsTable">
-      <section className="rounded-xl border border-line bg-surface p-4">
+      <section className={styles.directory}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-title text-ink">{t("protoTable")}</h2>
             <p className="text-[0.75rem] text-muted">
-              {isPt
-                ? "Apenas protocolos DeFi on-chain (corretoras centralizadas excluídas)."
-                : "On-chain DeFi protocols only (centralized exchanges excluded)."}
+              {t("onChain")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input
               value={protoQuery}
               onChange={(e) => setProtoQuery(e.target.value)}
-              placeholder={isPt ? "Pesquisar protocolo…" : "Search protocol…"}
+              type="search" aria-label={t("protoSearch")} placeholder={t("protoSearch")}
               className="w-48 rounded-lg border border-line bg-bg px-3 py-1.5 text-meta text-ink placeholder:text-faint"
             />
             <div className="flex flex-wrap gap-1" role="group" aria-label={t("colCat")}>
               <button
                 type="button"
+                aria-pressed={catFilter === "all"}
                 onClick={() => setCatFilter("all")}
                 className={`rounded-md border px-2.5 py-1 text-[0.72rem] transition ${
                   catFilter === "all"
@@ -299,12 +226,13 @@ export function DefiDesk({
                     : "border-line text-faint hover:text-ink"
                 }`}
               >
-                {isPt ? "Todos" : "All"}
+                {t("allCategories")}
               </button>
               {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={catFilter === cat}
                   onClick={() => setCatFilter(cat)}
                   className={`rounded-md border px-2.5 py-1 text-[0.72rem] transition ${
                     catFilter === cat
@@ -329,6 +257,7 @@ export function DefiDesk({
               </tr>
             </thead>
             <tbody>
+              {!protocols.length && <tr><td colSpan={4} className="py-5 text-center">{t("noProtocol")}</td></tr>}
               {protocols.map((p) => (
                 <tr
                   key={p.slug}

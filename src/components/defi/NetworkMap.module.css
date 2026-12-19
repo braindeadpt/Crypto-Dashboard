@@ -1,0 +1,86 @@
+.wrap {
+  --chain-0: #8caaff;
+  --chain-1: #57d2bf;
+  --chain-2: #f88589;
+  --chain-3: #65b8ec;
+  --chain-4: #eab75d;
+  --chain-5: #ba9cf5;
+  --chain-6: #81be94;
+}
+:global(html[data-theme=light]) .wrap {
+  --chain-0: #3c61c8;
+  --chain-1: #008475;
+  --chain-2: #bd4451;
+  --chain-3: #0a70ab;
+  --chain-4: #aa7100;
+  --chain-5: #895bba;
+  --chain-6: #467944;
+}
+.caption, .footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; color:var(--muted); font-size:.8rem; gap:5px 14px; padding-block:10px; }
+.caption { font-weight:580; border-bottom:1px solid var(--line); }
+.field {
+  display:grid;
+  grid-template-columns: minmax(0,27fr) minmax(0,36fr) minmax(0,37fr);
+  height:calc(var(--rows) * clamp(49px,5.75svh,78px));
+  border-bottom:1px solid var(--line);
+}
+.chains,.protocols { display:grid; min-width:0; grid-auto-rows:1fr; }
+.edges { width:100%; height:100%; min-height:0; align-self:stretch; background:radial-gradient(var(--line) .8px,transparent 1px) center / 18px 18px; }
+.edges g { fill:none; stroke:var(--network); stroke-width:2px; opacity:.72; }
+.edges g[data-mode=muted] { opacity:.09; }
+.edges g[data-mode=active] { opacity:1; stroke-width:3px; }
+.edges path+path { stroke:var(--bg); stroke-width:1.75; opacity:.7; }
+.field button {
+  position:relative; cursor:pointer; display:grid; min-width:0; align-items:center;
+  text-align:left; font:530 clamp(.76rem,1vw,1.02rem)/1.22 var(--font-mono);
+  grid-template-columns:minmax(0,1fr) auto minmax(5.5em,auto);
+  column-gap:clamp(7px,1vw,20px); padding:0 15px;
+}
+.field button+button { border-top:1px solid var(--line); }
+.field button::after {
+  content:""; position:absolute; top:50%; width:8px; height:8px; border-radius:50%;
+  background:var(--network,var(--muted)); box-shadow:0 0 0 3px var(--bg); transform:translateY(-50%);
+}
+.chains button::after { right:-4px; }
+.protocols button::after { left:-4px; }
+.chains button { padding-left:3px; padding-right:21px; }
+.protocols button { padding-right:3px; padding-left:21px; }
+.label { font:630 clamp(.87rem,1.16vw,1.27rem)/1.18 var(--font-sans); overflow-wrap:anywhere; }
+.value, .field button > span:nth-child(3) { text-align:right; }
+.share { color:var(--muted); }
+.track { position:absolute; bottom:10%; left:3px; right:22px; background:var(--line); height:3px; }
+.track i { display:block; height:100%; background:var(--network); }
+.field button[data-current=true] { background:color-mix(in srgb,var(--network,var(--accent)) 11%,transparent); }
+.field button[data-muted=true], .field button[data-muted=true] > span:nth-child(3) { color:var(--muted); }
+.field button[data-muted=true] .track, .field button[data-muted=true]::after { opacity:.3; }
+.field button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.footer { min-height:48px; }
+.footer b, .footer button { color:var(--ink); }
+.footer button { cursor:pointer; color:var(--accent); font-weight:600; }
+.footer > span:last-child { margin-left:auto; }
+@media (prefers-reduced-motion:no-preference) {
+  .wrap[data-still=false] .edges g, .wrap[data-still=false] .field button { transition:opacity .22s, background-color .22s, stroke-width .22s; }
+  .wrap[data-still=false] .edges g[data-mode=active] path+path { animation:trace calc(var(--cadence, 6s) / 2) ease-in-out infinite alternate; }
+  @keyframes trace { from { stroke-dashoffset:-12; } to { stroke-dashoffset:12; } }
+}
+@media (max-width:1100px) {
+  .field { grid-template-columns:minmax(0,30fr) minmax(0,29fr) minmax(0,41fr); }
+  .field button { padding-inline:10px; grid-template-columns:minmax(0,1fr) auto; align-content:center; row-gap:2px; }
+  .field .label { grid-column:1 / -1; }
+  .track { left:10px; right:10px; bottom:6%; }
+}
+@media (max-width:700px) {
+  .field { grid-template-columns:minmax(0,34fr) minmax(0,22fr) minmax(0,44fr); height:calc(var(--rows) * 67px); }
+  .field button { font-size:.67rem; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; row-gap:1px; }
+  .chains button { padding-left:0; }
+  .protocols button { padding-right:0; }
+  .field .label { font-size:.8rem; }
+  .track { left:0; }
+  .caption, .footer { font-size:.72rem; }
+  .caption { flex-wrap:nowrap; }
+  .caption span:last-child { text-align:right; }
+  .footer > span:last-child { margin-left:0; width:100%; }
+  .field button::after { width:6px; height:6px; }
+  .edges g { stroke-width:1.5px; }
+  .edges path+path { display:none; }
+}

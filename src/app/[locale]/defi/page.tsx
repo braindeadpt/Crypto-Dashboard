@@ -20,7 +20,7 @@ export default async function DefiPage({
 
   const [defi, yields, regimeBundle, tvlSeries] = await Promise.all([
     fetchDefiSnapshot().catch(() => null),
-    fetchTopYieldPools(15).catch(() => null),
+    fetchTopYieldPools(80).catch(() => null),
     getRegimeBundle().catch(() => null),
     getHistoryPoints("tvl").catch(() => ({ points: [], updatedAt: null })),
   ]);
@@ -43,6 +43,7 @@ export default async function DefiPage({
         data={defi}
         yields={yields?.pools ?? []}
         yieldsAt={yields?.updatedAt ?? null}
+        yieldsStale={yields?.stale ?? true}
         tvlPoints={tvlSeries.points}
         tvlAt={tvlSeries.updatedAt}
       />
