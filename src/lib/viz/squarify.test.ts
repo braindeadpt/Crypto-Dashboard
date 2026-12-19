@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { squarify, treemapBinary } from "./squarify";
+import { equalGrid, squarify, treemapBinary } from "./squarify";
 
 describe("squarify", () => {
   it("fills the canvas without inventing area", () => {
@@ -59,5 +59,28 @@ describe("treemapBinary — ordem por área = ordem por cap (F2b)", () => {
         `${r.id}: área ${r.w * r.h} ≠ cap-proporcional ${expected}`,
       );
     }
+  });
+});
+
+describe("equal area market grid", () => {
+  it("keeps reading order, area and bounds across narrow and wide layouts", () => {
+    for (const [width, height] of [[292, 408], [1380, 495]]) {
+      for (const count of [1, 2, 7, 37, 40, 93]) {
+        const ids = Array.from({length: count}, (_, i) => String(i));
+        const cells = equalGrid(ids, width, height);
+        assert.deepEqual(cells.map(cell => cell.id), ids);
+        for (const [index, cell] of cells.entries()) {
+          const prev = cells[index - 1];
+          assert.ok(!prev || cell.y > prev.y || cell.x > prev.x);
+          assert.ok(Math.abs(cell.w * cell.h - width * height / count) < 1e-6);
+          assert.ok(cell.x + cell.w <= width + 1e-6 && cell.y + cell.h <= height + 1e-6);
+        }
+        if (count === 40) assert.equal(new Set(cells.map(cell => cell.w)).size, 1);
+      }
+    }
+  });
+  it("waits for sizing and data", () => {
+    assert.deepEqual(equalGrid(["a"], 0, 90), []);
+    assert.deepEqual(equalGrid([], 250, 90), []);
   });
 });

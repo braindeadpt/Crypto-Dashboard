@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "./MarketHeat.module.css";
+
 import {
   useEffect,
   useLayoutEffect,
@@ -10,7 +12,7 @@ import {
 import { useTranslations } from "next-intl";
 import gsap from "gsap";
 import { Flip } from "gsap/Flip";
-import { treemapBinary } from "@/lib/viz/squarify";
+import { equalGrid, treemapBinary } from "@/lib/viz/squarify";
 import {
   fundingForAsset,
   medianTurnover,
@@ -87,6 +89,8 @@ function sparkPath(values: number[], w: number, h: number): string | null {
 }
 
 export function MarketMap({
+  equal = false,
+  action,
   assets,
   layers,
   tall = false,
@@ -101,6 +105,8 @@ export function MarketMap({
   onWinChange,
   limit,
 }: {
+  equal?: boolean;
+  action?: (asset: AssetQuote) => React.ReactNode;
   assets: AssetQuote[];
   /** Camadas de cor alternativas (R4). Sem layers → só a janela de preço. */
   layers?: MapLayers | null;
@@ -125,6 +131,8 @@ export function MarketMap({
     Record<string, { price: number; lastUpdate: number }>
   >;
 }) {
+  const tm = useTranslations("market");
+  const [pinned, setPinned] = useState<string | null>(null);
   const t = useTranslations("marketMap");
   const locale = useLocale();
   const isPt = locale === "pt" ? ("pt" as const) : undefined;
@@ -161,13 +169,13 @@ export function MarketMap({
   }, []);
 
   const top = useMemo(
-    () => assets.filter((a) => a.marketCap > 0).slice(0, limit ?? MAX_TILES),
-    [assets, limit],
+    () => assets.filter((a) => equal || a.marketCap > 0).slice(0, limit ?? MAX_TILES),
+    [assets, limit, equal],
   );
 
   const median = useMemo(() => medianTurnover(top), [top]);
 
-  /* Área E posição seguem a capitalização — sempre. Ordenar pela métrica da
+  /* A ordem por capitalização mantém-se nas duas escalas. Ordenar pela métrica da
      camada punha o BTC abaixo da ETH e rasgava o layout em colunas mortas
      (o treemapBinary preserva a ordem de entrada). A camada só pinta. */
   const ordered = useMemo(
@@ -176,7 +184,7 @@ export function MarketMap({
   );
 
   const tiles = useMemo(() => {
-    const rects = treemapBinary(
+    const rects = equal ? equalGrid(ordered.map(a => a.id), size.w, size.h) : treemapBinary(
       ordered.map((a) => ({ id: a.id, value: a.marketCap })),
       size.w,
       size.h,
@@ -184,7 +192,7 @@ export function MarketMap({
     return ordered
       .map((a, i) => ({ asset: a, rect: rects[i] }))
       .filter((r) => r.rect);
-  }, [ordered, size]);
+  }, [ordered, size, equal]);
 
   /** Volatilidade própria por activo, normalizada à coorte (0..1). */
   const volById = useMemo(() => {
@@ -269,7 +277,7 @@ export function MarketMap({
     for (const { asset, rect } of tiles) {
       const el = tileEls.current.get(asset.id);
       const p = prev.get(asset.id);
-      if (!el || !p) continue;
+      if (!el || !p || motion.subdued) continue;
       const dx = p.x - rect.x;
       const dy = p.y - rect.y;
       const sx = rect.w > 0 ? p.w / rect.w : 1;
@@ -296,7 +304,7 @@ export function MarketMap({
     prevRects.current = new Map(
       tiles.map(({ asset, rect }) => [asset.id, { ...rect }]),
     );
-    return () => anims.forEach((a) => a.kill());
+    return () => anims.forEach((a) => { a.progress(1); a.kill(); });
   }, [tiles, motion.cadence, motion.subdued]);
 
   /* Sweep de camada — ao trocar a vista, um pulso varre o campo a partir
@@ -335,6 +343,7 @@ export function MarketMap({
       },
     );
     return () => {
+      tween.progress(1);
       tween.kill();
     };
   }, [layer, win, tiles, motion.cadence, motion.subdued]);
@@ -437,7 +446,8 @@ export function MarketMap({
     };
   }
 
-  const shown = top.find((a) => a.id === active?.id) ?? ordered[0] ?? null;
+  const lock = top.find((a) => a.id === pinned);
+  const shown = lock ?? top.find((a) => a.id === active?.id) ?? ordered[0] ?? null;
   const shownSector = shown ? layers?.sector[shown.id] : undefined;
   const layerNote =
     layer === "funding"
@@ -532,25 +542,21 @@ export function MarketMap({
               ),
         )}
         role="group"
-        aria-label={t(`aria.${layer}`)}
+        aria-label={equal ? tm("equalAria")+" · "+t(`layer.${layer}`) : t(`aria.${layer}`)}
       >
         {tiles.map(({ asset, rect }) => {
           const { x, y, w, h } = rect;
           const look = tileLook(asset);
           const big = w > 190 && h > 140;
-          /* F2c — tiles com >12% da área do mapa ganham o nome completo e a
-             sparkline 7d real (1px, ink 40%) no rodapé — o preço continua
-             a viver só na célula btc. */
-          const rich =
-            size.w > 0 &&
-            size.h > 0 &&
-            (w * h) / (size.w * size.h) > 0.12 &&
+          const rich = (action ? big && layer === "price" && h > 200 :
+            size.w > 0 && size.h > 0 && (w * h) / (size.w * size.h) > 0.12) &&
             (asset.sparkline7d?.length ?? 0) > 1;
-          const spark = rich ? sparkPath(asset.sparkline7d!, w, 28) : null;
-          const both = !big && w > 68 && h > 46;
+          const sparkHeight = action ? Math.min(94, Math.round(h * .21)) : 28;
+          const spark = rich ? sparkPath(asset.sparkline7d!, w, sparkHeight) : null;
+          const both = !big && (action ? w > 56 && h > 40 : w > 68 && h > 46);
           const symbolOnly = !big && !both && w > 30 && h > 24;
           const vol = volById.get(asset.id);
-          const vibrates = vibrantIds.has(asset.id) && vol != null;
+          const vibrates = !action && vibrantIds.has(asset.id) && vol != null;
           const noVol = vol == null;
           return (
             <button
@@ -571,9 +577,15 @@ export function MarketMap({
               }
               onMouseEnter={() => setActive(asset)}
               onFocus={() => setActive(asset)}
-              onClick={() => setActive(asset)}
+              data-testid={action ? "market-tile" : undefined}
+              aria-pressed={action ? lock?.id === asset.id : undefined}
+              onClick={() => {
+                setActive(asset);
+                if (action) setPinned(id => id === asset.id ? null : asset.id);
+              }}
               aria-label={`${asset.name} ${look.text}`}
               className={cn(
+                action && styles.tile,
                 "absolute border border-bg/70 text-left outline-none transition-[background-color] duration-500 ease-out focus-visible:ring-2 focus-visible:ring-accent",
               )}
               style={{
@@ -581,7 +593,7 @@ export function MarketMap({
                 top: y,
                 width: w,
                 height: h,
-                backgroundColor: look.bg,
+                backgroundColor: action && look.dir === 0 ? "var(--surface-2)" : look.bg,
                 color: "var(--ink)",
               }}
             >
@@ -597,16 +609,17 @@ export function MarketMap({
                 }
               >
               {big && (
-                <span className="block px-3 py-2.5 leading-tight">
+                <span className="block px-3 py-2.5 leading-tight" style={action && rich ? {paddingBottom: sparkHeight} : undefined}>
                   <span className="desk-map-symbol block font-mono text-[13px] font-semibold tracking-tight">
                     {asset.symbol.toUpperCase()}
-                    {noVol && (
+                    {!action && noVol && (
                       <span className="ml-1 opacity-40" title={t("noVol")}>·</span>
                     )}
                   </span>
-                  {rich && (
+                  {(rich || action) && (
                     <span className="mt-0.5 block text-[11px] font-normal opacity-80">
                       {asset.name}
+                      {action && layer === "price" && <> · {formatNumber(asset.price, isPt, {currency:"USD",decimals:priceDecimals(asset.price)})}</>}
                     </span>
                   )}
                   <span className="desk-map-reading mt-1 block font-mono text-sm font-medium tabular-nums opacity-90">
@@ -618,24 +631,25 @@ export function MarketMap({
                 <svg
                   aria-hidden
                   className="pointer-events-none absolute inset-x-0 bottom-0 w-full"
-                  height={28}
-                  viewBox={`0 0 ${Math.max(1, Math.round(w))} 28`}
+                  height={sparkHeight}
+                  viewBox={`0 0 ${Math.max(1, Math.round(w))} ${sparkHeight}`}
                   preserveAspectRatio="none"
                 >
                   <path
                     d={spark}
                     fill="none"
                     stroke="var(--ink)"
-                    strokeOpacity={0.4}
-                    strokeWidth={1}
+                    strokeOpacity={action ? 0.64 : 0.4}
+                    strokeWidth={action ? 1.5 : 1}
                   />
+                  {action && <text x="8" y="12" fontSize="10" fill="currentColor">7d</text>}
                 </svg>
               )}
               {both && (
-                <span className="block px-1.5 py-1 leading-none">
+                <span className={action ? styles.small : "block px-1.5 py-1 leading-none"}>
                   <span className="block truncate font-mono text-[11px] font-semibold tracking-tight">
                     {asset.symbol.toUpperCase()}
-                    {noVol && <span className="ml-0.5 opacity-40">·</span>}
+                    {!action && noVol && <span className="ml-0.5 opacity-40">·</span>}
                   </span>
                   <span className="mt-0.5 block font-mono text-[10px] tabular-nums opacity-90">
                     {look.text}
@@ -653,13 +667,19 @@ export function MarketMap({
         })}
       </div>
       {fill && hideControls && shown && (
-        <figcaption className="desk-inspect">
+        <figcaption className={action ? styles.inspector : "desk-inspect"}>
+          <div className={action ? styles.info : "contents"}>
           <b>{shown.name}</b>
           <span>{formatNumber(shown.price, isPt, { currency: "USD", decimals: priceDecimals(shown.price) })}</span>
-          <span>{t("cap")} {formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true })}</span>
+          <span>{t("cap")} {shown.marketCap > 0 ? formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true }) : "—"}</span>
           <b>{t(`layer.${layer}`)} {tileLook(shown).text}</b>
           {layer === "sector" && shownSector?.name}
-          <small>{layerNote ?? t("priceGuide", { win })}</small>
+          </div>
+          {action && <div className={styles.actions}>
+            {lock && <button type="button" onClick={()=>setPinned(null)}>{tm("release")}</button>}
+            {action(shown)}
+          </div>}
+          <small>{action && (lock ? tm("selectedHint")+" ·" : tm("mapHint"))} {layerNote ?? t("priceGuide", { win })}</small>
         </figcaption>
       )}
       {!fill && (
@@ -700,7 +720,7 @@ export function MarketMap({
               <span className="truncate">{shownSector.name}</span>
             )}
             <span className="tabular-nums">
-              {t("cap")} {formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true })}
+              {t("cap")} {shown.marketCap > 0 ? formatNumber(shown.marketCap, isPt, { currency: "USD", compact: true }) : "—"}
             </span>
             <span className="ml-auto hidden sm:inline">
               {layerNote ?? t("hint")}

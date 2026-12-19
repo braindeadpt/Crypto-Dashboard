@@ -12,7 +12,9 @@ import {
   type MapColorLayer,
   type MapWindow,
 } from "@/components/board/MarketMap";
-import { Sparkline } from "@/components/board/Sparkline";
+import { CompareTray, MarketFilters, MarketList, PickButton } from "./MarketExplorer";
+import { marketRows, type MarketFilter, type SortKey } from "@/lib/data/marketRows";
+import styles from "./MarketExplorer.module.css";
 import { deltaClass, formatNumber, formatPct, priceDecimals } from "@/lib/format";
 import type { MapLayers } from "@/lib/data/mapLayers";
 import type { TokenizedSnapshot } from "@/lib/data/tokenized";
@@ -25,8 +27,6 @@ import type { AssetQuote, MarketSnapshot } from "@/lib/types";
 import type { SeriesPoint } from "@/lib/stats";
 import { useLiveTicker } from "@/lib/hooks/useLiveTicker";
 import { MotionProvider } from "@/lib/motion/useMotion";
-import { Link } from "@/i18n/navigation";
-import { isFrenteCoin } from "@/lib/frente/coins";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
@@ -79,7 +79,7 @@ export function MercadoDesk({
   }, [tradfi]);
   useEffect(() => {
     if (!immersive) return;
-    const exit = (e: KeyboardEvent) => { if (e.key === "Escape") setImmersive(false); };
+    const exit = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setImmersive(false); };
     document.addEventListener("keydown", exit);
     return () => document.removeEventListener("keydown", exit);
   }, [immersive]);
@@ -87,6 +87,20 @@ export function MercadoDesk({
   const [sizeBy, setSizeBy] = useState<BubbleSizeBy>("change");
   const [layer, setLayer] = useState<MapColorLayer>("price");
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<MarketFilter>("all");
+  const [sort, setSort] = useState<SortKey>("marketCap");
+  const [asc, setAsc] = useState(false);
+  const [equal, setEqual] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  function onSort(key: SortKey) {
+    setAsc(key === sort ? !asc : key === "name");
+    setSort(key);
+  }
+  function toggle(asset: AssetQuote) {
+    setPicked(prev => prev.includes(asset.id) ? prev.filter(id=>id!==asset.id) :
+      prev.length === 3 ? prev : [...prev,asset.id]);
+  }
+  function reset() { setQuery(""); setFilter("all"); }
 
   const stamp = (iso?: string | null) => iso && Number.isFinite(Date.parse(iso))
     ? new Intl.DateTimeFormat(isPt ? "pt-PT" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }).format(Date.parse(iso))
@@ -118,20 +132,24 @@ export function MercadoDesk({
     });
   }, [activeAssets, stablecoins, live.quotes, live.lastUpdate]);
 
-  const changes = (view === "bubbles" ? bubbleAssets : market.top)
-    .map((asset) => bubbleChange(asset, view === "bubbles" ? win : "24h"))
-    .filter(Number.isFinite);
-  const up = changes.filter((value) => value > 0).length;
-  const down = changes.filter((value) => value < 0).length;
-
-  const listRows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q
-      ? activeAssets.filter(
-          (a) => a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q),
-        )
-      : activeAssets;
-  }, [activeAssets, query]);
+  const selected = useMemo(() => {
+    const byId = new Map<string, BubbleAsset>(crypto.map(a => [a.id,a]));
+    for (const token of tokenized?.items ?? []) byId.set(token.id, {...token,preIpo:token.privateCo});
+    return picked.flatMap(id => byId.get(id) ?? []);
+  }, [crypto, tokenized, picked]);
+  const listRows = useMemo(() => marketRows(activeAssets,query,filter,sort,asc,stablecoins),
+    [activeAssets,query,filter,sort,asc,stablecoins]);
+  const mapRows = useMemo(() => equal ? listRows : listRows.filter(a => a.marketCap > 0), [listRows,equal]);
+  const visible = view === "bubbles" ? bubbleAssets : view === "treemap" ? mapRows : listRows;
+  const period = view === "list" || (view === "treemap" && layer !== "price") ? "24h" : win;
+  const changes = visible.map(a => bubbleChange(a,period)).filter(Number.isFinite);
+  const up = changes.filter(value => value > 0).length;
+  const down = changes.filter(value => value < 0).length;
+  const compareSource = [
+    `CoinGecko · ${stamp(market.updatedAt)} ${t("clock")} ${market.stale ? t("late") : ""}`,
+    selected.some(a => tokenized?.items.some(item=>item.id===a.id)) ?
+      `${t("tokens")} · ${stamp(tokenized?.updatedAt)} ${tokenized?.stale ? t("late") : ""}` : "",
+  ].filter(Boolean).join(" · ");
 
   const stocksOnly = useMemo(
     () => (tokenized?.items ?? []).filter((x) => x.assetClass === "stock").slice(0, 6),
@@ -151,9 +169,7 @@ export function MercadoDesk({
             <small>{t("notFlow")}</small></div>
         </header>
         <div className="desk-breadth">
-          <span>{view === "bubbles"
-            ? t("bubbleBreadth", { n: changes.length, period: win })
-            : t("breadthLabel", { n: changes.length })}</span>
+          <span>{t("bubbleBreadth", {n:changes.length,period})}</span>
           <b className="text-up">▲ {up}</b>
           <div aria-hidden="true"><i style={{flex:up}}/><i style={{flex:changes.length-up-down}}/><i style={{flex:down}}/></div>
           <b className="text-down">▼ {down}</b>
@@ -188,7 +204,7 @@ export function MercadoDesk({
                 key={k}
                 type="button"
                 aria-pressed={universe === k}
-                onClick={() => { setUniverse(k); setQuery(""); setLayer("price"); }}
+                onClick={() => { setUniverse(k); reset(); setLayer("price"); }}
                 className={`rounded-md px-3 py-1 text-xs font-medium transition ${
                   universe === k ? "bg-ink text-bg" : "text-muted hover:text-ink"
                 }`}
@@ -274,7 +290,7 @@ export function MercadoDesk({
                   key={k}
                   type="button"
                   aria-pressed={view === k}
-                  onClick={() => { setView(k); setQuery(""); }}
+                  onClick={() => { setView(k); }}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     view === k ? "bg-surface-2 font-semibold text-ink" : "text-faint hover:text-ink"
                   }`}
@@ -289,31 +305,38 @@ export function MercadoDesk({
           </div>
         </div>
 
+        {view !== "bubbles" && <MarketFilters query={query} onQuery={setQuery} filter={filter} onFilter={setFilter}
+          map={view==="treemap"} equal={equal} setEqual={setEqual} sort={sort} asc={asc} onSort={onSort}/>}
         <div className="desk-legend">
           {view === "bubbles" && (
             <span data-testid="bubble-count">
               {t("bubbleCount", { n: bubbleAssets.length })}
             </span>
           )}
-          {view === "treemap" && t("area", { n: activeAssets.filter((a) => a.marketCap > 0).length, total: activeAssets.length })}
+          {view === "list" && t("assetCount", {n:listRows.length})}
+          {view === "treemap" && (equal ? t("equalInfo",{n:mapRows.length}) : t("area",{n:mapRows.length,total:listRows.length}))}
           {view === "treemap" && layer === "funding" && ` · Binance ${stamp(layers?.fundingAt)}`}
           {view === "treemap" && layer === "sector" && ` · CoinGecko ${stamp(layers?.sectorAt)}`}
           {universe !== "crypto" && ` · ${t("tokens")} · CoinGecko ${stamp(tokenized?.updatedAt)} ${tokenized?.stale ? t("late") : ""}`}
           {view === "bubbles" && live.lastUpdate && ` · Binance BTC/ETH/SOL ${stamp(new Date(live.lastUpdate).toISOString())}`}
         </div>
-        <div key={universe} className="desk-stage" data-view={view}>
-          {view === "treemap" && !activeAssets.some((a) => a.marketCap > 0) && <p>{t("empty")}</p>}
+        <div key={universe} className={`desk-stage ${styles.stage}`} data-view={view}>
+          {view !== "bubbles" && !visible.length && <div className={styles.empty}>
+            <p>{t(listRows.length ? "noCap" : "noMatch")}</p>
+            <button type="button" onClick={()=>listRows.length ? setEqual(true) : reset()}>{t(listRows.length ? "sameSize":"showAll")}</button>
+          </div>}
           {view === "bubbles" && (bubbleAssets.length
             ? <MarketBubbles assets={bubbleAssets} win={win} sizeBy={sizeBy} />
             : <p>{t(activeAssets.length ? "bubbleEmpty" : "empty")}</p>)}
 
-          {view === "treemap" && activeAssets.some((a) => a.marketCap > 0) && (
+          {view === "treemap" && mapRows.length > 0 && (
             <div className="h-full">
               <MarketMap
-                assets={activeAssets}
-                limit={activeAssets.length}
+                assets={mapRows}
+                limit={mapRows.length}
+                equal={equal}
+                action={a=><PickButton asset={a} selected={selected} toggle={toggle} full/>}
                 layers={layers}
-                liveTicks={live.quotes}
                 fill
                 hideControls
                 showTitle={false}
@@ -325,92 +348,10 @@ export function MercadoDesk({
             </div>
           )}
 
-          {view === "list" && (
-            <div className="p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <span className="text-xs text-muted">
-                  {t("assetCount", { n: listRows.length })}
-                </span>
-                <input
-                  type="search"
-                  aria-label={t("filterAsset")}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={t("filterAsset")}
-                  className="w-60 min-w-0 border border-line bg-bg px-3 py-1.5 text-meta text-ink placeholder:text-faint"
-                />
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse border-y border-line text-meta">
-                  <thead>
-                    <tr className="border-b border-line text-left text-faint">
-                      <th className="px-3 py-2 font-medium">{t("rank")}</th>
-                      <th className="px-3 py-2 text-right font-medium">{t("price")}</th>
-                      <th className="px-3 py-2 text-right font-medium">24h</th>
-                      <th className="px-3 py-2 text-right font-medium">7d</th>
-                      <th className="px-3 py-2 text-right font-medium">{t("marketCap")}</th>
-                      <th className="px-3 py-2 text-right font-medium">{t("spark")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {listRows.map((a, idx) => {
-                      const sym = a.symbol.toUpperCase();
-                      return (
-                        <tr key={a.id} className="border-b border-line last:border-0 hover:bg-surface-2">
-                          <td className="px-3 py-2">
-                            <span className="mr-2 font-mono text-faint">{idx + 1}</span>
-                            <span className="font-mono font-semibold text-ink">{sym}</span>{" "}
-                            <span className="text-muted">{a.name}</span>
-                            {a.issuer && (
-                              <span className="ml-2 rounded border border-warn/40 bg-warn/10 px-1.5 py-0.5 font-mono text-[0.6875rem] text-warn">
-                                {a.issuer}
-                              </span>
-                            )}
-                            {a.preIpo && (
-                              <span
-                                className="ml-1 rounded border border-line px-1.5 py-0.5 font-mono text-[0.6875rem] text-muted"
-                                title={isPt ? "Empresa não cotada: preço de token pré-IPO on-chain" : "Unlisted company: on-chain pre-IPO token price"}
-                              >
-                                {isPt ? "pré-IPO" : "pre-IPO"}
-                              </span>
-                            )}
-                            {isFrenteCoin(sym) && (
-                              <Link
-                                href={`/?moeda=${sym}`}
-                                className="ml-2 inline-block rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-[0.625rem] text-muted hover:text-ink"
-                              >
-                                Warzone ↗
-                              </Link>
-                            )}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-ink">
-                            {formatNumber(a.price, fl, { currency: "USD", decimals: priceDecimals(a.price) })}
-                          </td>
-                          <td className={`px-3 py-2 text-right font-mono tabular-nums ${deltaClass(a.change24h)}`}>
-                            {a.missingChange24h ? "—" : pct(a.change24h, 2)}
-                          </td>
-                          <td className={`px-3 py-2 text-right font-mono tabular-nums ${a.change7d == null ? "text-faint" : deltaClass(a.change7d)}`}>
-                            {a.change7d == null ? "—" : pct(a.change7d, 2)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-muted">
-                            {a.marketCap > 0 ? usd(a.marketCap) : "—"}
-                          </td>
-                          <td className="px-3 py-2 text-right">
-                            {a.sparkline7d && a.sparkline7d.length > 2 ? (
-                              <Sparkline points={a.sparkline7d} up={(a.change7d ?? a.change24h) >= 0} className="ml-auto inline-block" />
-                            ) : (
-                              <span className="text-faint">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
+          {view === "list" && listRows.length > 0 && <MarketList rows={listRows} sort={sort} asc={asc}
+            onSort={onSort} selected={selected} toggle={toggle}/>}
         </div>
+        {view !== "bubbles" && <CompareTray selected={selected} toggle={toggle} clear={()=>setPicked([])} source={compareSource}/>}
 
         {!immersive && stockPerps && <StockPerpsStrip items={stockPerps} />}
 
