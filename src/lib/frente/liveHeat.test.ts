@@ -108,3 +108,8 @@ it("keeps the archive visible when there are no live frames", () => {
   }, 300_000, 5_000, 80_000);
   assert.deepEqual([col.from, col.until, col.session, col.usd], [5000, 80000, false, [3, 4]]);
 });
+
+it("keeps a smaller opposing cluster in the automatic range", () => {
+  const levels = [{p: 9_970, usd: 1e6}, {p: 10_180, usd: 400}];
+  assert.ok(heatRadius(10_000, 5, levels) > 180);
+});

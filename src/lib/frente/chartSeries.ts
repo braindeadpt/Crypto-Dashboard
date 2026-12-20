@@ -50,7 +50,7 @@ export function chartSeries(
       if (!Number.isFinite(start) || start > now) continue;
       const covered = (t: number) => priority === 1 && minuteCovers(t);
       if (!covered(start)) add(start, c.open, priority);
-      if (end <= now && !covered(end)) add(end, c.close, priority);
+      if (!c.partial && end <= now && !covered(end)) add(end, c.close, priority);
       if (validPrice(c.open) && (end > now || validPrice(c.close))) {
         intervals.push({ start, end: Math.min(end, now) });
       }

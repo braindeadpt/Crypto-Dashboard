@@ -50,3 +50,16 @@ describe("chartSeries", () => {
     assert.ok(rows.length < ticks.length);
   });
 });
+
+it("never promotes a cached partial candle to a close as the clock advances", () => {
+  const partial = { ...candle(60, 101, 999), partial: true };
+  const last = {t: 98_000, p: 103};
+  for (const now of [105_000, 120_000, 150_000]) {
+    const points = chartSeries([], [partial], [], [last], now, 120_000, 500, null);
+    assert.deepEqual(points.map(p => p.p), [101, 103]);
+    assert.equal(points.at(-1)?.t, last.t);
+  }
+  const done = chartSeries([], [candle(60, 101, 105)], [], [last], 150_000, 120_000, 500, null);
+  assert.equal(done.at(-1)?.p, 105);
+  assert.equal(chartSeries([{...partial, time: 0}], [], [], [], 310_000, 400_000, 500, null).length, 1);
+});

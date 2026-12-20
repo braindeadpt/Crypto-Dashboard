@@ -103,16 +103,20 @@ export function liveColumns(
  * non-empty levels on either side, without zooming out to distant outliers. */
 export function heatRadius(price: number, step: number, levels: {p: number; usd: number}[]) {
   if (!(price > 0) || !(step > 0)) return 0;
-  let peak = 0;
+  const peak = [0, 0];
   const cap = price * .022;
   for (const l of levels) {
-    if (Math.abs(l.p - price) <= cap && Number.isFinite(l.usd)) peak = Math.max(peak, l.usd);
+    if (l.p === price || Math.abs(l.p - price) > cap || !Number.isFinite(l.usd)) continue;
+    const side = Number(l.p > price);
+    peak[side] = Math.max(peak[side], l.usd);
   }
-  if (!peak) return 0;
+  if (!peak[0] && !peak[1]) return 0;
   const sides: number[][] = [[], []];
   for (const { p, usd } of levels) {
     const dist = Math.abs(p - price);
-    if (dist > 0 && dist <= cap && usd >= peak * .015) sides[Number(p > price)].push(dist);
+    const side = Number(p > price);
+    if (dist > 0 && dist <= cap && usd > 0 && Number.isFinite(usd) && usd >= peak[side] * .015)
+      sides[side].push(dist);
   }
   let radius = Math.max(price * .008, step * 10);
   for (const side of sides) {
