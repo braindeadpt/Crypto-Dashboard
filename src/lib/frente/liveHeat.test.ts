@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LqHeatProfile } from "../hooks/useLiquidateBattle";
-import { appendLiveHeat, liveColumns, liveHeatAt, LIVE_HOLD_MS, type LiveHeatFrame } from "./liveHeat";
+import { appendLiveHeat, heatRadius, liveColumns, liveHeatAt, LIVE_HOLD_MS, type LiveHeatFrame } from "./liveHeat";
 
 function heat(): LqHeatProfile {
   return { grid: { pTop: 100, step: 2, n: 2, unit: 10 }, live: [5, 0], levels: [] };
@@ -90,4 +90,26 @@ it("clips history at the first board, respects changing price grids and leaves h
     [20000, 60000, 100, 1, [30, 20]],
     [75000, 80000, 120, 2, [5, 0]],
   ]);
+});
+
+it("keeps both sides of a quiet quote visible without chasing distant levels", () => {
+  const levels = Array.from({length: 8}, (_, i) => ({ p: 46_700 + 50 * i, usd: 100 }));
+  levels.push({p: 46_150, usd: 80}, {p: 40_000, usd: 1e9});
+  assert.equal(heatRadius(46_400, 50, levels), 700);
+  assert.equal(heatRadius(46_400, 50, []), 0);
+  assert.ok(heatRadius(100, 1, [{p: 99, usd: 1}]) <= 2.2);
+});
+
+it("keeps the archive visible when there are no live frames", () => {
+  const [col] = liveColumns([], {
+    coin: "BTC", model: "oi-delta", source: "liquidate-fun", priceMin: 90, binCount: 2,
+    binSize: 10, totalLongsUsd: 4, totalShortsUsd: 3, leverageDist: {}, mmr: 0, generatedAt: "",
+    strips: [{time: 1, longs: [4, 0], shorts: [0, 3]}],
+  }, 300_000, 5_000, 80_000);
+  assert.deepEqual([col.from, col.until, col.session, col.usd], [5000, 80000, false, [3, 4]]);
+});
+
+it("keeps a smaller opposing cluster in the automatic range", () => {
+  const levels = [{p: 9_970, usd: 1e6}, {p: 10_180, usd: 400}];
+  assert.ok(heatRadius(10_000, 5, levels) > 180);
 });

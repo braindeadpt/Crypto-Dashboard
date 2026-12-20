@@ -10,6 +10,8 @@ export type FrenteCandle = {
   low: number;
   close: number;
   volume: number;
+  /** Still open when fetched. Advancing the client clock cannot confirm its close. */
+  partial?: boolean;
 };
 
 export type FrenteCandleInterval = "1m" | "5m" | "15m" | "1h";
@@ -28,9 +30,9 @@ export async function fetchFrenteCandles(
 ): Promise<FrenteCandle[]> {
   const cfg = FRENTE_COIN_CONFIG[coin];
 
+  const msPerBar =
+    interval === "1m" ? 60_000 : interval === "5m" ? 5 * 60_000 : interval === "15m" ? 15 * 60_000 : 3_600_000;
   if (cfg.venue === "hyperliquid" && cfg.hlCoin) {
-    const msPerBar =
-      interval === "1m" ? 60_000 : interval === "5m" ? 5 * 60_000 : interval === "15m" ? 15 * 60_000 : 3_600_000;
     const end = Date.now();
     const start = end - limit * msPerBar;
     const candles = await fetchHlCandles(cfg.hlCoin, interval, start, end).catch(
@@ -39,6 +41,7 @@ export async function fetchFrenteCandles(
     if (!candles) throw new Error("Hyperliquid candles indisponíveis");
     return candles.slice(-limit).map((c) => ({
       time: c.time,
+      ...(c.time * 1000 + msPerBar > end ? { partial: true } : {}),
       open: c.open,
       high: c.high,
       low: c.low,
@@ -51,6 +54,7 @@ export async function fetchFrenteCandles(
     `frente:candles:${cfg.binanceSymbol}:${interval}:${limit}`,
     60_000,
     async () => {
+      const requestedAt = Date.now();
       const res = await fetch(
         `${FAPI}/fapi/v1/klines?symbol=${cfg.binanceSymbol}&interval=${interval}&limit=${limit}`,
         { cache: "no-store", headers: { Accept: "application/json" } },
@@ -59,6 +63,7 @@ export async function fetchFrenteCandles(
       const raw = (await res.json()) as (string | number)[][];
       return raw.map((k) => ({
         time: Math.floor(Number(k[0]) / 1000),
+        ...(Number(k[0]) + msPerBar > requestedAt ? { partial: true } : {}),
         open: Number(k[1]),
         high: Number(k[2]),
         low: Number(k[3]),

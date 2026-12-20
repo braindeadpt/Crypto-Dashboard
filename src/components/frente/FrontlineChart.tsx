@@ -2,7 +2,7 @@
 
 import { ControlIcon } from "@/components/brand/ControlIcon";
 import type { HlTriggersView } from "@/lib/frente/lqTriggers";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { FlowBucket } from "@/lib/frente/orderflowAgg";
@@ -11,7 +11,7 @@ import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import { chartSeries } from "@/lib/frente/chartSeries";
-import { liveColumns, readHeatGrid, type HeatColumn } from "@/lib/frente/liveHeat";
+import { heatRadius, liveColumns, readHeatGrid, type HeatColumn } from "@/lib/frente/liveHeat";
 import { heatIndexAt, heatWindow } from "@/lib/frente/heatWindow";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
@@ -190,22 +190,28 @@ function paintLiveHeat(
     if (width <= 0) continue;
     const binHeight = Math.abs(y(top - step) - y(top));
     for (let i = first; i <= last; i++) {
-      const intensity = Math.pow(usd[i] / step / peak, .42);
+      // Shared logarithmic density scale keeps smaller board bins visible
+      // alongside coarse archive bins. A zero is always transparent.
+      const intensity = Math.log1p(36 * usd[i] / step / peak) / Math.log1p(36);
       if (!(intensity > .045) || !Number.isFinite(intensity)) continue;
       const cy = y(top - i * step);
       const [r, g, b] = heatRGB(intensity);
       const color = light ? "28,69,166" : r + "," + g + "," + b;
       // The centre line locates the actual level even at high magnification.
-      const thickness = clamp(binHeight * .74, 1 / dpr, 11);
-      ctx.fillStyle = "rgba(" + color + "," + intensity * (light ? .36 : .53) + ")";
+      const thickness = clamp(binHeight * .68, 1 / dpr, 8);
+      ctx.fillStyle = "rgba(" + color + "," + intensity * (light ? .36 : .39) + ")";
       ctx.fillRect(left, px(cy - thickness / 2), width, thickness);
       if (binHeight > 4) {
-        ctx.fillStyle = "rgba(" + color + "," + intensity * .74 + ")";
+        ctx.fillStyle = "rgba(" + color + "," + intensity * .68 + ")";
         ctx.fillRect(left, px(cy), width, 1);
       }
     }
   }
 }
+
+const subscribeHydration = () => () => {};
+const hydrated = () => true;
+const server = () => false;
 
 export function FrontlineChart({
   coin,
@@ -256,6 +262,7 @@ export function FrontlineChart({
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const ready = useSyncExternalStore(subscribeHydration, hydrated, server);
   const [viewMode, setViewMode] = useState<ViewMode>("curve");
   const [layersOpen, setLayersOpen] = useState(false);
   const [winIdx, setWinIdx] = useState(2); // 1H
@@ -304,7 +311,8 @@ export function FrontlineChart({
   const subdued = motion.subdued || calmMode;
 
   const latestAlert = battle.battleEvents.find(
-    (ev) => ev.kind === "wall_pulled" || ev.kind === "skirmish" || ev.kind === "cascade",
+    (ev) => ev.ts && battle.lastMessageAt && Math.abs(battle.lastMessageAt - ev.ts) < 15_000 &&
+      (ev.kind === "wall_pulled" || ev.kind === "skirmish" || ev.kind === "cascade"),
   );
 
   useEffect(() => {
@@ -370,7 +378,7 @@ export function FrontlineChart({
   useEffect(() => {
     heatBmpRef.current = null;
     heatBmpLightRef.current = null;
-    if (winIdx === 0 || !heatmap?.strips.length) return;
+    if (winIdx <= 2 || !heatmap?.strips.length) return;
     const cols = heatmap.strips.length;
     const rows = heatmap.binCount;
     const cv = document.createElement("canvas");
@@ -403,11 +411,7 @@ export function FrontlineChart({
     for (let c = start; c < cols; c++) {
       for (let i = 0; i < rows; i++) {
         const v = raw[i * cols + c];
-        // The narrow windows can contain just one column. Retain the
-        // smaller observed levels close to the quote without filling zeros.
-        const k = winIdx <= 1
-          ? Math.sqrt(clamp(v / maxS, 0, 1))
-          : Math.pow(clamp((v / maxS - .035) / .965, 0, 1), .78);
+        const k = Math.pow(clamp(v / maxS, 0, 1), .63);
         const row = rows - 1 - i;
         const [r, g, b] = heatRGB(k);
         // Duas linhas de cor e um intervalo fino tornam legíveis os níveis reais.
@@ -564,7 +568,7 @@ export function FrontlineChart({
       const margin = width < 620 ? 14 : 32;
       const rail = layersRef.current.heat && profileAt(Date.now()).levels.length ? (width < 500 ? 23 : 62) : 6;
       inspect(clamp(prev.x + dx, profile ? margin : 14, width - (profile ? margin : (width < 500 ? 66 : 82) + rail) - 1),
-        clamp(prev.y + dy, profile ? (width < 760 ? 135 : 104) : 60, height - (profile ? 52 : 91)));
+        clamp(prev.y + dy, profile ? (width <= 760 ? 108 : 104) : 60, height - (profile ? 52 : 91)));
     };
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
@@ -688,9 +692,9 @@ export function FrontlineChart({
       const live = d.battle.heat;
       const win = WINDOWS[winRef.current];
       const span = getWindow(hm, now, win.ms);
-      if (live !== cachedHeat) {
+      if (live !== cachedHeat || (live && latestGrid?.at !== d.battle.heatAt)) {
         cachedHeat = live;
-        latestGrid = live ? readHeatGrid(live, d.battle.lastMessageAt ?? now) : null;
+        latestGrid = live ? readHeatGrid(live, d.battle.heatAt ?? now) : null;
       }
       const grid = latestGrid;
       const useLive = !!grid && (win.key === "LIVE" || !span.indices.length);
@@ -721,7 +725,7 @@ export function FrontlineChart({
       const left = margin;
       const right = width - margin;
       const w = right - left;
-      const top = width < 760 ? 135 : 104;
+      const top = width <= 760 ? 108 : 104;
       const bottom = height - 52;
       const h = Math.max(50, bottom - top);
       const compact = (n: number) => formatNumber(n, fl, {compact:true,currency:"USD",decimals:1});
@@ -749,7 +753,7 @@ export function FrontlineChart({
       const x = (p:number) => left + (p-lo)/(hi-lo)*w;
       const mid = x(price);
       const step = niceStep(hi-lo);
-      const bins = levels.filter(l=>l.p>=lo && l.p<=hi).sort((a,b)=>a.p-b.p);
+      const bins = levels.filter(l=>l.p>=lo && l.p<=hi && l.p!==price).sort((a,b)=>a.p-b.p);
       const below = bins.filter(b=>b.p<price).reverse();
       const above = bins.filter(b=>b.p>price);
       const sum = (list:typeof levels)=>list.reduce((n,b)=>n+b.usd,0);
@@ -792,7 +796,7 @@ export function FrontlineChart({
       let lastX = -Infinity;
       for(let p=Math.ceil(lo/step)*step;p<=hi;p+=step) {
         const px=x(p);
-        const text=formatNumber(p,fl,{decimals:step>=1?0:decimals});
+        const text=formatNumber(p,fl,{decimals: Number.isInteger(step) ? 0 : Math.max(1, decimals)});
         const half=ctx.measureText(text).width/2;
         if(px-half<lastX+10 || px-half<3 || px+half>width-3) continue;
         lastX=px+half;
@@ -881,6 +885,7 @@ export function FrontlineChart({
       const sessionCount = heatFrames.filter(f => f.at >= now - WINDOWS[0].ms && f.at <= now).length;
       if (canvas.dataset.liveFrames !== String(sessionCount)) canvas.dataset.liveFrames = String(sessionCount);
 
+      if (modeRef.current !== "profile" && canvas.dataset.profile) delete canvas.dataset.profile;
       if (!price) {
         ctx.fillStyle = C.muted;
         ctx.font = `12px ${C.sans}, sans-serif`;
@@ -891,7 +896,8 @@ export function FrontlineChart({
 
       const ot = ownTrailRef.current;
       const fresh = d.quoteAt != null && now >= d.quoteAt && now - d.quoteAt < 15_000;
-      if (fresh && d.quoteAt != null && (!ot.length || d.quoteAt - ot[ot.length - 1].t >= 1000)) {
+      if (d.quoteAt != null && d.quoteAt <= now && d.quoteAt >= now - WINDOWS[4].ms &&
+          (!ot.length || d.quoteAt - ot[ot.length - 1].t >= 1000)) {
         ot.push({ t: d.quoteAt, p: price });
         if (ot.length > 4000) ot.splice(0, ot.length - 4000);
       }
@@ -918,7 +924,12 @@ export function FrontlineChart({
       const tEnd = now;
       const t0w = now - winMs;
       const span = getWindow(d.heatmap,now,winMs);
-      const pts = chartSeries(d.candles,d.minuteCandles ?? [],d.battle.priceTrail,ot,now,winMs,plotW,fresh ? price : null);
+      // Include the last sub-second update without stamping it with the render time.
+      const quoteAt = d.quoteAt;
+      const observations = fresh && quoteAt != null && quoteAt > (ot.at(-1)?.t ?? 0)
+        ? [...ot, { t: quoteAt, p: price }] : ot;
+      const pts = chartSeries(d.candles, d.minuteCandles ?? [], d.battle.priceTrail,
+        observations, now, winMs, plotW, null);
 
       const zoomPct = ZOOMS[zoomRef.current].pct;
       let pLo = price * (1 - (zoomPct || 0.015));
@@ -934,14 +945,16 @@ export function FrontlineChart({
         pHi += pad;
       }
 
-      // A quiet market still needs space for nearby liquidity on both sides.
-      if (!zoomPct && profile?.binStep && winMs <= 900_000) {
-        // The archive uses coarser bins than the board. Keep at least six
-        // historical levels on each side in LIVE, subject to the 1.2% cap.
-        const unit = liveWindow ? Math.max(profile.binStep, d.heatmap?.binSize ?? 0) : profile.binStep;
-        const radius = Math.min(price * .012, Math.max(price * .004, unit * (liveWindow ? 6.5 : 5)));
-        pLo = Math.min(pLo, price - radius);
-        pHi = Math.max(pHi, price + radius);
+      // Frame observed liquidity as well as price. Snap the limits to
+      // actual grid boundaries so an individual tick does not move every row.
+      if (!zoomPct && profile?.binStep) {
+        const unit = Math.max(profile.binStep, d.heatmap?.binSize ?? 0);
+        const radius = heatRadius(price, unit, profile.levels);
+        if (radius) {
+          const centre = Math.round(price / unit) * unit;
+          pLo = Math.min(Math.floor(pLo / unit) * unit, centre - radius);
+          pHi = Math.max(Math.ceil(pHi / unit) * unit, centre + radius);
+        }
       }
       const x = (ms: number) => ML + ((ms - t0w) / (tEnd - t0w)) * plotW;
       const y = (p: number) => MT + (1 - (p - pLo) / (pHi - pLo)) * plotH;
@@ -952,8 +965,9 @@ export function FrontlineChart({
       const isPapel = document.documentElement.getAttribute("data-theme") === "light";
       const bmp = (isPapel ? heatBmpLightRef.current : null) ?? heatBmpRef.current;
       const hm = d.heatmap;
-      const columns = sessionHeat ? liveColumns(heatFrames, hm, span.cadence, t0w, now) : [];
-      if (sessionHeat) {
+      const columns = ly.heat && winRef.current <= 2
+        ? liveColumns(heatFrames, hm, span.cadence, t0w, now) : [];
+      if (columns.length) {
         ctx.save();
         ctx.beginPath();
         ctx.rect(ML, MT, plotW, plotH);
@@ -1349,19 +1363,25 @@ export function FrontlineChart({
           ctx.fillText(txt, lx, ly2 + 0.5);
         }
       }
-      ctx.strokeStyle = hexA(C.ink, 0.25);
+      // Anchor the marker and its halo to the quote, not the right edge.
+      // Only a dotted guide crosses the unobserved part of the window.
+      const quoteVisible = quoteAt != null && quoteAt >= t0w && quoteAt <= now;
+      const markerX = quoteVisible ? x(quoteAt) : nowX;
+      ctx.strokeStyle = hexA(C.ink, 0.32);
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
-      ctx.moveTo(nowX, py);
+      ctx.moveTo(markerX, py);
       ctx.lineTo(width - axis, py);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = C.ink;
-      ctx.beginPath();
-      ctx.arc(nowX, py, 3.5, 0, Math.PI * 2);
-      if (fresh) ctx.fill();
-      else { ctx.strokeStyle = C.muted; ctx.stroke(); }
+      if (quoteVisible) {
+        ctx.fillStyle = C.ink;
+        ctx.beginPath();
+        ctx.arc(markerX, py, 3.5, 0, Math.PI * 2);
+        if (fresh) ctx.fill();
+        else { ctx.strokeStyle = C.muted; ctx.stroke(); }
+      }
 
       const priceTxt = formatNumber(price, fl, { decimals });
       ctx.font = `700 11.5px ${C.mono}, monospace`;
@@ -1651,7 +1671,7 @@ export function FrontlineChart({
       }
 
       ctx.restore();
-      return { x, y, nowX, py, pLo, pHi, plotH, MT, ML, plotW, fresh };
+      return { x, y, nowX: markerX, py, pLo, pHi, plotH, MT, ML, plotW, fresh };
     };
 
     const paintEffects = (ctx: CanvasRenderingContext2D, scene: NonNullable<ReturnType<typeof drawScene>>, nowMs: number, dt: number) => {
@@ -1917,6 +1937,7 @@ export function FrontlineChart({
         <div className="cl-seg" role="group" aria-label={t("windowAria")}>
             {WINDOWS.map((w, i) => (
               <button
+                disabled={!ready}
                 key={w.key}
                 title={w.key === "LIVE" ? t("desk.liveWindow") : undefined}
                 type="button"
@@ -1928,9 +1949,14 @@ export function FrontlineChart({
               </button>
             ))}
           </div>
+        <select className="cl-zoom-select" aria-label={t("zoomAria")} disabled={!ready}
+          value={zoomIdx} onChange={(event) => setZoomIdx(Number(event.target.value))}>
+          {ZOOMS.map((z, i) => <option key={z.key} value={i}>{z.key}</option>)}
+        </select>
         <div className="cl-seg cl-hud-zoom" role="group" aria-label={t("zoomAria")}>
           {ZOOMS.map((z, i) => (
             <button
+              disabled={!ready}
               key={z.key}
               type="button"
               onClick={() => setZoomIdx(i)}
@@ -1958,6 +1984,7 @@ export function FrontlineChart({
           <button
             type="button"
             aria-pressed={viewMode === "curve"}
+            disabled={!ready}
             onClick={() => setViewMode("curve")}
             className={viewMode === "curve" ? "is-active" : ""}
           >
@@ -1966,6 +1993,7 @@ export function FrontlineChart({
           <button
             type="button"
             aria-pressed={viewMode === "profile"}
+            disabled={!ready}
             onClick={() => setViewMode("profile")}
             className={viewMode === "profile" ? "is-active" : ""}
           >
@@ -1974,9 +2002,9 @@ export function FrontlineChart({
         </div>
         {viewMode === "curve" && level !== "citizen" && (
           <>
-          <button type="button" className="cl-layer-toggle" ref={layerToggleRef} aria-expanded={layersOpen}
+          <button type="button" className="cl-layer-toggle" disabled={!ready} aria-label={t("desk.layers")} ref={layerToggleRef} aria-expanded={layersOpen}
             onClick={() => setLayersOpen((open) => !open)}>
-            <ControlIcon name="layers" /> {t("desk.layers")}
+            <ControlIcon name="layers" /> <span>{t("desk.layers")}</span>
           </button>
           <div className={`cl-seg cl-hud-layers${layersOpen ? " is-open" : ""}`} role="group" aria-label={t("layersAria")}>
             {(
