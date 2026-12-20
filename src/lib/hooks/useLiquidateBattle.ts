@@ -1,5 +1,6 @@
 "use client";
 
+import { appendLiveHeat, type LiveHeatFrame } from "@/lib/frente/liveHeat";
 import { liqKey } from "@/lib/frente/lqMerge";
 import { openLqStream, type LqStream } from "@/lib/frente/lqStreamClient";
 import { isBoardExpired, LQ_STALE_MS } from "@/lib/frente/lqMode";
@@ -204,6 +205,7 @@ export type LqBattleState = {
   connection: LqConnection;
   price: number | null;
   heat: LqHeatProfile | null;
+  heatFrames: LiveHeatFrame[];
   walls: LqWall[];
   liquidations: LqLiquidation[];
   flowFrames: LqFlowFrame[];
@@ -277,6 +279,7 @@ const EMPTY = (supported: boolean, coin: FrenteCoin): LqBattleState => ({
   connection: supported ? "connecting" : "unsupported",
   price: null,
   heat: null,
+  heatFrames: [],
   walls: [],
   liquidations: [],
   flowFrames: [],
@@ -609,6 +612,7 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
           cur.price = isNum(d.price) && d.price > 0 ? d.price : null;
           if (cur.price != null && !cur.priceTrail.length) cur.priceTrail = [{ t: at, p: cur.price }];
           cur.heat = validHeat(d.heat) ? d.heat : null;
+          if (cur.heat) cur.heatFrames = appendLiveHeat(cur.heatFrames, at, cur.heat, now);
           cur.walls = Array.isArray(d.walls) ? d.walls : [];
           if (Array.isArray(d.liqs)) cur.liquidations = mergeLiqs(cur.liquidations, d.liqs);
           cur.flowFrames = [];
@@ -707,6 +711,7 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
         case "heat":
           if (validHeat(d.heat)) {
             cur.heat = d.heat;
+            cur.heatFrames = appendLiveHeat(cur.heatFrames, at, d.heat, now);
             markDirty();
           }
           break;

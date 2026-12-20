@@ -11,6 +11,7 @@ import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import { chartSeries } from "@/lib/frente/chartSeries";
+import { liveColumns, type HeatColumn } from "@/lib/frente/liveHeat";
 import { heatIndexAt, heatWindow } from "@/lib/frente/heatWindow";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
@@ -158,6 +159,52 @@ function drawRoundRect(
   ctx.arcTo(x, y + h, x, y, rad);
   ctx.arcTo(x, y, x + w, y, rad);
   ctx.closePath();
+}
+
+/** Colour encodes USD per price unit. A bin twice as wide is not twice as bright.
+ * Each strip keeps its own price grid, including when the board recentres. */
+function paintLiveHeat(
+  ctx: CanvasRenderingContext2D, columns: HeatColumn[],
+  x: (ms: number) => number, y: (price: number) => number,
+  lo: number, hi: number, light: boolean, dpr: number,
+) {
+  const visible = columns.map(column => {
+    const { top, step, usd } = column;
+    const first = Math.max(0, Math.ceil((top - hi) / step));
+    const last = Math.min(usd.length - 1, Math.floor((top - lo) / step));
+    return { column, first, last };
+  });
+  let peak = 0;
+  for (const { column, first, last } of visible) {
+    for (let i = first; i <= last; i++) {
+      const density = column.usd[i] / column.step;
+      if (Number.isFinite(density)) peak = Math.max(peak, density);
+    }
+  }
+  if (!peak) return;
+  const px = (value: number) => Math.round(value * dpr) / dpr;
+  for (const { column, first, last } of visible) {
+    const { top, step, usd } = column;
+    const left = px(x(column.from));
+    const width = px(x(column.until)) - left;
+    if (width <= 0) continue;
+    const binHeight = Math.abs(y(top - step) - y(top));
+    for (let i = first; i <= last; i++) {
+      const intensity = Math.pow(usd[i] / step / peak, .42);
+      if (!(intensity > .045) || !Number.isFinite(intensity)) continue;
+      const cy = y(top - i * step);
+      const [r, g, b] = heatRGB(intensity);
+      const color = light ? "28,69,166" : r + "," + g + "," + b;
+      // The centre line locates the actual level even at high magnification.
+      const thickness = clamp(binHeight * .74, 1 / dpr, 11);
+      ctx.fillStyle = "rgba(" + color + "," + intensity * (light ? .36 : .53) + ")";
+      ctx.fillRect(left, px(cy - thickness / 2), width, thickness);
+      if (binHeight > 4) {
+        ctx.fillStyle = "rgba(" + color + "," + intensity * .74 + ")";
+        ctx.fillRect(left, px(cy), width, 1);
+      }
+    }
+  }
 }
 
 export function FrontlineChart({
@@ -323,7 +370,7 @@ export function FrontlineChart({
   useEffect(() => {
     heatBmpRef.current = null;
     heatBmpLightRef.current = null;
-    if (!heatmap?.strips.length) return;
+    if (winIdx === 0 || !heatmap?.strips.length) return;
     const cols = heatmap.strips.length;
     const rows = heatmap.binCount;
     const cv = document.createElement("canvas");
@@ -517,7 +564,7 @@ export function FrontlineChart({
       const margin = width < 620 ? 14 : 32;
       const rail = layersRef.current.heat && profileAt(Date.now()).levels.length ? (width < 500 ? 23 : 62) : 6;
       inspect(clamp(prev.x + dx, profile ? margin : 14, width - (profile ? margin : (width < 500 ? 66 : 82) + rail) - 1),
-        clamp(prev.y + dy, profile ? (width < 760 ? 124 : 104) : 60, height - (profile ? 52 : 91)));
+        clamp(prev.y + dy, profile ? (width < 760 ? 135 : 104) : 60, height - (profile ? 52 : 91)));
     };
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
@@ -656,8 +703,9 @@ export function FrontlineChart({
           levels.push({p:hm.priceMin + hm.binSize*i,usd});
         });
       }
-      const label = useLive ? (d.battle.lastMessageAt
-        ? t("desk.lastBoard", { time: seconds.format(d.battle.lastMessageAt) }) : t("desk.snapshotOnly")) :
+      const heatAt = d.battle.heatFrames.at(-1)?.at ?? d.battle.lastMessageAt;
+      const label = useLive ? (heatAt
+        ? t("desk.lastBoard", { time: seconds.format(heatAt) }) : t("desk.snapshotOnly")) :
         span.indices.length === 1 || point ? t("desk.singleSample",{time:clock.format(span.last ?? now)}) :
         t("desk.meanSamples",{n:span.indices.length});
       const caption = levels.length ? label : t("desk.noProfile");
@@ -671,7 +719,7 @@ export function FrontlineChart({
       const left = margin;
       const right = width - margin;
       const w = right - left;
-      const top = width < 760 ? 124 : 104;
+      const top = width < 760 ? 135 : 104;
       const bottom = height - 52;
       const h = Math.max(50, bottom - top);
       const compact = (n: number) => formatNumber(n, fl, {compact:true,currency:"USD",decimals:1});
@@ -711,7 +759,7 @@ export function FrontlineChart({
       ctx.font = `600 11px ${C.mono}, monospace`;
       const tagW = ctx.measureText(quote).width + 16;
       const sideW = Math.max(40,(w-tagW)/2-10);
-      const baseline = top - 21;
+      const baseline = top - (small ? 32 : 21);
       drawRoundRect(ctx,mid-tagW/2,baseline-11,tagW,22,5);
       ctx.fillStyle=C.ink;
       ctx.fill();
@@ -724,7 +772,18 @@ export function FrontlineChart({
         ctx.font=`600 11px ${C.sans}, sans-serif`;
         ctx.fillText(t(side ? "desk.above" : "desk.below"),anchor,baseline-9,sideW);
         ctx.font=`650 ${small ? 12 : 15}px ${C.mono}, monospace`;
-        ctx.fillText((side ? above : below).length ? compact(side ? up : down) : "—",anchor,baseline+7,sideW);
+        const amount = side ? up : down;
+        const value = (side ? above : below).length ? compact(amount) : "—";
+        const share = up + down > 0 ? formatPct(amount / (up + down) * 100, 1, fl, false) : "";
+        const valueWidth = ctx.measureText(value).width;
+        ctx.fillText(value, anchor, baseline + 7, sideW);
+        if (share && amount > 0) {
+          ctx.font = `500 11px ${C.mono}, monospace`;
+          ctx.fillStyle = C.muted;
+          const fits = valueWidth + ctx.measureText(share).width + 10 <= sideW;
+          const offset = fits ? (side ? -1 : 1) * (valueWidth + 10) : 0;
+          ctx.fillText(share, anchor + offset, baseline + (fits ? 7 : 22), sideW);
+        }
       }
       ctx.font=`11px ${C.mono}, monospace`;
       ctx.textAlign="center";
@@ -813,6 +872,13 @@ export function FrontlineChart({
       ctx.fillStyle = C.bg;
       ctx.fillRect(0, 0, width, height);
 
+      const liveWindow = winRef.current === 0;
+      const sessionHeat = !!price && modeRef.current === "curve" && liveWindow && ly.heat;
+      const heatFrames = sessionHeat ? d.battle.heatFrames : [];
+      const now = Date.now();
+      const sessionCount = heatFrames.filter(f => f.at >= now - WINDOWS[0].ms && f.at <= now).length;
+      if (canvas.dataset.liveFrames !== String(sessionCount)) canvas.dataset.liveFrames = String(sessionCount);
+
       if (!price) {
         ctx.fillStyle = C.muted;
         ctx.font = `12px ${C.sans}, sans-serif`;
@@ -821,7 +887,6 @@ export function FrontlineChart({
         return;
       }
 
-      const now = Date.now();
       const ot = ownTrailRef.current;
       const fresh = d.quoteAt != null && now >= d.quoteAt && now - d.quoteAt < 15_000;
       if (fresh && d.quoteAt != null && (!ot.length || d.quoteAt - ot[ot.length - 1].t >= 1000)) {
@@ -869,7 +934,10 @@ export function FrontlineChart({
 
       // A quiet market still needs space for nearby liquidity on both sides.
       if (!zoomPct && profile?.binStep && winMs <= 900_000) {
-        const radius = Math.min(price * .012, Math.max(price * .004, profile.binStep * 5));
+        // The archive uses coarser bins than the board. Keep at least six
+        // historical levels on each side in LIVE, subject to the 1.2% cap.
+        const unit = liveWindow ? Math.max(profile.binStep, d.heatmap?.binSize ?? 0) : profile.binStep;
+        const radius = Math.min(price * .012, Math.max(price * .004, unit * (liveWindow ? 6.5 : 5)));
         pLo = Math.min(pLo, price - radius);
         pHi = Math.max(pHi, price + radius);
       }
@@ -882,7 +950,15 @@ export function FrontlineChart({
       const isPapel = document.documentElement.getAttribute("data-theme") === "light";
       const bmp = (isPapel ? heatBmpLightRef.current : null) ?? heatBmpRef.current;
       const hm = d.heatmap;
-      if (ly.heat && bmp && hm && span.cadence > 0) {
+      const columns = sessionHeat ? liveColumns(heatFrames, hm, span.cadence, t0w, now) : [];
+      if (sessionHeat) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(ML, MT, plotW, plotH);
+        ctx.clip();
+        paintLiveHeat(ctx, columns, x, y, pLo, pHi, isPapel, dpr);
+        ctx.restore();
+      } else if (ly.heat && bmp && hm && span.cadence > 0) {
         const top = hm.priceMin + (hm.binCount - .5) * hm.binSize;
         const low = hm.priceMin - hm.binSize * .5;
         const sy = Math.max(0,(top-pHi)/hm.binSize);
@@ -910,7 +986,7 @@ export function FrontlineChart({
         }
       }
 
-      if (ly.heat && hm && span.cadence > 0) {
+      if (!sessionHeat && ly.heat && hm && span.cadence > 0) {
         const last = span.last ?? (hm.strips.at(-1)?.time ?? 0) * 1000;
         const cutoff = last + span.cadence;
         const gapStart = Math.max(ML, x(cutoff));
@@ -1301,7 +1377,6 @@ export function FrontlineChart({
       ctx.textBaseline = "top";
       ctx.font = `11px ${C.mono}, monospace`;
       const stepMs = [60_000, 300_000, 900_000, 3600_000, 6 * 3600_000][winRef.current];
-      const liveWindow = winRef.current === 0;
       const endClock = liveWindow ? seconds : clock;
       const firstLabel = endClock.format(t0w);
       const lastLabel = endClock.format(now);
@@ -1322,6 +1397,18 @@ export function FrontlineChart({
       ctx.fillStyle = C.ink;
       ctx.textAlign = "right";
       ctx.fillText(lastLabel, nowX, MT + plotH + 6);
+      if (sessionHeat) {
+        const accent = isPapel ? "#2557b9" : "#91b6ff";
+        ctx.fillStyle = accent;
+        for (const frame of heatFrames) {
+          if (frame.at >= t0w && frame.at <= now) ctx.fillRect(Math.round(x(frame.at)), MT + plotH - 4, 1, 5);
+        }
+        ctx.fillStyle = sessionCount ? accent : C.muted;
+        ctx.font = `600 10.5px ${C.sans}, sans-serif`;
+        const key = sessionCount ? t("desk.frames", { n: sessionCount }) :
+          columns.length ? t("desk.historyOnly") : t("desk.noHeat");
+        ctx.fillText(key, width - 8, MT + plotH + 6, MR - 14);
+      }
       ctx.textAlign = "center";
       // 10b. Volume a mercado no MESMO tempo do gráfico: compras ▲ verde para cima, vendas ▼ rosa
       //      para baixo, linha = saldo acumulado. Altura = ritmo ($/s), para comparar barras de
@@ -1522,7 +1609,14 @@ export function FrontlineChart({
         const timeStr = endClock.format(hoverMs);
 
         let heatLine = "";
-        if (ly.heat && hm) {
+        if (sessionHeat) {
+          const column = columns.find(c => hoverMs >= c.from && (hoverMs < c.until || (hoverMs === now && c.until === now)));
+          const row = column && Math.round((column.top - hoverPrice) / column.step);
+          const usd = column && row !== undefined ? column.usd[row] : undefined;
+          heatLine = column && Number.isFinite(usd) && usd !== undefined && usd > 0
+            ? t("desk.heatAt", {amount: formatNumber(usd, fl, {compact:true, currency:"USD", decimals:1}), time:seconds.format(column.at)})
+            : t("desk.noLevel");
+        } else if (ly.heat && hm) {
           const index=heatIndexAt(hm,hoverMs,span.cadence);
           const row=Math.round((hoverPrice-hm.priceMin)/hm.binSize);
           const strip=hm.strips[index];
@@ -1549,7 +1643,7 @@ export function FrontlineChart({
         ctx.textBaseline = "middle";
         ctx.fillText(tip, tipX + 9, tipY + 10, tipW - 18);
         if (heatLine) {
-          ctx.fillStyle = hoverPrice >= price ? C.down : C.up;
+          ctx.fillStyle = heatLine === t("desk.noLevel") ? C.muted : C.ink;
           ctx.fillText(heatLine, tipX + 9, tipY + 24, tipW - 18);
         }
       }
