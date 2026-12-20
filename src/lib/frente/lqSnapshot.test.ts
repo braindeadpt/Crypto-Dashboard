@@ -90,3 +90,13 @@ describe("lqSnapshot", () => {
     assert.throws(() => unpackHeat({ coin: "BTC", grid: { ...grid, data: "AQID" } }));
   });
 });
+
+it("dates archive prices at the five-minute close and excludes the forming strip", () => {
+  const grid = {
+    rows: 1, cols: 3, pTop: 100, step: 5, t0: 0, t1: 600_000, vmax: 255,
+    path: [97, 98, 99], ts: 650_000, data: "AQID",
+  };
+  assert.deepEqual(unpackHeat({coin: "BTC",grid}).closes, [
+    {t: 300_000, p: 97}, {t: 600_000, p: 98},
+  ]);
+});

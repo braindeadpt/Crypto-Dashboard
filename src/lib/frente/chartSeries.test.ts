@@ -63,3 +63,17 @@ it("never promotes a cached partial candle to a close as the clock advances", ()
   assert.equal(done.at(-1)?.p, 105);
   assert.equal(chartSeries([{...partial, time: 0}], [], [], [], 310_000, 400_000, 500, null).length, 1);
 });
+
+it("recovers a ten hour outage from confirmed archive closes without overriding the venue", () => {
+  const hour = 3600_000;
+  const closes = Array.from({length: 120}, (_, i) => ({t: (i+1) * 300_000, p: 100 + i}));
+  const points = chartSeries([candle(0, 98, 99)], [], [], [{t: 10*hour, p: 220}],
+    10*hour, 24*hour, 1200, null, closes);
+  assert.equal(points.length, 121);
+  assert.equal(points[1].p, 99);
+  assert.equal(points.at(-1)?.p, 220);
+  assert.ok(points.slice(1).every(p => !p.gap));
+  const missing = chartSeries([], [], [], [], 10*hour, 24*hour, 1200, null,
+    closes.filter((_, i) => i !== 65));
+  assert.equal(missing[65].gap, true);
+});

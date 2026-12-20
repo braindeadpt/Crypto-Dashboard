@@ -417,7 +417,7 @@ export function FrontlineChart({
         // Duas linhas de cor e um intervalo fino tornam legíveis os níveis reais.
         for (let stripe = 0; stripe < 3; stripe++) {
           const o = ((row * 3 + stripe) * cols + c) * 4;
-          const stripeAlpha = stripe === 2 ? .64 : .93;
+          const stripeAlpha = stripe === 1 ? .93 : stripe === 0 ? .50 : .24;
           img.data[o] = r;
           img.data[o + 1] = g;
           img.data[o + 2] = b;
@@ -929,7 +929,7 @@ export function FrontlineChart({
       const observations = fresh && quoteAt != null && quoteAt > (ot.at(-1)?.t ?? 0)
         ? [...ot, { t: quoteAt, p: price }] : ot;
       const pts = chartSeries(d.candles, d.minuteCandles ?? [], d.battle.priceTrail,
-        observations, now, winMs, plotW, null);
+        observations, now, winMs, plotW, null, d.heatmap?.closes);
 
       const zoomPct = ZOOMS[zoomRef.current].pct;
       let pLo = price * (1 - (zoomPct || 0.015));
@@ -1002,6 +1002,28 @@ export function FrontlineChart({
         }
       }
 
+      if (sessionHeat) {
+        // A missing sample is different from a level with no liquidity.
+        let coveredUntil = t0w;
+        const showGap = (until: number) => {
+          const left = x(coveredUntil), right = x(until);
+          if (right - left < 3) return;
+          ctx.fillStyle = hexA(C.muted, .05);
+          ctx.fillRect(left, MT, right - left, plotH);
+          ctx.fillStyle = C.muted;
+          ctx.font = `10px ${C.sans}, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          const message = t("desk.noHeat");
+          if (ctx.measureText(message).width + 10 < right - left)
+            ctx.fillText(message, (left + right) / 2, MT + plotH - 5);
+        };
+        for (const column of columns) {
+          showGap(column.from);
+          coveredUntil = column.until;
+        }
+        showGap(now);
+      }
       if (!sessionHeat && ly.heat && hm && span.cadence > 0) {
         const last = span.last ?? (hm.strips.at(-1)?.time ?? 0) * 1000;
         const cutoff = last + span.cadence;
@@ -1637,7 +1659,7 @@ export function FrontlineChart({
           const usd = column && row !== undefined ? column.usd[row] : undefined;
           heatLine = column && Number.isFinite(usd) && usd !== undefined && usd > 0
             ? t("desk.heatAt", {amount: formatNumber(usd, fl, {compact:true, currency:"USD", decimals:1}), time:seconds.format(column.at)})
-            : t("desk.noLevel");
+            : t(column ? "desk.noLevel" : "desk.noHeat");
         } else if (ly.heat && hm) {
           const index=heatIndexAt(hm,hoverMs,span.cadence);
           const row=Math.round((hoverPrice-hm.priceMin)/hm.binSize);

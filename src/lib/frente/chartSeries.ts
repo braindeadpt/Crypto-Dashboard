@@ -17,6 +17,7 @@ export function chartSeries(
   windowMs: number,
   pixels: number,
   current: number | null,
+  archiveCloses: Tick[] = [],
 ): Point[] {
   if (!Number.isFinite(now) || !Number.isFinite(windowMs) || windowMs <= 0) return [];
   const edge = now - windowMs;
@@ -55,6 +56,13 @@ export function chartSeries(
         intervals.push({ start, end: Math.min(end, now) });
       }
     }
+  }
+  // An archive close is a real observation, but never overrides the venue
+  // or fills an unobserved five-minute interval by extending the last price.
+  for (const p of archiveCloses) {
+    if (!validPrice(p.p) || !Number.isFinite(p.t) || p.t > now || p.t < edge - 300_000) continue;
+    add(p.t, p.p, 0);
+    intervals.push({ start: p.t - 300_000, end: p.t });
   }
   for (const p of trail) add(p.t, p.p, 3);
   for (const p of own) add(p.t, p.p, 4);
