@@ -1054,6 +1054,44 @@ test.describe("Warzone · página inicial", () => {
   });
 
 
+  test("Curva e Perfil mantêm o período e usam só as amostras dessa janela", async ({page}) => {
+    await page.setViewportSize({width:1440, height:900});
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await mockDeterministicSnapshots(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    await page.route("**/api/frente/lqheat?**", route => {
+      const now = Math.floor(Date.now()/1000);
+      const strips = [1500, 360, 120, 45, 12, 7, 2].map(age => ({
+        time: now - age*60, longs: [age,0,0], shorts: [0,0,2*age],
+      }));
+      return route.fulfill(fulfillJson({heatmap:{
+        coin:"ETH", model:"oi-delta", source:"liquidate-fun",
+        priceMin:49900, binSize:100, binCount:3, strips,
+      }}));
+    });
+    await openHome(page, {level:"operator"});
+    await page.getByRole("tab", {name:/^ETH/}).click();
+    const card = page.locator(".frontline-wrap:visible");
+    const button = (name:string) => card.getByRole("button", {name, exact:true});
+    await button("24H").click();
+    await button("Perfil").click();
+    await expect(card).toHaveAttribute("data-mode", "profile");
+    await expect(button("24H")).toHaveAttribute("aria-pressed", "true");
+    for (const [period,count] of [["24H",6],["4H",5],["1H",4],["15M",3],["LIVE",1]] as const) {
+      if (period === "1H") await page.setViewportSize({width:390,height:844});
+      await button(period).click();
+      await expect(card).toHaveAttribute("data-window", period);
+      await expect(card.locator("canvas")).toHaveAttribute("data-profile",
+        count === 1 ? /^Amostra das / : "Média de " + count + " amostras");
+      await button("Curva").click();
+      await expect(card).toHaveAttribute("data-mode", "curve");
+      await expect(button(period)).toHaveAttribute("aria-pressed", "true");
+      await button("Perfil").click();
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("gráfico redimensionado: canvas acompanha DPR e calma não bloqueia leitura", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockAuxiliaryApis(page);
