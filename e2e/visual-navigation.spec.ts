@@ -5,16 +5,20 @@ test("teclado no selector de detalhe e activo preservado ao mudar de idioma", as
   const nav = page.getByRole("navigation", { name: "Navegação principal" });
   await expect(nav.locator('a[aria-current="page"]')).toHaveText("Warzone");
   await expect(page.locator(".cl-asset-pill.is-active .cl-asset-sym")).toHaveText("ETH");
+  // The server-rendered dial is visible before its keyboard handlers are
+  // attached. Wait for the first chart paint in the current route.
+  const board = page.locator("#main").getByTestId("frente-board");
+  await expect(board.locator(".frontline-wrap canvas")).toHaveAttribute("data-live-frames", /^\d+$/);
   const dial = page.getByRole("radiogroup");
   await dial.getByRole("radio", { checked: true }).press("ArrowRight");
   await expect(dial.getByRole("radio", { name: "Analista" })).toBeFocused();
-  await expect(page.getByTestId("frente-board")).toHaveAttribute("data-level", "analyst");
+  await expect(board).toHaveAttribute("data-level", "analyst");
   await page.keyboard.press("Home");
   await expect(dial.getByRole("radio", { name: "Essencial" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "English" }).click();
   await expect(page).toHaveURL(/\/en\?moeda=ETH/);
   await expect(page.locator(".cl-asset-pill.is-active .cl-asset-sym")).toHaveText("ETH");
-  await expect(page.getByTestId("frente-board")).toHaveAttribute("data-level", "citizen");
+  await expect(board).toHaveAttribute("data-level", "citizen");
 });
 
 test("os cinco activos e as cinco vistas cabem no telemóvel", async ({ page }) => {
