@@ -103,15 +103,16 @@
   .desk :global(.cl-asset-sym) { font-size: clamp(.67rem,3.15vw,.8rem); }
   .desk :global(.cl-asset-sym svg) { width: 16px; height: 16px; }
   .desk :global(.cl-asset-chg) { font-size: .69rem; }
-  .desk .quote { padding: 14px var(--edge) 0; }
+  .desk .quote { padding: 10px var(--edge) 0; }
   .desk :global(.cl-stage-price-row), .desk :global(.cl-hero-src) { padding: 0; }
   .desk :global(.cl-stage-price-row) { gap: 12px; }
   .desk:not([data-tv=true]) :global(.cl-hero-price) { font-size: clamp(1.85rem,9.3vw,2.6rem); }
   .desk :global(.cl-chg-pill) { margin: 0; font-size: .77rem; }
   .desk :global(.cl-hero-src) { font-size: .65rem; }
   .instrument { font-size: .61rem; }
-  .desk .reading[data-testid] { order: 0; border: 0; padding: 11px var(--edge) 13px; }
-  .desk:not([data-tv=true]) .reading h2 { font-size: clamp(1.045rem,4.87vw,1.35rem); min-height: 2lh; margin-bottom: 3px; }
+  .desk .reading[data-testid] { order: 0; border: 0; padding: 8px var(--edge) 9px; }
+  .desk:not([data-tv=true]) .reading h2 { font-size: clamp(1.045rem,4.87vw,1.35rem); margin-bottom: 3px; }
+  .desk[data-level=citizen]:not([data-tv=true]) .reading h2 { min-height: 2lh; }
   .desk .reading :global(.cl-stage-summary) { font-size: .81rem; }
   .estimate { font-size: .72rem; margin-top: 4px; }
   .desk :global(.cl-stage-controls) { padding-inline: 5px; }

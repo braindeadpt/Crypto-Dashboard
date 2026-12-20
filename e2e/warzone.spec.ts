@@ -1092,6 +1092,57 @@ test.describe("Warzone · página inicial", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 
+  test("curva LIVE só guarda grelhas novas do activo seleccionado", async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuxiliaryApis(page);
+    await mockQuietExchangeSockets(page);
+    await page.routeWebSocket(/forceOrder/, () => undefined);
+    let btcAt: number | undefined;
+    await page.route("**/api/frente/lqsnap?**", (route) => {
+      const coin = (new URL(route.request().url()).searchParams.get("coin") ?? "btc").toUpperCase();
+      const now = Date.now();
+      if (coin === "BTC") btcAt ??= now;
+      return route.fulfill(fulfillJson({
+        at: coin === "BTC" ? btcAt : now,
+        msgs: [{
+          t: "snap", c: coin, price: 50_000, cas: { L24: 0, S24: 0, n24: 0 }, liqs: [],
+          ...(coin === "BTC" ? { heat: {
+            grid: { pTop: 50_100, step: 100, n: 3, unit: 100 },
+            live: [20, 40, 30], levels: [],
+          } } : {}),
+        }],
+      }, { date: new Date(now).toUTCString() }));
+    });
+    await openHome(page, { level: "operator" });
+    const card = page.locator(".frontline-wrap:visible");
+    const canvas = card.locator("canvas");
+    const button = (name: string) => card.getByRole("button", { name, exact: true });
+    await button("Curva").click();
+    await button("LIVE").click();
+    await expect(canvas).toHaveAttribute("data-live-frames", "1");
+
+    const repeated = page.waitForResponse((response) =>
+      response.url().includes("/api/frente/lqsnap?coin=btc"));
+    await page.clock.fastForward(30_000);
+    await repeated;
+    await expect(canvas).toHaveAttribute("data-live-frames", "1");
+    btcAt = Date.now() + 1;
+    await page.clock.fastForward(31_000);
+    await expect(canvas).toHaveAttribute("data-live-frames", "2");
+
+    await page.locator(".cl-asset-pill").filter({ hasText: "ETH" }).first().click();
+    await expect(page.locator(".cl-asset-pill.is-active")).toContainText("ETH");
+    await expect(canvas).toHaveAttribute("data-live-frames", "0");
+
+    await page.locator(".cl-asset-pill").filter({ hasText: "BTC" }).first().click();
+    await expect(canvas).toHaveAttribute("data-live-frames", "1");
+    await button("15M").click();
+    await expect(canvas).toHaveAttribute("data-live-frames", "0");
+    await button("LIVE").click();
+    await expect(canvas).toHaveAttribute("data-live-frames", "1");
+  });
+
   test("gráfico redimensionado: canvas acompanha DPR e calma não bloqueia leitura", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockAuxiliaryApis(page);
