@@ -113,3 +113,17 @@ it("keeps a smaller opposing cluster in the automatic range", () => {
   const levels = [{p: 9_970, usd: 1e6}, {p: 10_180, usd: 400}];
   assert.ok(heatRadius(10_000, 5, levels) > 180);
 });
+
+it("recovers a gap only from a new archive sample and preserves actual live windows", () => {
+  const columns = liveColumns([
+    {at: 250_000, top: 100, step: 1, usd: [30]},
+    {at: 394_000, top: 100, step: 1, usd: [40]},
+  ], {
+    coin: "BTC", model: "oi-delta", source: "liquidate-fun", priceMin: 100, binCount: 1,
+    binSize: 1, totalLongsUsd: 4, totalShortsUsd: 3, leverageDist: {}, mmr: 0, generatedAt: "",
+    strips: [{time: 0, longs: [4], shorts: [0]}, {time: 300, longs: [8], shorts: [0]}],
+  }, 300_000, 120_000, 420_000);
+  assert.deepEqual(columns.map(c => [c.from, c.until, c.usd[0]]), [
+    [120_000, 250_000, 4], [250_000, 290_000, 30], [300_000, 394_000, 8], [394_000, 420_000, 40],
+  ]);
+});

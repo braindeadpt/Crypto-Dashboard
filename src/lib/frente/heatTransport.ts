@@ -65,6 +65,12 @@ export function unpackHeat({ coin, grid: h }: PackedHeat): HeatmapData {
     binSize,
     binCount,
     strips,
+    // path[c] is the price at the end of the bucket starting at strip.time.
+    // The last bucket is normally still forming. Never date it in the future.
+    closes: colSpanMs === 300_000 ? h.path.flatMap((p, i) => {
+      const t = h.t0 + (i + 1) * colSpanMs;
+      return t <= h.ts && p > 0 && Number.isFinite(p) ? [{ t, p }] : [];
+    }) : [],
     totalLongsUsd: last ? sum(last.longs) : 0,
     totalShortsUsd: last ? sum(last.shorts) : 0,
     leverageDist: {},

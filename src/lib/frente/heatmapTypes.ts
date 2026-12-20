@@ -25,6 +25,8 @@ export type HeatmapData = {
   binCount: number;
   /** Strips horários asc — só a janela de saída (últimas ~72h). */
   strips: HeatStrip[];
+  /** Observed end prices of completed strips, in epoch milliseconds. */
+  closes?: { t: number; p: number }[];
   /** Totais da última strip — leitura rápida "acima vs abaixo". */
   totalLongsUsd: number;
   totalShortsUsd: number;

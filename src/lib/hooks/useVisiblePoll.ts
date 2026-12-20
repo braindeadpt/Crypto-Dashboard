@@ -16,6 +16,7 @@ export function useVisiblePoll(
   intervalMs: number,
   enabled = true,
   immediate = false,
+  resourceKey?: string,
 ) {
   const loadRef = useRef(load);
   useEffect(() => {
@@ -96,5 +97,5 @@ export function useVisiblePoll(
       ctl?.abort();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [intervalMs, enabled, immediate]);
+  }, [intervalMs, enabled, immediate, resourceKey]);
 }

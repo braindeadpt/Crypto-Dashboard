@@ -1,5 +1,6 @@
 "use client";
 
+import { useVisiblePoll } from "./useVisiblePoll";
 import { appendLiveHeat, type LiveHeatFrame } from "@/lib/frente/liveHeat";
 import { liqKey } from "@/lib/frente/lqMerge";
 import { openLqStream, type LqStream } from "@/lib/frente/lqStreamClient";
@@ -472,15 +473,14 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
     return () => clearTimeout(reset);
   }, [coin, supported]);
 
-  // Seed 1-second live price trail (885 ticks) + 24h liquidation timeline buckets
-  useEffect(() => {
-    if (!supported || !enabled) return;
-    let alive = true;
-    const controller = new AbortController();
-    fetch(`/api/frente/lqtrail?coin=${coin}`, { signal: controller.signal })
+  // Refill missing seconds after tab suspension and during a quiet stream.
+  useVisiblePoll(async (signal) => {
+    await fetch(`/api/frente/lqtrail?coin=${coin}`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { ticks?: { t: number; p: number }[]; timeline?: LqTimelineBucket[] } | null) => {
-        if (!alive || !d) return;
+        if (signal.aborted || !d || stateRef.current.coin !== coin) return;
         const cur = stateRef.current;
         if (Array.isArray(d.ticks) && d.ticks.length) {
           const merged = [...d.ticks, ...cur.priceTrail];
@@ -497,11 +497,7 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
         dirtyRef.current = true;
       })
       .catch(() => undefined);
-    return () => {
-      alive = false;
-      controller.abort();
-    };
-  }, [coin, supported, enabled]);
+  }, 60_000, supported && enabled, true, coin);
 
   useEffect(() => {
     if (!supported || !enabled) return;
@@ -542,6 +538,8 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
       clean.connection = connRef.current;
       clean.fallback = true;
       clean.priceTrail = cur.priceTrail;
+      // Preserve dated observations for this asset, never the current heat.
+      clean.heatFrames = cur.heatFrames;
       clean.timeline24h = cur.timeline24h;
       stateRef.current = clean;
       markDirty();

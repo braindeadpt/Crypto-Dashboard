@@ -261,7 +261,9 @@ export function FrenteDesk({
       if (document.hidden || controllers.has(interval)) return;
       const controller = new AbortController();
       controllers.set(interval, controller);
-      void fetch(`/api/frente/candles?coin=${coin}&interval=${interval}&limit=${limit}`, { signal: controller.signal })
+      void fetch(`/api/frente/candles?coin=${coin}&interval=${interval}&limit=${limit}`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+      })
         .then((response) => response.ok ? response.json() as Promise<{ bars?: FrenteCandle[] }> : null)
         .then((data) => {
           const bars = data?.bars;
@@ -450,6 +452,11 @@ export function FrenteDesk({
   useVisiblePoll(async (signal) => {
     const asset = coin;
     if (!LQFUN_COINS.includes(asset)) return;
+    // The 5m archive is aligned to the exchange clock, not the page load.
+    // Check expiry locally and retry a late publication on the next poll.
+    const archive = heatmapByCoin[asset];
+    const last = archive?.strips.at(-1)?.time;
+    if (archive?.source === "liquidate-fun" && last && (last + 300) * 1000 > Date.now()) return;
     let heat: HeatmapData | null = null;
     try {
       const r = await fetch(`/api/frente/lqheat?coin=${asset}&packed=1`, {
@@ -475,7 +482,7 @@ export function FrenteDesk({
     if (!signal.aborted && heat && asset === coinRef.current) {
       setHeatmapByCoin((prev) => ({ ...prev, [asset]: heat }));
     }
-  }, 5 * 60_000, active, session > 0);
+  }, 30_000, active, session > 0);
 
   const cfg = FRENTE_COIN_CONFIG[coin];
   const seed = seeds[coin];

@@ -71,22 +71,29 @@ export function liveColumns(
 ): HeatColumn[] {
   const columns: HeatColumn[] = [];
   if (!(end > start)) return columns;
-  // Older history can fill the time before we began observing the board.
-  // Never project a coarse strip across a real gap between observations.
-  const boundary = Math.min(end, frames[0]?.at ?? end);
-  if (history && cadence > 0 && history.binSize > 0 && boundary > start) {
+  // A newer archive strip can recover a missed session update. It must
+  // never cover a live observation or resurrect an older expired strip.
+  if (history && cadence > 0 && history.binSize > 0) {
     for (let i = history.strips.length - 1; i >= 0; i--) {
       const strip = history.strips[i];
       const at = strip.time * 1000;
       if (at + cadence <= start) break;
-      const until = Math.min(at + cadence, boundary, (history.strips[i + 1]?.time ?? Infinity) * 1000);
-      if (!(at < until)) continue;
+      let from = Math.max(at, start);
+      let until = Math.min(at + cadence, end, (history.strips[i + 1]?.time ?? Infinity) * 1000);
+      for (const frame of frames) {
+        if (frame.at >= at) {
+          until = Math.min(until, frame.at);
+          break;
+        }
+        from = Math.max(from, frame.at + LIVE_HOLD_MS);
+      }
+      if (!(from < until)) continue;
       const usd: number[] = [];
       for (let j = history.binCount - 1; j >= 0; j--) {
         usd.push((strip.longs[j] ?? 0) + (strip.shorts[j] ?? 0));
       }
       columns.unshift({
-        at, from: Math.max(at, start), until, session: false, usd,
+        at, from, until, session: false, usd,
         top: history.priceMin + (history.binCount - 1) * history.binSize, step: history.binSize,
       });
     }
@@ -96,7 +103,7 @@ export function liveColumns(
     const until = Math.min(end, frame.at + LIVE_HOLD_MS, frames[i + 1]?.at ?? Infinity);
     if (until > from) columns.push({ ...frame, from, until, session: true });
   });
-  return columns;
+  return columns.sort((a, b) => a.from - b.from);
 }
 
 /** In a quiet market the quote can sit in an empty corridor. Include nearby
