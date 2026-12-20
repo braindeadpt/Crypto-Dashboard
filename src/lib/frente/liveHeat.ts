@@ -8,6 +8,30 @@ const WINDOW_MS = 300_000;
 const MIN_INTERVAL_MS = 5_000;
 const MAX_FRAMES = 72;
 
+/** Convert the board's USD per reference price unit to USD per bin.
+ * The reference unit is fractional for SOL, XMR and HYPE. */
+export function readHeatGrid(heat: LqHeatProfile, at: number): LiveHeatFrame | null {
+  const grid = heat?.grid;
+  if (!grid || !Number.isFinite(grid.pTop) || grid.pTop <= 0 ||
+      !Number.isFinite(grid.step) || grid.step <= 0 ||
+      !Number.isInteger(grid.n) || grid.n <= 0 ||
+      !Number.isFinite(grid.unit) || grid.unit <= 0 || !Array.isArray(heat.live)) return null;
+
+  const count = Math.min(grid.n, heat.live.length);
+  if (!count) return null;
+  const usd: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const price = grid.pTop - i * grid.step;
+    const raw = heat.live[i];
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    const value = raw * grid.step / grid.unit;
+    // A dense array is required to preserve the price of each bin.
+    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(value) || value < 0) return null;
+    usd.push(value);
+  }
+  return { at, top: grid.pTop, step: grid.step, usd };
+}
+
 export function appendLiveHeat(
   history: LiveHeatFrame[], at: number, heat: LqHeatProfile, now: number,
 ): LiveHeatFrame[] {
@@ -15,24 +39,9 @@ export function appendLiveHeat(
   if (!Number.isFinite(now) || !Number.isFinite(at) || at < 0 || at > now ||
       (last && at - last.at < MIN_INTERVAL_MS)) return history;
 
-  const grid = heat?.grid;
-  if (!grid || !Number.isFinite(grid.pTop) || grid.pTop <= 0 ||
-      !Number.isFinite(grid.step) || grid.step <= 0 ||
-      !Number.isInteger(grid.n) || grid.n <= 0 ||
-      !Number.isFinite(grid.unit) || !Array.isArray(heat.live)) return history;
-
-  const count = Math.min(grid.n, heat.live.length);
-  if (!count) return history;
-  const usd: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const price = grid.pTop - i * grid.step;
-    const value = heat.live[i] * grid.step / Math.max(1, grid.unit || 100);
-    // A dense array is required to preserve the price of each bin.
-    if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(value) || value < 0) return history;
-    usd.push(value);
-  }
-
-  const frames = [...history, { at, top: grid.pTop, step: grid.step, usd }];
+  const frame = readHeatGrid(heat, at);
+  if (!frame) return history;
+  const frames = [...history, frame];
   const cutoff = now - WINDOW_MS;
   let first = 0;
   while (first + 1 < frames.length && frames[first + 1].at <= cutoff) first++;

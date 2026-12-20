@@ -13,8 +13,17 @@ describe("live heat observations", () => {
     const frames = appendLiveHeat([], 1000, profile, 1000);
     profile.live[0] = 100;
     assert.deepEqual(frames, [{ at: 1000, top: 100, step: 2, usd: [1, 0] }]);
-    profile.grid.unit = 0;
-    assert.deepEqual(appendLiveHeat([], 1000, profile, 1000)[0].usd, [2, 0]);
+  });
+
+  it("uses the supplied unit even when it is below one", () => {
+    for (const [step, unit, expected] of [
+      [25, 100, 25], [1, 5, 20], [.05, .2, 25], [.05, .1, 50], [.1, .5, 20],
+    ]) {
+      const profile = heat();
+      profile.grid = { ...profile.grid, step, unit };
+      profile.live = [100, 0];
+      assert.deepEqual(appendLiveHeat([], 1000, profile, 1000)[0].usd, [expected, 0]);
+    }
   });
 
   it("rejects future, duplicate, out-of-order and overly frequent observations", () => {
@@ -29,6 +38,9 @@ describe("live heat observations", () => {
   it("rejects invalid grids and bins without shifting prices", () => {
     for (const profile of [
       { ...heat(), grid: { ...heat().grid, step: 0 } },
+      { ...heat(), grid: { ...heat().grid, unit: 0 } },
+      { ...heat(), grid: { ...heat().grid, unit: -1 } },
+      { ...heat(), grid: { ...heat().grid, unit: NaN } },
       { ...heat(), grid: { ...heat().grid, pTop: 1 } },
       { ...heat(), live: [1, NaN] },
       { ...heat(), live: [1, -1] },

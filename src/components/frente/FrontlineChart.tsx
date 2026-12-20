@@ -11,7 +11,7 @@ import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import type { ExpertiseLevel } from "@/lib/expertise";
 import { FRENTE_COIN_CONFIG, type FrenteCoin } from "@/lib/frente/coins";
 import { chartSeries } from "@/lib/frente/chartSeries";
-import { liveColumns, type HeatColumn } from "@/lib/frente/liveHeat";
+import { liveColumns, readHeatGrid, type HeatColumn } from "@/lib/frente/liveHeat";
 import { heatIndexAt, heatWindow } from "@/lib/frente/heatWindow";
 import type { FrenteCandle } from "@/lib/frente/candles";
 import type { HeatmapData } from "@/lib/frente/heatmapTypes";
@@ -680,36 +680,38 @@ export function FrontlineChart({
     }
 
     // Snapshot for LIVE, or the mean of observed price levels for the selected window.
+    let cachedHeat: LqBattleState["heat"] = null;
+    let latestGrid: ReturnType<typeof readHeatGrid> = null;
     const profileAt = (now: number) => {
       const d = dataRef.current;
       const hm = d.heatmap;
       const live = d.battle.heat;
       const win = WINDOWS[winRef.current];
       const span = getWindow(hm, now, win.ms);
-      const hasLive = !!(live?.grid && live.live?.length && live.grid.step > 0);
-      const useLive = hasLive && (win.key === "LIVE" || !span.indices.length);
+      if (live !== cachedHeat) {
+        cachedHeat = live;
+        latestGrid = live ? readHeatGrid(live, d.battle.lastMessageAt ?? now) : null;
+      }
+      const grid = latestGrid;
+      const useLive = !!grid && (win.key === "LIVE" || !span.indices.length);
       const point = win.key === "LIVE" && !useLive && hm && span.indices.length
         ? hm.strips[span.indices[span.indices.length - 1]] : null;
       const levels: {p:number;usd:number}[] = [];
-      if (useLive && live?.grid) {
-        const {pTop, step, unit, n} = live.grid;
-        for (let i=0; i<Math.min(n,live.live.length); i++) {
-          const usd = live.live[i] * step / Math.max(1,unit || 100);
-          if (Number.isFinite(usd) && usd >= 0) levels.push({p:pTop-i*step,usd});
-        }
+      if (useLive && grid) {
+        grid.usd.forEach((usd, i) => levels.push({ p: grid.top - i * grid.step, usd }));
       } else if (hm && span.indices.length) {
         span.means.forEach((v,i)=>{
           const usd = point ? (point.longs[i] || 0) + (point.shorts[i] || 0) : v;
           levels.push({p:hm.priceMin + hm.binSize*i,usd});
         });
       }
-      const heatAt = d.battle.heatFrames.at(-1)?.at ?? d.battle.lastMessageAt;
+      const heatAt = grid?.at;
       const label = useLive ? (heatAt
         ? t("desk.lastBoard", { time: seconds.format(heatAt) }) : t("desk.snapshotOnly")) :
         span.indices.length === 1 || point ? t("desk.singleSample",{time:clock.format(span.last ?? now)}) :
         t("desk.meanSamples",{n:span.indices.length});
       const caption = levels.length ? label : t("desk.noProfile");
-      return { levels, caption, binStep: useLive ? live?.grid.step : hm?.binSize };
+      return { levels, caption, binStep: useLive ? grid?.step : hm?.binSize };
     };
 
     const drawProfile = (price: number, now: number) => {
