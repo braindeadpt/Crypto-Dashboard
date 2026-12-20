@@ -673,7 +673,7 @@ export function FrenteDesk({
   // "em directo" só com a ligação viva — o preço do servidor no arranque também é um preço
   const priceSrc =
     battle.price != null && !usesVenuePrice
-      ? t("vitalWhen", { src: srcLq, time: fmtTime(liveAt) })
+      ? t("vitalWhen", { src: srcLq, time: fmtTime(battle.priceAt) })
       : venueTickLive && active
         ? t("vitalLive", { src: venueName })
         : venueTickLive
@@ -861,7 +861,7 @@ export function FrenteDesk({
               ) : (
                 <>
                   <span role="status" data-testid="warzone-session-paused">
-                    {t("sessionLimit.paused", { time: fmtTime(usesVenuePrice ? tickAt : battle.price != null ? liveAt : tickAt || Date.parse(context.marketUpdatedAt ?? "")) })}
+                    {t("sessionLimit.paused", { time: fmtTime(usesVenuePrice ? tickAt : battle.price != null ? battle.priceAt : tickAt || Date.parse(context.marketUpdatedAt ?? "")) })}
                   </span>
                   <button type="button" className="cl-tv" onClick={() => {
                     setRemaining(SESSION_SECONDS);
@@ -924,7 +924,7 @@ export function FrenteDesk({
                     livePrice={livePrice}
                     quoteAt={!active ? null : usesVenuePrice || battle.price == null
                       ? (venueTickLive ? tickAt ?? null : null)
-                      : battle.connection === "live" ? battle.lastMessageAt : null}
+                      : battle.connection === "live" ? battle.priceAt : null}
                     calmMode={!active || calmMode || !!recording}
                     liquidations={chartEvents}
                     minUsd={tapeLimits[filter]}

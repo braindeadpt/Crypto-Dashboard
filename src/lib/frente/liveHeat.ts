@@ -98,3 +98,27 @@ export function liveColumns(
   });
   return columns;
 }
+
+/** In a quiet market the quote can sit in an empty corridor. Include nearby
+ * non-empty levels on either side, without zooming out to distant outliers. */
+export function heatRadius(price: number, step: number, levels: {p: number; usd: number}[]) {
+  if (!(price > 0) || !(step > 0)) return 0;
+  let peak = 0;
+  const cap = price * .022;
+  for (const l of levels) {
+    if (Math.abs(l.p - price) <= cap && Number.isFinite(l.usd)) peak = Math.max(peak, l.usd);
+  }
+  if (!peak) return 0;
+  const sides: number[][] = [[], []];
+  for (const { p, usd } of levels) {
+    const dist = Math.abs(p - price);
+    if (dist > 0 && dist <= cap && usd >= peak * .015) sides[Number(p > price)].push(dist);
+  }
+  let radius = Math.max(price * .008, step * 10);
+  for (const side of sides) {
+    if (!side.length) continue;
+    side.sort((a,b) => a - b);
+    radius = Math.max(radius, side[Math.min(7, side.length - 1)] + step);
+  }
+  return Math.min(cap, Math.ceil(radius / step) * step);
+}

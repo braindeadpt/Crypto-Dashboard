@@ -224,6 +224,8 @@ export type LqBattleState = {
   gens: LqWhale[];
   priceTrail: { t: number; p: number }[];
   timeline24h: LqTimelineBucket[];
+  priceAt: number | null;
+  heatAt: number | null;
   lastMessageAt: number | null;
 };
 
@@ -298,6 +300,8 @@ const EMPTY = (supported: boolean, coin: FrenteCoin): LqBattleState => ({
   gens: [],
   priceTrail: [],
   timeline24h: [],
+  priceAt: null,
+  heatAt: null,
   lastMessageAt: null,
 });
 
@@ -610,8 +614,10 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
         case "snap": {
           // O "snap" é o quadro inteiro: omissões são ausência, não valores a conservar.
           cur.price = isNum(d.price) && d.price > 0 ? d.price : null;
+          cur.priceAt = cur.price == null ? null : at;
           if (cur.price != null && !cur.priceTrail.length) cur.priceTrail = [{ t: at, p: cur.price }];
           cur.heat = validHeat(d.heat) ? d.heat : null;
+          cur.heatAt = cur.heat ? at : null;
           if (cur.heat) cur.heatFrames = appendLiveHeat(cur.heatFrames, at, cur.heat, now);
           cur.walls = Array.isArray(d.walls) ? d.walls : [];
           if (Array.isArray(d.liqs)) cur.liquidations = mergeLiqs(cur.liquidations, d.liqs);
@@ -699,8 +705,10 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
         }
         case "px":
           if (typeof d.p === "number" && d.p > 0) {
+            const t = isNum(d.ts) && d.ts > 0 && d.ts <= now ? d.ts : at;
+            if (cur.priceAt != null && t < cur.priceAt) break;
             cur.price = d.p;
-            const t = typeof d.ts === "number" ? d.ts : Date.now();
+            cur.priceAt = t;
             const last = cur.priceTrail[cur.priceTrail.length - 1];
             if (!last || t > last.t) {
               cur.priceTrail = [...cur.priceTrail, { t, p: d.p }].slice(-3_600);
@@ -711,6 +719,7 @@ export function useLiquidateBattle(coin: FrenteCoin, enabled = true): LqBattleSt
         case "heat":
           if (validHeat(d.heat)) {
             cur.heat = d.heat;
+            cur.heatAt = at;
             cur.heatFrames = appendLiveHeat(cur.heatFrames, at, d.heat, now);
             markDirty();
           }

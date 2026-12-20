@@ -2849,6 +2849,8 @@ body:has(.desk-market[data-immersive=true]) :is(header.sticky,footer) { display:
 .cl-shell .liq-tape-empty { display: block; }
 .cl-shell .cl-canvas-card { border: 0; border-radius: 0; }
 .cl-hud { gap: 3px; }
+.cl-zoom-select { display: none; }
+.cl-hud :disabled { opacity: .55; cursor: progress; }
 .cl-layer-toggle { display: none; }
 @media (max-width: 1023px) {
   .cl-layer-toggle {
@@ -3191,6 +3193,12 @@ body:has(.cl-shell[data-tv="true"]) .cl-site-header { display: none; }
   .cl-hud-tl { right: auto; max-width: calc(100% - 116px); }
   .cl-hud-tl .cl-seg:not(.cl-hud-zoom) { position: absolute; top: 37px; left: 0; }
   .cl-hud-tl .cl-hud-zoom { display: none; }
+  .cl-hud-tl { width: calc(100% - 116px); }
+  .cl-zoom-select {
+    position: absolute; top: 37px; right: 0; display: block; width: 72px; height: 36px;
+    background: var(--wz-card); color: var(--accent); border: var(--wz-line);
+    font: 600 .72rem var(--font-sans), sans-serif; border-radius: 4px; padding: 0 4px;
+  }
   .cl-shell :is(.cl-calm-btn, .cl-mode-seg button, .cl-rail-switch button, .liq-tape-filters button, .live-wire-tabs button) { min-height: 40px; }
   .cl-shell .cl-vital-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cl-shell .cl-vital-when { overflow-wrap: anywhere; }
@@ -3198,6 +3206,13 @@ body:has(.cl-shell[data-tv="true"]) .cl-site-header { display: none; }
   .frontline-wrap:has(.cl-hud-tl .cl-seg) [role="img"] { top: 32px; }
   .cl-hud .cl-seg button { min-height: 30px; padding: 4px 7px; }
   .cl-event-pill { top: 80px; width: max-content; max-width: 96%; padding: 3px 6px; font-size: .65rem; }
+}
+
+@media (max-width: 385px) {
+  .cl-layer-toggle span { display: none; }
+  .cl-layer-toggle { width: 36px; height: 36px; justify-content: center; }
+  .cl-zoom-select { right: -62px; }
+  .cl-hud .cl-seg button { padding-inline: 5px; }
 }
 
 /* Foco preserva o gráfico, o período e a fonte, sem voltar a montar a mesa. */

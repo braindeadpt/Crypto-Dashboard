@@ -1079,7 +1079,13 @@ test.describe("Warzone · página inicial", () => {
     await expect(card).toHaveAttribute("data-mode", "profile");
     await expect(button("24H")).toHaveAttribute("aria-pressed", "true");
     for (const [period,count] of [["24H",6],["4H",5],["1H",4],["15M",3],["LIVE",1]] as const) {
-      if (period === "1H") await page.setViewportSize({width:390,height:844});
+      if (period === "1H") {
+        await page.setViewportSize({width:390,height:844});
+        const zoom = card.getByRole("combobox", { name: "Zoom de preço" });
+        await expect(zoom).toBeVisible();
+        await zoom.selectOption({label: "±5%"});
+        await expect(zoom).toHaveValue("2");
+      }
       await button(period).click();
       await expect(card).toHaveAttribute("data-window", period);
       await expect(card.locator("canvas")).toHaveAttribute("data-profile",
@@ -1087,6 +1093,12 @@ test.describe("Warzone · página inicial", () => {
       await button("Curva").click();
       await expect(card).toHaveAttribute("data-mode", "curve");
       await expect(button(period)).toHaveAttribute("aria-pressed", "true");
+      if (period === "1H") {
+        const zoom = card.getByRole("combobox", { name: "Zoom de preço" });
+        await expect(zoom).toHaveValue("2");
+        await zoom.selectOption({label: "Auto"});
+        await expect(zoom).toHaveValue("0");
+      }
       await button("Perfil").click();
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
