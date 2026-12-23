@@ -1,4 +1,5 @@
 {
+  "lqUpdate": {"short": "Paused", "paused": "Updates temporarily paused", "last": "Last available data: {time}", "empty": "No data available."},
   "meta": {
     "title": "CLAREZA Crypto — Market observatory",
     "tagline": "Market observatory",
@@ -1036,7 +1037,7 @@
       "unavailable": "Unavailable right now — nothing was made up. Try again shortly.",
       "err": {
         "no-key": "Unavailable: the liquidate.fun key isn't configured on this server.",
-        "budget": "Unavailable: today's liquidate.fun request budget hit its reserve.",
+        "budget": "Updates temporarily paused.",
         "rate": "liquidate.fun asked us to slow down. Try again in a minute.",
         "upstream": "liquidate.fun didn't respond just now — nothing was made up."
       },
@@ -1902,7 +1903,7 @@
       "unavailable": "The last 12 hours are unavailable right now — nothing was made up. Try again shortly.",
       "err": {
         "no-key": "Unavailable: the liquidate.fun key isn't configured on this server.",
-        "budget": "Unavailable: today's liquidate.fun request budget hit its reserve. Back tomorrow.",
+        "budget": "Updates temporarily paused.",
         "rate": "liquidate.fun asked us to slow down. Try again in a minute.",
         "upstream": "liquidate.fun didn't respond just now — nothing was made up."
       },

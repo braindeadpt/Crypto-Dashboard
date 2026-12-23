@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { LqBattleState } from "@/lib/hooks/useLiquidateBattle";
 import type { HlTriggersView } from "@/lib/frente/lqTriggers";
+import { LqUpdateStatus } from "./LqUpdateStatus";
 
 /** Seta pequena: na fonte mono os triângulos saem enormes e partem as linhas. */
 function Ar({ up }: { up: boolean }) {
@@ -23,11 +24,13 @@ export function AnalystStrip({
   battle,
   livePrice,
   hlTriggers,
+  triggersFailed,
 }: {
   battle: LqBattleState;
   livePrice: number | null;
   /** Stops e take-profits pendentes na Hyperliquid (±3 %), da API paga da liquidate.fun. */
   hlTriggers?: HlTriggersView | null;
+  triggersFailed?: boolean;
 }) {
   const t = useTranslations("frente");
   const locale = useLocale();
@@ -76,8 +79,8 @@ export function AnalystStrip({
     hlTriggers && !hlTriggers.error && hlTriggers.levels.length
       ? hlTriggers.levels.reduce((a, lv) => ({ sell: a.sell + lv.sellUsd, buy: a.buy + lv.buyUsd }), { sell: 0, buy: 0 })
       : null;
-  const trigAt = hlTriggers?.snapshotAt
-    ? new Date(hlTriggers.snapshotAt).toLocaleTimeString(locale === "pt" ? "pt-PT" : "en-GB", { hour: "2-digit", minute: "2-digit" })
+  const trigAt = hlTriggers?.snapshotAt && Number.isFinite(Date.parse(hlTriggers.snapshotAt))
+    ? new Date(hlTriggers.snapshotAt).toLocaleString(locale === "pt" ? "pt-PT" : "en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" })
     : null;
 
   return (
@@ -215,6 +218,9 @@ export function AnalystStrip({
             "—"
           )}
         </span>
+        {(hlTriggers?.paused || triggersFailed) ? (
+          <LqUpdateStatus compact at={hlTriggers?.lastGoodAt ?? hlTriggers?.snapshotAt} hasData={!!trig} />
+        ) : trigAt ? <span className="cl-an-dim">{t("anTrigAt", { time: trigAt })} {hlTriggers?.late && t("lq.late")}</span> : null}
       </div>
 
       <div className="cl-an-cell">

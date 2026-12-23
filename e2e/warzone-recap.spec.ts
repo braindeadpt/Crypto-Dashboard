@@ -107,7 +107,13 @@ test.describe("Warzone · Últimas 12 h", () => {
     expect(h, "altura da faixa de números").toBeGreaterThan(80);
   });
 
-  test("orçamento esgotado: diz porquê, não inventa", async ({ page }) => {
+  test("em pausa mantém os dados com a hora da última leitura", async ({ page }) => {
+    const stage = await openRecap(page, { ...VIEW, paused: true, lastGoodAt: "2026-12-10T18:35:00Z" });
+    await expect(stage.locator(".cl-recap-hero")).toBeVisible();
+    await expect(stage).toContainText(/Últimos dados disponíveis.*18:35/);
+  });
+
+  test("orçamento esgotado sem histórico indica a pausa", async ({ page }) => {
     const stage = await openRecap(page, {
       ...VIEW,
       period: null,
@@ -117,9 +123,13 @@ test.describe("Warzone · Últimas 12 h", () => {
       cascades: null,
       unusual: [],
       asOf: null,
+      paused: true,
+      lastGoodAt: null,
       errors: { recap: "budget", liquidations: "budget", cascades: "budget", context: "budget" },
     });
-    await expect(stage).toContainText("orçamento diário de pedidos à liquidate.fun chegou à reserva");
+    await expect(stage).toContainText("Actualizações temporariamente em pausa");
+    await expect(stage).not.toContainText("orçamento diário");
+    await expect(stage).toContainText("Sem dados disponíveis.");
     await expect(stage.locator(".cl-recap-hero")).toHaveCount(0);
   });
 

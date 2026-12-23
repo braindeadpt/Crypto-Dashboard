@@ -50,6 +50,8 @@ export type TransfersView = {
 };
 
 export type LqFlowsView = {
+  paused?: boolean;
+  lastGoodAt?: string | null;
   asOf: string | null;
   late: boolean;
   reserves: { BTC: ReservesView | null; ETH: ReservesView | null };

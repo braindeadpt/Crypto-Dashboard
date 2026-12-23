@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Instrumento } from "@/components/instrument/Instrumento";
+import { LqUpdateStatus } from "@/components/frente/LqUpdateStatus";
 import { useExpertise } from "@/components/expertise/ExpertiseProvider";
 import { cn, formatNumber, formatPct, type FormatLocale } from "@/lib/format";
 import type { LqFlowsView, ReservesView, TransfersView } from "@/lib/fluxos/lqFlows";
@@ -64,6 +65,9 @@ export function LqFlowsSection() {
 
   return (
     <div className="sala sala--anexa mt-2" data-testid="lq-flows">
+      {(view?.paused || failed) && (
+        <LqUpdateStatus at={view?.lastGoodAt ?? view?.asOf} hasData={!!(res || view?.transfers)} />
+      )}
       <Instrumento
         title={t("resTitle")}
         hint={t("resHint")}
@@ -92,7 +96,7 @@ export function LqFlowsSection() {
         }
       >
         {res && <p className="flow-source">liquidate.fun · {time(res.at)} {(failed || view?.late) && t("late")}</p>}
-        {res ? <Reserves r={res} t={t} fl={fl} qty={qty} usd={usd} /> : <p className="py-6 text-meta text-faint">{t("loading")}</p>}
+        {res ? <Reserves r={res} t={t} fl={fl} qty={qty} usd={usd} /> : <p className="py-6 text-meta text-faint">{loading ? t("loading") : t("unavailable")}</p>}
       </Instrumento>
 
       <Instrumento
@@ -107,7 +111,7 @@ export function LqFlowsSection() {
         {view?.transfers ? (
           <Transfers tr={view.transfers} t={t} fl={fl} usd={usd} detailed={show("walletDeep")} />
         ) : (
-          <p className="py-6 text-meta text-faint">{t("loading")}</p>
+          <p className="py-6 text-meta text-faint">{loading ? t("loading") : t("unavailable")}</p>
         )}
       </Instrumento>
     </div>
