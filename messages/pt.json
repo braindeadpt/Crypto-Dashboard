@@ -1,4 +1,5 @@
 {
+  "lqUpdate": {"paused": "Actualizações temporariamente em pausa", "last": "Últimos dados disponíveis: {time}", "empty": "Sem dados disponíveis."},
   "meta": {
     "title": "CLAREZA Crypto — Observatório de mercado",
     "tagline": "Observatório de mercado",
@@ -1036,7 +1037,7 @@
       "unavailable": "Indisponível agora — nada foi inventado. Tenta daqui a pouco.",
       "err": {
         "no-key": "Indisponível: a chave da liquidate.fun não está configurada neste servidor.",
-        "budget": "Indisponível: o orçamento diário de pedidos à liquidate.fun chegou à reserva.",
+        "budget": "Actualizações temporariamente em pausa.",
         "rate": "A liquidate.fun pediu para abrandar. Tenta daqui a um minuto.",
         "upstream": "A liquidate.fun não respondeu agora — nada foi inventado."
       },
@@ -1902,7 +1903,7 @@
       "unavailable": "As últimas 12 horas estão indisponíveis agora — nada foi inventado. Tenta daqui a pouco.",
       "err": {
         "no-key": "Indisponível: a chave da liquidate.fun não está configurada neste servidor.",
-        "budget": "Indisponível: o orçamento diário de pedidos à liquidate.fun chegou à reserva. Volta amanhã.",
+        "budget": "Actualizações temporariamente em pausa.",
         "rate": "A liquidate.fun pediu para abrandar. Tenta daqui a um minuto.",
         "upstream": "A liquidate.fun não respondeu agora — nada foi inventado."
       },

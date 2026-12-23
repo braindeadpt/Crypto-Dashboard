@@ -27,6 +27,8 @@ export type RawHlOrders = {
 export type HlTriggerLevel = { p: number; distPct: number; sellUsd: number; buyUsd: number };
 
 export type HlTriggersView = {
+  paused?: boolean;
+  lastGoodAt?: string | null;
   coin: string;
   /** Quando a Hyperliquid foi lida (a fotografia é de 15 em 15 min). */
   snapshotAt: string | null;

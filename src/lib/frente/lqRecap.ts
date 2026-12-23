@@ -101,6 +101,8 @@ export type LqNotable =
   | { t: string; kind: "mine_result"; side: "long" | "short"; p: number; est: number; realized: number };
 
 export type LqRecapView = {
+  paused?: boolean;
+  lastGoodAt?: string | null;
   coin: string;
   /** A hora mais antiga dos dados usados (Regra nº1: a idade honesta). */
   asOf: string | null;

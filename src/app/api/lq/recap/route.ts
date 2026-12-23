@@ -19,11 +19,11 @@ const COINS = new Set(["BTC", "ETH", "HYPE", "SOL", "XMR"]);
 /**
  * "Últimas 12 h" de uma moeda: 4 ferramentas da API paga numa só resposta.
  *
- * Orçamento: a chave divide 1000/1000 com o bot. Cada ferramenta é pedida no
- * máximo uma vez por hora por moeda → 4 × 5 × 24 = 480/dia no pior caso (as 5
+ * Orçamento: o site pode usar até 500 pedidos por dia. Cada ferramenta é pedida no
+ * máximo uma vez por 2 h por moeda → 4 × 5 × 12 = 240/dia no pior caso (as 5
  * moedas vistas o dia inteiro). A hora dos dados está sempre visível.
  */
-const TTL = 3600;
+const TTL = 7200;
 
 export async function GET(req: NextRequest) {
   const coin = (req.nextUrl.searchParams.get("coin") ?? "").toUpperCase();
@@ -31,6 +31,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "unsupported coin" }, { status: 400 });
   }
   const errors: Partial<Record<LqPart, LqPartError>> = {};
+  const pausedTimes: (string | null)[] = [];
+  const onState = (state: { paused: boolean; lastGoodAt: string | null }) => {
+    if (state.paused) pausedTimes.push(state.lastGoodAt);
+  };
   const take = async <T,>(part: LqPart, p: Promise<T>): Promise<T | null> => {
     try {
       return await p;
@@ -40,14 +44,14 @@ export async function GET(req: NextRequest) {
     }
   };
   const [recap, liquidations, cascades, context] = await Promise.all([
-    take("recap", lqApi<RawRecap>("recap", { coin, hours: 12 }, TTL)),
-    take("liquidations", lqApi<RawLiquidations>("liquidations", { coin, hours: 24 }, TTL)),
-    take("cascades", lqApi<RawCascades>("cascades", { coin, hours: 24 }, TTL)),
-    take("context", lqApi<RawContext>("context", { coin }, TTL)),
+    take("recap", lqApi<RawRecap>("recap", { coin, hours: 12 }, TTL, onState)),
+    take("liquidations", lqApi<RawLiquidations>("liquidations", { coin, hours: 24 }, TTL, onState)),
+    take("cascades", lqApi<RawCascades>("cascades", { coin, hours: 24 }, TTL, onState)),
+    take("context", lqApi<RawContext>("context", { coin }, TTL, onState)),
   ]);
   const view = buildRecapView(coin, { recap, liquidations, cascades, context }, errors);
   const allFailed = Object.keys(errors).length >= 4;
-  return NextResponse.json(view, {
+  return NextResponse.json({ ...view, paused: pausedTimes.length > 0, lastGoodAt: pausedTimes.filter((t): t is string => t !== null).sort()[0] ?? null }, {
     headers: {
       "Cache-Control": allFailed
         ? "no-store"

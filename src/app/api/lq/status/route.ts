@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Em produção exige Authorization: Bearer <CRON_SECRET> para não expor
  * consumo partilhado com o bot de Hyperliquid.
  */
-export function GET(req: NextRequest) {
+export async function GET(req: NextRequest) {
   if (process.env.NODE_ENV !== "development") {
     const secret = process.env.CRON_SECRET?.trim();
     if (!secret) {
@@ -21,5 +21,5 @@ export function GET(req: NextRequest) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   }
-  return NextResponse.json(lqBudget(), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(await lqBudget(), { headers: { "Cache-Control": "no-store" } });
 }

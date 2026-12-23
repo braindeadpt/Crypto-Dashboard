@@ -151,22 +151,27 @@ export function FrenteDesk({
   // Essencial: só o gráfico; os separadores de análise aparecem a partir de Operador
   const stageMode: StageMode = level === "citizen" ? "topology" : stageModeChosen;
   // Analista + Topologia: gatilhos da Hyperliquid (API paga). A fonte só muda de
-  // 15 em 15 min; pedimos de 5 em 5 e a cache do servidor segura o resto.
+  // 15 em 15 min; a leitura do cliente é horária.
   const [hlTriggers, setHlTriggers] = useState<HlTriggersView | null>(null);
+  const [hlTriggersFailed, setHlTriggersFailed] = useState(false);
   const wantTriggers = active && level === "analyst" && stageMode === "topology";
   useEffect(() => {
     if (!wantTriggers) return;
     let alive = true;
     const controller = new AbortController();
     let lastLoad = 0;
-    const INTERVAL = 5 * 60_000;
+    const INTERVAL = 60 * 60_000;
     const load = () => {
       if (document.hidden) return;
       lastLoad = Date.now();
       void fetch(`/api/lq/hltriggers?coin=${coin}`, { signal: controller.signal })
         .then((r) => (r.ok ? (r.json() as Promise<HlTriggersView>) : Promise.reject(new Error(String(r.status)))))
-        .then((v) => alive && setHlTriggers(v))
-        .catch(() => undefined);
+        .then((v) => {
+          if (!alive) return;
+          setHlTriggers(v);
+          setHlTriggersFailed(false);
+        })
+        .catch(() => alive && setHlTriggersFailed(true));
     };
     const onVis = () => {
       if (!document.hidden && Date.now() - lastLoad >= INTERVAL) load();
@@ -986,7 +991,7 @@ export function FrenteDesk({
 
           {/* Analista: leitura densa do que estava escondido nos separadores */}
           {level === "analyst" && stageMode === "topology" && (
-            <AnalystStrip battle={chartBattle} livePrice={livePrice} hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null} />
+            <AnalystStrip battle={chartBattle} livePrice={livePrice} hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null} triggersFailed={hlTriggersFailed} />
           )}
 
           {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}

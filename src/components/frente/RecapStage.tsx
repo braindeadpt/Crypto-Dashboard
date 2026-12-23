@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatNumber, formatPct, priceDecimals, type FormatLocale } from "@/lib/format";
 import type { LqNotable, LqRecapView } from "@/lib/frente/lqRecap";
+import { LqUpdateStatus } from "./LqUpdateStatus";
 
 /**
  * ÚLTIMAS 12 H — "o que perdi?" a partir da API paga da liquidate.fun.
@@ -55,12 +56,12 @@ export function RecapStage({ coin, enabled = true, onReturn }: { coin: string; e
   const time = (iso: string) =>
     new Date(iso).toLocaleTimeString(fl === "pt" ? "pt-PT" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
 
-  function empty(reason: string) {
+  function empty(reason: string, paused = false) {
     return (
       <div className="cl-recap-stage" data-testid="recap-stage">
         <div className="cl-recap-offline">
           <h3>{directory("history")}</h3>
-          <p role="status">{reason}</p>
+          {paused ? <LqUpdateStatus hasData={false} /> : <p role="status">{reason}</p>}
           <button type="button" onClick={onReturn}>← {directory("map")}</button>
         </div>
       </div>
@@ -76,7 +77,10 @@ export function RecapStage({ coin, enabled = true, onReturn }: { coin: string; e
   }
 
   const failedAll = Object.keys(view.errors).length >= 4;
-  if (failedAll) {
+  if (view.paused && !view.period && !view.day && !view.hl) {
+    return empty(t("unavailable"), true);
+  }
+  if (failedAll && !view.paused) {
     const code = Object.values(view.errors)[0];
     return empty(t(`err.${code ?? "upstream"}`));
   }
@@ -86,6 +90,7 @@ export function RecapStage({ coin, enabled = true, onReturn }: { coin: string; e
 
   return (
     <div className="cl-recap-stage" data-testid="recap-stage">
+      {(view.paused || state.failed) && <LqUpdateStatus at={view.lastGoodAt ?? view.asOf} hasData={!!(view.period || view.day || view.hl)} />}
       {/* 1 · os números do período */}
       {p ? (
         <div className="cl-recap-hero">
