@@ -75,7 +75,8 @@ function usable(tool: string, data: Record<string, unknown>) {
     case "liquidations": return !!data.totals && typeof data.totals === "object";
     case "cascades": return Array.isArray(data.cascades);
     case "context": return Array.isArray(data.figures);
-    case "hl_orders": return Array.isArray(data.maps) || Number.isFinite(data.ref_price);
+    case "hl_orders": return Array.isArray(data.maps) &&
+      (data.ref_price == null || (typeof data.ref_price === "number" && Number.isFinite(data.ref_price) && data.ref_price > 0));
     case "reserves": return Number.isFinite((data.total as {balance?: number})?.balance);
     case "transfers": return Number.isFinite((data.total as {transfers?: number})?.transfers);
     default: return Object.keys(data).length > 0;

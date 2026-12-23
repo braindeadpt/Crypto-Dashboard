@@ -153,7 +153,7 @@ export function FrenteDesk({
   // Analista + Topologia: gatilhos da Hyperliquid (API paga). A fonte só muda de
   // 15 em 15 min; a leitura do cliente é horária.
   const [hlTriggers, setHlTriggers] = useState<HlTriggersView | null>(null);
-  const [hlTriggersFailed, setHlTriggersFailed] = useState(false);
+  const [hlTriggersFailed, setHlTriggersFailed] = useState<FrenteCoin | null>(null);
   const wantTriggers = active && level === "analyst" && stageMode === "topology";
   useEffect(() => {
     if (!wantTriggers) return;
@@ -169,9 +169,9 @@ export function FrenteDesk({
         .then((v) => {
           if (!alive) return;
           setHlTriggers(v);
-          setHlTriggersFailed(false);
+          setHlTriggersFailed(null);
         })
-        .catch(() => alive && setHlTriggersFailed(true));
+        .catch(() => alive && setHlTriggersFailed(coin));
     };
     const onVis = () => {
       if (!document.hidden && Date.now() - lastLoad >= INTERVAL) load();
@@ -991,7 +991,7 @@ export function FrenteDesk({
 
           {/* Analista: leitura densa do que estava escondido nos separadores */}
           {level === "analyst" && stageMode === "topology" && (
-            <AnalystStrip battle={chartBattle} livePrice={livePrice} hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null} triggersFailed={hlTriggersFailed} />
+            <AnalystStrip battle={chartBattle} livePrice={livePrice} hlTriggers={hlTriggers?.coin === coin ? hlTriggers : null} triggersFailed={hlTriggersFailed === coin} />
           )}
 
           {/* Barra inferior de vitais sempre visível com tooltips em PT-PT */}
