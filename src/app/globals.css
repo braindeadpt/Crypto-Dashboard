@@ -3141,6 +3141,10 @@ body:has(.cl-shell[data-tv="true"]) .cl-site-header { display: none; }
   }
   .cl-area-stage { overflow-y: auto; }
   .cl-stage-body { min-height: 340px; }
+  /* O texto da leitura e os gatilhos mudam de altura durante o carregamento. */
+  .cl-shell[data-level="analyst"] .cl-stage-body { min-height: clamp(340px, 40dvh, 390px); }
+  .cl-shell[data-level="analyst"] .cl-stage-identity { padding-block: 8px; }
+  .cl-shell[data-level="analyst"] :is(.cl-vital-item, .cl-an-cell) { padding-block: 5px; }
   .cl-shell[data-level="citizen"] .cl-stage-controls { border: 0; }
   .cl-shell[data-level="citizen"] .cl-stage-head { border-bottom: var(--wz-line); }
 }
