@@ -219,7 +219,7 @@ export function AnalystStrip({
           )}
         </span>
         {(hlTriggers?.paused || triggersFailed) ? (
-          <LqUpdateStatus at={hlTriggers?.lastGoodAt ?? hlTriggers?.snapshotAt} hasData={!!trig} />
+          <LqUpdateStatus compact at={hlTriggers?.lastGoodAt ?? hlTriggers?.snapshotAt} hasData={!!trig} />
         ) : trigAt ? <span className="cl-an-dim">{t("anTrigAt", { time: trigAt })} {hlTriggers?.late && t("lq.late")}</span> : null}
       </div>
 

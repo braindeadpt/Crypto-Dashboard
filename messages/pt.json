@@ -1,5 +1,5 @@
 {
-  "lqUpdate": {"paused": "Actualizações temporariamente em pausa", "last": "Últimos dados disponíveis: {time}", "empty": "Sem dados disponíveis."},
+  "lqUpdate": {"short": "Em pausa", "paused": "Actualizações temporariamente em pausa", "last": "Últimos dados disponíveis: {time}", "empty": "Sem dados disponíveis."},
   "meta": {
     "title": "CLAREZA Crypto — Observatório de mercado",
     "tagline": "Observatório de mercado",

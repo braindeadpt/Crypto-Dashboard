@@ -34,6 +34,8 @@ const VIEW = {
     ],
     largest: [{ t: "2026-12-10T03:58:00Z", chain: "ethereum", asset: "ETH", usd: 148e6, from: "Base", to: "Kraken" }],
   },
+  paused: true,
+  lastGoodAt: "2026-12-10T18:35:00Z",
   errors: { reservesETH: "budget" },
 };
 
@@ -52,9 +54,10 @@ test.describe("Fluxos · reservas e transferências grandes", () => {
     await expect(sec).toContainText("Reservas nas corretoras");
     await expect(sec).toContainText("▼ 7844");
     await expect(sec).toContainText("saíram 7844 BTC das corretoras acompanhadas — consistente com");
-    // ETH sem orçamento: diz porquê
+    await expect(sec).toContainText(/Últimos dados disponíveis.*18:35/);
     await sec.getByRole("radio", { name: "ETH" }).click();
-    await expect(sec).toContainText("orçamento diário de pedidos à liquidate.fun chegou à reserva");
+    await expect(sec).toContainText("Actualizações temporariamente em pausa");
+    await expect(sec).not.toContainText("orçamento diário");
   });
 
   test("transferências: total, quem recebeu/enviou, e as maiores com nome só no Operador", async ({ page }) => {
